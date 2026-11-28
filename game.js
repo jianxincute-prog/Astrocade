@@ -567,6 +567,14 @@ function updateWorldLogic(dt) {
   if (S.chapter === 3 && S.raftBuilt) S.chapter = 4;
   if (S.chapter === 4 && S.inv.part >= 3) S.chapter = 5;
 }
+// visual goal ("Raft 7/22"): materials for the raft, beacon parts, or the final beacon recipe
+function goalInfo() {
+  const c = S.chapter, mk = (cost, full) => Object.keys(cost).map(k => ({ icon: itemIcon(k), have: full ? cost[k] : Math.min(S.inv[k] || 0, cost[k]), need: cost[k] }));
+  if (c === 2 || c === 3) return { key: 'raft', icon: '🛶', parts: mk(recipeOf('raft').cost, !!S.gear.raft) };
+  if (c === 4) return { key: 'parts', icon: '📡', parts: [{ icon: '📡', have: Math.min(S.inv.part || 0, 3), need: 3 }] };
+  if (c === 5) return { key: 'beacon', icon: '🔔', parts: mk(recipeOf('beacon').cost, false) };
+  return null;
+}
 function objective() {
   const c = S.chapter; let txt = t('obj' + Math.min(c, 6));
   if (c === 2) { const need = cfg().recipes[0].cost; let have = 0, tot = 0; for (const k in need) { have += Math.min(S.inv[k] || 0, need[k]); tot += need[k]; } txt += ` ${have}/${tot}`; }
@@ -636,6 +644,7 @@ function updateHud(dt) {
   const raft = raftTracker(S.raftBuilt, P.onRaft, P.helm, P.x, P.z, P.yaw, R.x, R.z);
   const Hd = S.hud, unlock = (k, c) => { if (c && !Hd[k]) Hd[k] = true; };
   unlock('hp', S.chapter >= 2 || P.hp < 99); unlock('o2', P.under); unlock('food', P.hunger < 80); unlock('water', P.thirst < 80); unlock('jump', S.chapter >= 1); unlock('day', S.chapter >= 2 || S.day > 1); unlock('bag', S.chapter >= 3 || Object.keys(S.gear).length > 0);
+  UI.setGoal(goalInfo());
   UI.setHud({ show: Hd, hp: P.hp, o2: P.o2 / P.o2max, under: P.under, hunger: P.hunger, thirst: P.thirst, day: S.day, score: S.score, objective: objective(), ftue: !S.ftueDone && S.chapter < 2, compass: comp, raft, useIcon, swim: P.swim, punchHint: S.chapter === 0 && supply && Math.hypot(supply.x - P.x, supply.z - P.z) < 6 });
   const sting = !isDiver() && P.under ? (0.12 + 0.35 * clamp(P.depth / 40, 0, 1)) * (S.tools.goggles ? 0.35 : 1) * (0.8 + 0.2 * Math.sin(W.time * 5)) : 0;
   UI.setEquip(cfg().recipes.filter(r => (r.kind === 'tool' || r.kind === 'rod') && S.gear[r.id] === 2).map(r => r.icon).join(' '), !!S.tools.goggles && P.under);
@@ -698,7 +707,7 @@ function frame(ts) {
   if (autoTier === null && S && S.quality === 'auto' && phase !== 'loading' && fpsN < 120) { if (fpsN > 30) fpsAcc += dt; fpsN++; if (fpsN === 120) { const avg = fpsAcc / 90; autoTier = avg < 0.019 ? 'high' : avg < 0.03 ? 'med' : 'low'; if (window.lib.shouldUseTouchControls && window.lib.shouldUseTouchControls() && autoTier === 'high') autoTier = 'med'; applyAuto(); log('auto quality: ' + autoTier + ' avg ' + avg.toFixed(4)); } }
   W.updateWater(W.time);
   W.clouds.forEach((c, i) => { c.position.x += dt * (1 + i * 0.1); if (c.position.x > 480) c.position.x = -480; });
-  if (mode === 'edit' || phase === 'menu' || phase === 'draw' || phase === 'loading') { orbitCamera(dt); W.updateSky(S ? S.tod : 0.4, false, 0); W.uw.update(W.time, dt, { under: false, depth: 0, day: W.dayness, sunDir: W.sunDir }); if (S && phase !== 'loading' && mode !== 'edit') S.tod += dt / 400; W.render(); if (view) view.group.visible = false; return; }
+  if (mode === 'edit' || phase === 'menu' || phase === 'draw' || phase === 'loading') { orbitCamera(dt); W.updateSky(S ? S.tod : 0.4, false, 0); W.updateLighthouse(W.time, W.dayness); W.uw.update(W.time, dt, { under: false, depth: 0, day: W.dayness, sunDir: W.sunDir }); if (S && phase !== 'loading' && mode !== 'edit') S.tod += dt / 400; W.render(); if (view) view.group.visible = false; return; }
   if (view) view.group.visible = true;
   if (phase === 'play' && !UI.panelOpen) {
     let sdt = dt; if (hitStopT > 0) { hitStopT -= dt; sdt = 0; } else if (slowT > 0) { slowT -= dt; sdt = dt * 0.35; }
@@ -708,7 +717,7 @@ function frame(ts) {
     saveT -= dt; if (saveT <= 0) { saveT = 20; saveNow(); } subT -= dt; if (subT <= 0) { subT = 120; submitScore(); }
   } else if (phase === 'paused') { UI.input.punch = UI.input.use = false; }
   updateEntitiesVisual(dt); updateParticles(dt); updateView(dt); flushLoot(dt); updateMarker(); updateHud(dt);
-  W.updateSky(S.tod, P.under, P.depth, isDiver(), !!S.tools.goggles); W.uw.update(W.time, dt, { under: P.under, depth: P.depth, day: W.dayness, sunDir: W.sunDir });
+  W.updateSky(S.tod, P.under, P.depth, isDiver(), !!S.tools.goggles); W.updateLighthouse(W.time, W.dayness); W.uw.update(W.time, dt, { under: P.under, depth: P.depth, day: W.dayness, sunDir: W.sunDir });
   if (P.under) W.sun.intensity *= 0.6; setUnderwater(P.under);
   W.sun.target.position.set(P.x, 0, P.z); W.sun.position.set(P.x + W.sunDir.x * 150, Math.max(25, W.sunDir.y * 150), P.z + W.sunDir.z * 150);
   W.render();

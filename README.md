@@ -37,3 +37,4 @@ islands to collect 3 Beacon Parts and build the Rescue Beacon.
 - HUD is progressive: at start only stick + punch + pause; jump, Bag, HP, oxygen, hunger/thirst and day/score pop in as they become relevant (`S.hud` flags).
 - Pip the seagull swoops in at the start, hovers over the objective (🥊 → 🏊 → 🪵 ...) with an emoji bubble when the player is idle, and reacts with emotes (💛 😮 😟 🎉 🏝️ 😲).
 - First dive: a whale swims up the empty avenue north of the tower (block (0,-2) is kept clear) and sinks away; later passes are rare and path-checked against the solids.
+- Visible goals: a goal widget (🛶 with per-material bars and a total like 18/22) fills as materials are collected; the Lighthouse Isle tower is tall, striped and has a sweeping beam (brighter at night) straight ahead of the diving board.

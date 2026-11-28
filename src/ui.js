@@ -75,6 +75,14 @@ const CSS = `
 .pow{position:absolute;pointer-events:none;z-index:13;font-weight:900;color:#ffd23f;-webkit-text-stroke:3px #7a2200;text-shadow:0 5px 0 #7a2200;white-space:nowrap}
 #bubble{position:absolute;display:none;z-index:11;pointer-events:none;width:92px;height:92px;margin:-112px 0 0 -46px;border-radius:50%;background:#fff;border:4px solid #1e6f9f;font-size:54px;line-height:84px;text-align:center;box-shadow:0 6px 0 rgba(0,0,0,.3)}
 #bubble::after{content:'';position:absolute;left:50%;bottom:-18px;margin-left:-12px;border:12px solid transparent;border-top-color:#1e6f9f;border-bottom:0}
+#goal{position:absolute;top:276px;inset-inline-start:18px;display:none;width:236px;padding:10px 12px 12px;background:rgba(10,60,95,.82);border:3px solid rgba(255,255,255,.5);border-radius:24px;pointer-events:none}
+#goal .gh{display:flex;align-items:center;gap:10px;margin-bottom:8px}#goal .gi{font-size:56px;line-height:1}
+#goal .gt{font-size:30px;flex:1;text-align:end}
+#goal .gr{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:26px}
+#goal .gr span{width:36px;text-align:center}#goal small{font-size:20px;min-width:62px;text-align:end;opacity:.9}
+#goal i{display:block;flex:1;height:16px;border-radius:9px;background:rgba(0,0,0,.4);overflow:hidden;border:2px solid rgba(255,255,255,.35)}
+#goal i b{display:block;height:100%;width:0;background:linear-gradient(90deg,#27c3ff,#ffd166);transition:width .35s}
+#goal.done{border-color:#ffd166;animation:pulse 1.1s infinite}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:14}
 #vig{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 200px 60px rgba(255,0,0,0);transition:box-shadow .2s}
 #tint{position:absolute;inset:0;pointer-events:none;background:#06304f;opacity:0}
@@ -102,7 +110,7 @@ export function createUI(root, H) {
   const equipbar = el('div'); equipbar.id = 'equipbar'; const compass = el('div'); compass.id = 'compass'; compass.textContent = '🧭';
   const raftNav = el('div'); raftNav.id = 'raftNav'; const raftArr = el('span', 'arr', '⬆️'); const raftDist = el('span'); raftNav.append(raftArr, raftDist);
   const toasts = el('div'); toasts.id = 'toasts';
-  const bubble = el('div'); bubble.id = 'bubble'; hud.append(bars, tr, chip, compass, raftNav, toasts, equipbar, bubble);
+  const goal = el('div'); goal.id = 'goal'; const bubble = el('div'); bubble.id = 'bubble'; hud.append(goal, bars, tr, chip, compass, raftNav, toasts, equipbar, bubble);
   // ---- controls ----
   const ctr = el('div'); ctr.style.cssText = 'position:absolute;inset:0;pointer-events:none';
   const stickBase = el('div'); stickBase.id = 'stickBase'; const knob = el('div'); knob.id = 'stickKnob'; stickBase.appendChild(knob);
@@ -193,6 +201,25 @@ export function createUI(root, H) {
     if (!icon) { bubble.style.display = 'none'; bubIcon = null; return; }
     bubble.style.display = 'block'; bubble.style.left = x + 'px'; bubble.style.top = y + 'px';
     if (icon !== bubIcon) { bubIcon = icon; bubble.textContent = icon; bubble.classList.remove('popin'); void bubble.offsetWidth; bubble.classList.add('popin'); }
+  };
+  // goal widget: g = { key, icon, parts:[{icon, have, need}] } or null; fills smoothly and bumps when something is collected
+  let goalKey = null, goalRows = [], goalHave = [], goalHead = null;
+  ui.setGoal = (g) => {
+    if (!g) { goal.style.display = 'none'; goalKey = null; return; }
+    goal.style.display = 'block';
+    if (goalKey !== g.key) {
+      goalKey = g.key; goal.innerHTML = ''; goalRows = []; goalHave = [];
+      goalHead = { icon: el('span', 'gi', g.icon), txt: el('b', 'gt', ''), bar: null }; const hd = el('div', 'gh'); hd.append(goalHead.icon, goalHead.txt); goal.append(hd);
+      g.parts.forEach(p => { const r = el('div', 'gr'); const bb = el('b'); const track = el('i'); track.append(bb); const sm = el('small', '', ''); r.append(el('span', '', p.icon), track, sm); goal.append(r); goalRows.push({ r, bb, sm }); goalHave.push(p.have); });
+    }
+    let have = 0, need = 0, done = true;
+    g.parts.forEach((p, i) => {
+      have += p.have; need += p.need; if (p.have < p.need) done = false;
+      const row = goalRows[i]; row.bb.style.width = (100 * p.have / p.need) + '%'; row.sm.textContent = p.have + '/' + p.need;
+      if (p.have > goalHave[i]) { row.r.classList.remove('bump'); void row.r.offsetWidth; row.r.classList.add('bump'); }
+      goalHave[i] = p.have;
+    });
+    goalHead.txt.textContent = have + '/' + need; goal.classList.toggle('done', done);
   };
   ui.flash = (a) => { flash.animate([{ opacity: a }, { opacity: 0 }], { duration: 480, easing: 'ease-out' }); };
   ui.setHud = (s) => {

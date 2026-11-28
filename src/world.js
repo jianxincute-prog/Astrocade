@@ -236,7 +236,17 @@ export async function createWorld(canvas, opts, progress) {
       const a = rr() * 6.28, rad = rr() * I.r * 0.55; const tr = new THREE.Group(); tr.position.set(Math.cos(a) * rad, top, Math.sin(a) * rad);
       tr.add(mesh(G.cyl, M.woodDark, 0.5, 4, 0.5, 0, 2, 0)); tr.add(mesh(G.sph, new THREE.MeshLambertMaterial({ color: 0x3f9142 }), 3.2, 2.6, 3.2, 0, 4.6, 0)); g.add(tr);
     }
-    if (I.id === 0) { g.add(mesh(G.cyl, M.white, 2.4, 14, 2.4, 3, 8, 3)); g.add(mesh(G.cone, M.barrelR, 3, 2.4, 3, 3, 16, 3)); }
+    if (I.id === 0) {   // Lighthouse Isle: a tall red/white tower with a warm lamp and a sweeping beam - the visible goal on the horizon
+      for (let k = 0; k < 6; k++) g.add(mesh(G.cyl, k % 2 ? M.white : M.barrelR, 5.4 - k * 0.22, 5, 5.4 - k * 0.22, 3, top + 2.5 + k * 5, 3));
+      g.add(mesh(G.cyl, M.steel, 4.2, 0.7, 4.2, 3, top + 30.3, 3)); g.add(mesh(G.cyl, M.glass, 3.0, 3.2, 3.0, 3, top + 32.3, 3));
+      g.add(mesh(G.cone, M.barrelR, 4.0, 3.2, 4.0, 3, top + 35.8, 3)); g.add(mesh(G.sph, M.yellow, 0.7, 0.7, 0.7, 3, top + 37.8, 3));
+      const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.7, 1.4), fog: false });
+      const lamp = new THREE.Mesh(G.sph, lampMat); lamp.scale.set(2.2, 2.2, 2.2); lamp.position.set(I.x + 3, top + 32.3, I.z + 3); scene.add(lamp);
+      const beam = new THREE.Group(); beam.position.set(I.x + 3, top + 32.3, I.z + 3);
+      const bmat = new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+      [0, Math.PI].forEach(r => { const arm = new THREE.Group(); arm.rotation.y = r; const cn = new THREE.Mesh(new THREE.ConeGeometry(9, 110, 14, 1, true), bmat); cn.rotation.x = -Math.PI / 2; cn.position.z = 55; arm.add(cn); beam.add(arm); });
+      scene.add(beam); W.lighthouse = { lamp, beam, bmat };
+    }
     scene.add(g); W.islands.push({ id: I.id, x: I.x, z: I.z, r: I.r, part: !!I.part, top });
     W.discs.push({ x: I.x, z: I.z, r: I.r * 1.0, top });
   }
@@ -257,6 +267,10 @@ export async function createWorld(canvas, opts, progress) {
     if (WS.seg !== Q.seg || WS.level !== Q.wlevel) W.rebuildWater(Q.seg, Q.wlevel);
     W.uw.setLevel(Q.uw); W.rocks.count = Q.rocks; W.clouds.forEach((c, i) => c.visible = q !== 'low' || i < 5);
     scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+  };
+  W.updateLighthouse = (t, day) => {
+    const L = W.lighthouse; if (!L) return;
+    L.beam.rotation.y = t * 0.6; L.bmat.opacity = 0.04 + (1 - day) * 0.22; const k = 1 + Math.sin(t * 2.2) * 0.06; L.lamp.scale.set(2.2 * k, 2.2 * k, 2.2 * k);
   };
   W.sunDir = new THREE.Vector3(0.5, 0.7, 0.4);
   W.updateSky = (tod, under, depth, diver, goggles) => {
