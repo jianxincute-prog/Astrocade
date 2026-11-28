@@ -61,6 +61,7 @@ export function freshState() {
     rods: [0, 0, 0, 0, 0, 0], rodEq: 0, gear: {}, castsLeft: 5, castDay: 1,
     chapter: 0, found: [], partIsl: [], taken: [], score: 0, best: 0,
     ftueDone: false, ended: false,
+    seen: {},
     hud: { hp: false, o2: false, food: false, water: false, bag: false, day: false, jump: false }
   };
 }

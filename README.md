@@ -17,6 +17,8 @@ islands to collect 3 Beacon Parts and build the Rescue Beacon.
 - `src/world.js` - world generation (sea, seabed, city, start tower + stairs, islands, sky, props, quality tiers).
 - `src/ui.js` - HUD, touch/keyboard input, menus, talent draw, bag/craft, settings, language, leaderboard, ending.
 - `src/water.js` - realistic ocean + sky dome shaders (Fresnel reflection, sun glitter, procedural clouds, shoreline/raft foam, raft wake, splash ripples, Snell's window from below; detail scales with quality tier).
+- `src/buddy.js` - Pip the seagull companion (follows, flies ahead to the objective, emoji bubbles, perches above the water).
+- `src/whale.js` - friendly whale for the first-dive awe moment and rare ambient passes (path is checked against buildings).
 - `src/post.js` - optional High-tier HDR bloom + ACES composite (falls back to direct rendering when float targets are unsupported).
 - `src/underwater.js` - underwater FX by tier: caustics on submerged geometry, sun shafts, marine snow, exhale/splash bubbles.
 - `src/audio.js` - procedural WebAudio (SFX, waves, pad music).
@@ -33,3 +35,5 @@ islands to collect 3 Beacon Parts and build the Rescue Beacon.
 - Supply crate 6 m ahead of the spawn; the first punch has hit-stop, camera shake, a POW! word and loot icons that fly into the Bag.
 - A 31 m diving board leaves the roof over open water: running off it triggers slow-mo, FOV kick and a big splash (plunge).
 - HUD is progressive: at start only stick + punch + pause; jump, Bag, HP, oxygen, hunger/thirst and day/score pop in as they become relevant (`S.hud` flags).
+- Pip the seagull swoops in at the start, hovers over the objective (🥊 → 🏊 → 🪵 ...) with an emoji bubble when the player is idle, and reacts with emotes (💛 😮 😟 🎉 🏝️ 😲).
+- First dive: a whale swims up the empty avenue north of the tower (block (0,-2) is kept clear) and sinks away; later passes are rare and path-checked against the solids.

@@ -73,6 +73,8 @@ const CSS = `
 .bump{animation:bump .25s ease-out}
 .fly{position:absolute;font-size:52px;pointer-events:none;z-index:12;filter:drop-shadow(0 3px 0 rgba(0,0,0,.4))}
 .pow{position:absolute;pointer-events:none;z-index:13;font-weight:900;color:#ffd23f;-webkit-text-stroke:3px #7a2200;text-shadow:0 5px 0 #7a2200;white-space:nowrap}
+#bubble{position:absolute;display:none;z-index:11;pointer-events:none;width:92px;height:92px;margin:-112px 0 0 -46px;border-radius:50%;background:#fff;border:4px solid #1e6f9f;font-size:54px;line-height:84px;text-align:center;box-shadow:0 6px 0 rgba(0,0,0,.3)}
+#bubble::after{content:'';position:absolute;left:50%;bottom:-18px;margin-left:-12px;border:12px solid transparent;border-top-color:#1e6f9f;border-bottom:0}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:14}
 #vig{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 200px 60px rgba(255,0,0,0);transition:box-shadow .2s}
 #tint{position:absolute;inset:0;pointer-events:none;background:#06304f;opacity:0}
@@ -100,7 +102,7 @@ export function createUI(root, H) {
   const equipbar = el('div'); equipbar.id = 'equipbar'; const compass = el('div'); compass.id = 'compass'; compass.textContent = '🧭';
   const raftNav = el('div'); raftNav.id = 'raftNav'; const raftArr = el('span', 'arr', '⬆️'); const raftDist = el('span'); raftNav.append(raftArr, raftDist);
   const toasts = el('div'); toasts.id = 'toasts';
-  hud.append(bars, tr, chip, compass, raftNav, toasts, equipbar);
+  const bubble = el('div'); bubble.id = 'bubble'; hud.append(bars, tr, chip, compass, raftNav, toasts, equipbar, bubble);
   // ---- controls ----
   const ctr = el('div'); ctr.style.cssText = 'position:absolute;inset:0;pointer-events:none';
   const stickBase = el('div'); stickBase.id = 'stickBase'; const knob = el('div'); knob.id = 'stickKnob'; stickBase.appendChild(knob);
@@ -185,6 +187,12 @@ export function createUI(root, H) {
     const w = el('div', 'pow', text); w.style.fontSize = (size || 60) + 'px'; w.style.left = (sx - 80) + 'px'; w.style.top = (sy - 40) + 'px'; root.appendChild(w);
     const rot = (Math.random() - 0.5) * 24;
     w.animate([{ transform: `scale(.2) rotate(${rot}deg)`, opacity: 0 }, { transform: `scale(1.3) rotate(${rot}deg)`, opacity: 1, offset: 0.25 }, { transform: `scale(1) rotate(${rot}deg) translateY(-30px)`, opacity: 1, offset: 0.7 }, { transform: `scale(1) rotate(${rot}deg) translateY(-70px)`, opacity: 0 }], { duration: 750, easing: 'ease-out' }).onfinish = () => w.remove();
+  };
+  let bubIcon = null;
+  ui.setBubble = (x, y, icon) => {
+    if (!icon) { bubble.style.display = 'none'; bubIcon = null; return; }
+    bubble.style.display = 'block'; bubble.style.left = x + 'px'; bubble.style.top = y + 'px';
+    if (icon !== bubIcon) { bubIcon = icon; bubble.textContent = icon; bubble.classList.remove('popin'); void bubble.offsetWidth; bubble.classList.add('popin'); }
   };
   ui.flash = (a) => { flash.animate([{ opacity: a }, { opacity: 0 }], { duration: 480, easing: 'ease-out' }); };
   ui.setHud = (s) => {

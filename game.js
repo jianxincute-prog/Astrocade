@@ -9,6 +9,8 @@
 import { clamp, lerp, mulberry32, cfg, tune, t, itemName, itemIcon, setLang, getLang, freshState, mergeState, STACK_MAX, BAG_SLOTS, slotsUsed, raftTracker, canCallRaft, stepRaftMotion } from './src/util.js';
 import { createWorld, props, waveAt, waveAmp, WORLD, HALF, SEABED, QUALITY } from './src/world.js';
 import { createUI } from './src/ui.js';
+import { createBuddy } from './src/buddy.js';
+import { createWhale } from './src/whale.js';
 import { initAudio, setMuted, setUnderwater, sfx } from './src/audio.js';
 
 const THREE = window.THREE;
@@ -21,6 +23,8 @@ const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: f
 const R = { x: DOCK.x, z: DOCK.z, yaw: 0, speed: 0, warn: 0 };
 let ents = [], puffers = [], parts = [], orbs = [], fishing = null, bobber = null, view = null, fist = null, rodMesh = null, wantToastLoot = {}, lootT = 0;
 let ctxPanel = null;
+let buddy = null, whale = null, lastProgress = 0, buddyHint = 0, whaleCool = 240, underT = 0, plungedAt = -99, lastChapter = 0;
+const CH_ICON = ['🥊', '🏊', '🪵', '🎒', '📡', '🛠️'];
 let hitStopT = 0, slowT = 0, shake = 0, plungeCool = 0, combo = 0, comboT = 0, fovNow = 70;
 const rngDebris = mulberry32(4242);
 
@@ -129,7 +133,7 @@ function roomFor(item) {   // how many more of this item fit: partial stack + fr
 function bagFullToast() { if (W.time - bagFullT > 2.5) { bagFullT = W.time; UI.toast('🎒 ' + t('bag_full')); sfx.hurt(); } }
 function give(item, n) {
   const add = Math.min(n, roomFor(item)); if (add < n) bagFullToast(); if (add <= 0) return 0;
-  S.inv[item] = (S.inv[item] || 0) + add; addScore((cfg().items[item].value || 1) * add);
+  lastProgress = W.time; S.inv[item] = (S.inv[item] || 0) + add; addScore((cfg().items[item].value || 1) * add);
   wantToastLoot[item] = (wantToastLoot[item] || 0) + add; lootT = 0.25; return add;
 }
 function flushLoot(dt) {
@@ -143,9 +147,70 @@ function toScreen(x, y, z) {
   if (v.z > 1) return { x: r.clientWidth / 2, y: r.clientHeight * 0.4 };
   return { x: (v.x * 0.5 + 0.5) * r.clientWidth, y: (-v.y * 0.5 + 0.5) * r.clientHeight };
 }
+function toScreenOrNull(x, y, z) {
+  const v = new THREE.Vector3(x, y, z).project(W.camera), r = document.getElementById('root');
+  if (v.z >= 1 || Math.abs(v.x) > 1.15 || Math.abs(v.y) > 1.15) return null;
+  return { x: (v.x * 0.5 + 0.5) * r.clientWidth, y: (-v.y * 0.5 + 0.5) * r.clientHeight };
+}
+// Pip the seagull: follows, flies ahead to the objective when the player is stuck, waits above the water while you dive
+function updateBuddy(dt) {
+  if (!buddy || !buddy.ready) return;
+  const ey = P.y + EYE, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  const tg = S.chapter < 6 ? objectiveTarget() : null, inWater = P.under || P.y < -0.5;
+  const guide = !!tg && !inWater && (S.chapter <= 1 || W.time - lastProgress > 8);
+  const target = new THREE.Vector3(); let look;
+  if (inWater) { const sf = Math.max(0, waveAt(P.x, P.z, W.time)); target.set(P.x + rx * 0.9 + fx * 1.2, sf + 2.3, P.z + rz * 0.9 + fz * 1.2); look = { x: P.x, z: P.z }; }
+  else if (guide) { const dx = tg.x - P.x, dz = tg.z - P.z, d = Math.hypot(dx, dz) || 1; if (d > 6) { const lead = Math.min(d - 3, 8); target.set(P.x + dx / d * lead, ey + 0.8, P.z + dz / d * lead); } else target.set(tg.x, Math.max(tg.y || 0, 0) + 2.2, tg.z); look = { x: tg.x, z: tg.z }; }
+  else { target.set(P.x + rx * 1.25 + fx * 2.1, ey + 0.35, P.z + rz * 1.25 + fz * 2.1); look = { x: P.x, z: P.z }; }
+  buddy.update(dt, { target, look, guide });
+  buddyHint -= dt; if (guide && buddyHint <= 0 && !buddy.icon) { buddyHint = 12; buddy.emote(CH_ICON[Math.min(S.chapter, 5)], 3.2); }
+  if (buddy.takeChirp()) sfx.chirp(1 + Math.random() * 0.2);
+  let b = null;
+  if (buddy.icon) {   // keep the bubble on screen (clamped) while the buddy is in front of the camera
+    const v = new THREE.Vector3(buddy.pos.x, buddy.pos.y + 0.8, buddy.pos.z).project(W.camera), r = document.getElementById('root');
+    if (v.z < 1) b = { x: clamp((v.x * 0.5 + 0.5) * r.clientWidth, 70, r.clientWidth - 70), y: clamp((-v.y * 0.5 + 0.5) * r.clientHeight, 400, r.clientHeight - 360) };
+  }
+  UI.setBubble(b ? b.x : 0, b ? b.y : 0, b ? buddy.icon : null);
+}
+// the whale: first dive guarantees a gentle gliding pass (awe moment); afterwards a rare ambient event
+let whaleRetry = 0;
+// the whale is a ghost, so choose a pass that does not cut through any building (sample the swept path against the solids)
+function pickWhalePath() {
+  const yaw = P.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  for (let n = 0; n < 40; n++) {
+    const side = Math.random() < 0.5 ? -1 : 1, fwd = 8 + Math.random() * 18, dep = P.under ? P.y - 5 - Math.random() * 8 : -(12 + Math.random() * 14), y = clamp(dep, -62, -6);
+    const sx = P.x + fx * fwd + rx * side * 60, sz = P.z + fz * fwd + rz * side * 60, vx = -rx * side * 6.5, vz = -rz * side * 6.5;
+    let ok = Math.abs(sx) < HALF - 20 && Math.abs(sz) < HALF - 20;
+    for (let k = 0; ok && k <= 22; k++) {
+      const x = sx + vx / 6.5 * k * 5.5, z = sz + vz / 6.5 * k * 5.5;
+      if (Math.abs(x) > HALF - 8 || Math.abs(z) > HALF - 8) { ok = false; break; }
+      for (const b of W.solids) { if (x > b.x0 - 11 && x < b.x1 + 11 && z > b.z0 - 11 && z < b.z1 + 11 && b.y1 > y - 4.5 && b.y0 < y + 4.5) { ok = false; break; } }
+    }
+    if (ok) return { x: sx, y, z: sz, vx, vz };
+  }
+  return null;
+}
+function updateWhale(dt) {
+  if (!whale) return;
+  whaleRetry -= dt;
+  whale.update(dt, P.x, P.z);
+  if (P.under && P.depth > 7) underT += dt; else if (!P.under) underT = Math.max(0, underT - dt);
+  whaleCool -= dt;
+  const first = !S.seen.whale && P.under && ((W.time - plungedAt > 1.5 && W.time - plungedAt < 25) || underT > 2.5);
+  const avenue = Math.abs(P.x) < 26 && P.z < -28 && P.z > -80;
+  const ambient = S.seen.whale && whaleCool <= 0 && S.chapter >= 3 && (P.under || P.onRaft) && Math.random() < dt * 0.012;
+  if (!whale.active && whaleRetry <= 0 && (first || ambient)) {
+    let path = null;
+    if (first && avenue) { const side = Math.random() < 0.5 ? -1 : 1; path = { x: clamp(P.x + side * 7, -12, 12), y: P.under ? Math.max(-40, P.y - 6) : -14, z: -108, vx: 0, vz: 6.5, sinkZ: P.z + 10 }; }
+    else path = pickWhalePath();
+    if (!path) { whaleRetry = 3; return; }
+    whale.spawnAt(path.x, path.y, path.z, path.vx, path.vz, path.sinkZ); S.seen.whale = true; whaleCool = 240; sfx.whale(); shake = Math.max(shake, 0.12); hap({ intensity: 0.4, sharpness: 0.1, duration: 700 });
+    buddy.emote('😲', 3.2, 'hop'); saveNow();
+  }
+}
 const POW = ['pow1', 'pow2', 'pow3'];
 function plunge() {   // big splash when falling into the water from height
-  if (plungeCool > 0) return; plungeCool = 1.2;
+  if (plungeCool > 0) return; plungeCool = 1.2; plungedAt = W.time; lastProgress = W.time; if (buddy) buddy.emote('😮', 1.8, 'hop');
   const surf = waveAt(P.x, P.z, W.time);
   for (let k = 0; k < 3; k++) burst(P.x, surf + 0.4 + k * 0.3, P.z, k ? 0xffffff : 0xbfefff, 20);
   W.WS.addRipple(P.x, P.z, 2.4); W.uw.bubble(P.x, P.y + 1.0, P.z, 40);
@@ -153,7 +218,7 @@ function plunge() {   // big splash when falling into the water from height
 }
 function breakEnt(e) {
   e.dead = true; e.mesh.visible = false; if (e.float) W.WS.addRipple(e.x, e.z, 0.8);
-  combo = comboT > 0 ? combo + 1 : 1; comboT = 2.5; sfx.crunch(); sfx.pickup(1 + 0.07 * Math.min(combo - 1, 8)); hap('success');
+  if (buddy) buddy.emote('💛', 1.4, 'hop'); combo = comboT > 0 ? combo + 1 : 1; comboT = 2.5; sfx.crunch(); sfx.pickup(1 + 0.07 * Math.min(combo - 1, 8)); hap('success');
   hitStopT = Math.max(hitStopT, 0.12); shake = Math.max(shake, isBoxer() ? 0.34 : 0.22);
   const sp = toScreen(e.x, e.y + 0.5, e.z); UI.popWord(sp.x, sp.y, t(POW[Math.random() * 3 | 0]), isBoxer() ? 72 : 56);
   burst(e.x, e.y + 0.5, e.z, e.kind === 'cache' || e.kind === 'chest' ? 0xffd166 : 0xd2a766, 12);
@@ -372,7 +437,7 @@ function updatePuffers(dt) {
     p.cd -= dt; p.squash = Math.max(0, p.squash - dt);
     const dx = P.x - p.x, dy = P.y + 1 - p.y, dz = P.z - p.z, d = Math.hypot(dx, dy, dz), inWater = P.y < -0.4;
     if (inWater && d < 16) { const sp = 4.6; p.vx = lerp(p.vx, dx / d * sp, 3 * dt); p.vy = lerp(p.vy, dy / d * sp, 3 * dt); p.vz = lerp(p.vz, dz / d * sp, 3 * dt);
-      if (d < 1.7 && p.cd <= 0 && P.invuln <= 0 && P.black <= 0) { P.hp -= tune('pufferDamage'); P.hurt = 0.5; P.invuln = 0.9; p.cd = 1.6; P.vx += dx / d * -7; P.vz += dz / d * -7; sfx.hurt(); hap('thud'); p.vx = -p.vx; p.vz = -p.vz; } }
+      if (d < 1.7 && p.cd <= 0 && P.invuln <= 0 && P.black <= 0) { P.hp -= tune('pufferDamage'); P.hurt = 0.5; if (buddy) buddy.emote('😟', 1.5); P.invuln = 0.9; p.cd = 1.6; P.vx += dx / d * -7; P.vz += dz / d * -7; sfx.hurt(); hap('thud'); p.vx = -p.vx; p.vz = -p.vz; } }
     else { p.retime -= dt; if (p.retime <= 0) { p.retime = 3 + Math.random() * 3; p.tx = p.hx + (Math.random() - 0.5) * 40; p.tz = p.hz + (Math.random() - 0.5) * 40; p.ty = -2 - Math.random() * 26; }
       const tx = p.tx - p.x, ty = p.ty - p.y, tz = p.tz - p.z, td = Math.hypot(tx, ty, tz) || 1; p.vx = lerp(p.vx, tx / td * 1.6, 2 * dt); p.vy = lerp(p.vy, ty / td * 1.2, 2 * dt); p.vz = lerp(p.vz, tz / td * 1.6, 2 * dt); }
     p.x += p.vx * dt; p.y = Math.min(-1.0, p.y + p.vy * dt); p.z += p.vz * dt;
@@ -453,7 +518,7 @@ function equipItem(id) {   // returns true when the bag should close (so the pla
   if (r.kind === 'raft') {
     if (st === 2) return false;
     const sp = findRaftSpot(); S.raftBuilt = true; S.gear.raft = 2; placeRaft(sp.x, sp.z, P.yaw);
-    P.yaw = Math.atan2(-(sp.x - P.x), -(sp.z - P.z)); P.pitch = clamp(Math.atan2(0.5 - (P.y + EYE), Math.hypot(sp.x - P.x, sp.z - P.z)), -1.2, 0.2); raftBeamT = 8; UI.toast('🛶 ' + t('raft_placed')); sfx.craft(); hap('success'); saveNow(); return true;
+    P.yaw = Math.atan2(-(sp.x - P.x), -(sp.z - P.z)); P.pitch = clamp(Math.atan2(0.5 - (P.y + EYE), Math.hypot(sp.x - P.x, sp.z - P.z)), -1.2, 0.2); raftBeamT = 8; if (buddy) buddy.emote('🎉', 2.2, 'spin'); UI.toast('🛶 ' + t('raft_placed')); sfx.craft(); hap('success'); saveNow(); return true;
   }
   if (r.kind === 'upgrade') {
     if (!S.raftBuilt) { UI.toast(t('raft_first')); sfx.hurt(); return false; }
@@ -488,7 +553,7 @@ function finishGame() { sfx.win(); hap('success'); submitScore(); saveNow(); pha
 
 // ================= islands / orbs / chapters =================
 function updateWorldLogic(dt) {
-  for (const I of W.islands) if (!S.found.includes(I.id) && Math.hypot(P.x - I.x, P.z - I.z) < I.r + 14) { S.found.push(I.id); addScore(200); UI.toast('🏝️ ' + t('island_found', { name: t('isl' + I.id) })); sfx.pickup(); }
+  for (const I of W.islands) if (!S.found.includes(I.id) && Math.hypot(P.x - I.x, P.z - I.z) < I.r + 14) { S.found.push(I.id); addScore(200); if (buddy) buddy.emote('🏝️', 2.2, 'hop'); UI.toast('🏝️ ' + t('island_found', { name: t('isl' + I.id) })); sfx.pickup(); }
   for (let i = orbs.length - 1; i >= 0; i--) {
     const o = orbs[i]; o.mesh.rotation.y += dt * 2; o.mesh.position.y = o.y + Math.sin(W.time * 2) * 0.25;
     if (Math.hypot(P.x - o.x, P.y + 1 - o.y, P.z - o.z) < 2.8) {
@@ -496,6 +561,7 @@ function updateWorldLogic(dt) {
       W.scene.remove(o.mesh); orbs.splice(i, 1); S.partIsl.push(o.isl); give('part', 1); UI.toast('📡 ' + t('part_found', { n: S.inv.part })); sfx.win(); hap('success'); saveNow();
     }
   }
+  if (S.chapter !== lastChapter) { lastChapter = S.chapter; lastProgress = W.time; buddyHint = 0; if (buddy && S.chapter > 0) buddy.emote('🎉', 1.6, 'spin'); }
   // chapter progression
   if (S.chapter === 2) { const need = cfg().recipes[0].cost; if (Object.keys(need).every(k => (S.inv[k] || 0) >= need[k]) || S.gear.raft) S.chapter = 3; }
   if (S.chapter === 3 && S.raftBuilt) S.chapter = 4;
@@ -601,10 +667,13 @@ function startPlay(fromSave) {
   if (fromSave && S.raftBuilt) { const l = toLocal(P.x, P.z); P.onRaft = Math.abs(l.lx) < raftHW() && Math.abs(l.lz) < raftHL && Math.abs(P.y - RAFT_TOP) < 0.3; }
   if (S.castDay !== S.day) { S.castDay = S.day; S.castsLeft = tune('castsPerDay'); }
   if (!S.ftueDone && S.chapter === 0) { setTimeout(() => { if (phase === 'play') { UI.toast('🕹️ ' + t('ftue_move')); setTimeout(() => UI.toast('👆 ' + t('ftue_look')), 700); } }, 800); }
+  lastChapter = S.chapter; lastProgress = W.time; buddyHint = 3; underT = 0; plungedAt = -99; whaleCool = 240;
+  if (fromSave) { buddy.snap(P.x + 1, P.y + EYE + 0.5, P.z - 1); buddy.ready = true; } else buddy.startEntrance(P.x, P.y + EYE, P.z);
+  buddy.setVisible(true); if (whale) { whale.active = false; whale.root.visible = false; }
   initAudio(); saveNow();
 }
 function showMenu() {
-  phase = 'menu'; UI.closePanel(); UI.showHud(false); UI.setStaticText(); UI.setFade(false);
+  phase = 'menu'; UI.closePanel(); UI.showHud(false); UI.setStaticText(); UI.setFade(false); if (buddy) { buddy.setVisible(false); buddy.ready = false; } if (whale) { whale.active = false; whale.root.visible = false; }
   UI.showMenu(!!(S.talent), S.best);
 }
 function newGame() {
@@ -635,6 +704,7 @@ function frame(ts) {
     let sdt = dt; if (hitStopT > 0) { hitStopT -= dt; sdt = 0; } else if (slowT > 0) { slowT -= dt; sdt = dt * 0.35; }
     updateDay(sdt); updatePlayer(sdt); updateRaft(sdt); updateSurvival(sdt); updateBlackout(sdt); updatePuffers(sdt); updateFishing(sdt); updateWorldLogic(sdt);
     if (UI.input.use) { UI.input.use = false; if (P.black <= 0) useAction(); }
+    updateBuddy(dt); updateWhale(dt);
     saveT -= dt; if (saveT <= 0) { saveT = 20; saveNow(); } subT -= dt; if (subT <= 0) { subT = 120; submitScore(); }
   } else if (phase === 'paused') { UI.input.punch = UI.input.use = false; }
   updateEntitiesVisual(dt); updateParticles(dt); updateView(dt); flushLoot(dt); updateMarker(); updateHud(dt);
@@ -689,7 +759,7 @@ async function run(m) {
   // saved game
   if (mode === 'play') { try { const r = await window.lib.getUserGameState(); if (r && r.state) S = mergeState(freshState(), r.state); } catch (_) {} }
   setLang(S.lang); setMuted(S.muted); bar(0.9);
-  W.applyQuality(touch ? 'med' : 'high'); initParticles(); buildViewModel(); W.camera.position.set(60, 16, 0); bar(0.97);
+  W.applyQuality(touch ? 'med' : 'high'); initParticles(); buildViewModel(); buddy = createBuddy(W.scene); whale = createWhale(W.scene); W.camera.position.set(60, 16, 0); bar(0.97);
   document.getElementById('loadtip').textContent = t('tip' + (1 + (Date.now() % 3)));
   if (mode === 'edit') { buildEntitiesEditOnly(); document.getElementById('loading').style.display = 'none'; requestAnimationFrame(frame); return; }
   UI = createUI(document.getElementById('ui'), handlers); UI.setStaticText();
@@ -698,4 +768,4 @@ async function run(m) {
 }
 function buildEntitiesEditOnly() { if (!S) S = freshState(); W.raftMesh.visible = true; syncRaftVisual(); }
 window.run = run;
-window.__dd = { get S() { return S; }, P, R, get ents() { return ents; }, get puffers() { return puffers; }, get W() { return W; }, get phase() { return phase; }, handlers, craft, get UI() { return UI; } };
+window.__dd = { get buddy() { return buddy; }, get whale() { return whale; }, get S() { return S; }, P, R, get ents() { return ents; }, get puffers() { return puffers; }, get W() { return W; }, get phase() { return phase; }, handlers, craft, get UI() { return UI; } };

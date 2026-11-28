@@ -63,6 +63,16 @@ export const sfx = {
   punch: () => { noise(0.12, 0.5, 700); tone(140, 0.12, 'square', 0.25, 0.5); },
   hit: () => tone(300, 0.1, 'square', 0.2, 0.6),
   pickup: (r) => { const k = r || 1; tone(660 * k, 0.1, 'triangle', 0.3); setTimeout(() => tone(990 * k, 0.14, 'triangle', 0.3), 70); },
+  chirp: (k) => { const f = 1500 * (k || 1); tone(f, 0.07, 'triangle', 0.22, 1.35); setTimeout(() => tone(f * 1.25, 0.09, 'triangle', 0.2, 1.3), 90); },
+  whale: () => {
+    if (!ctx) return; const now = ctx.currentTime, o = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
+    o.type = 'sine'; o2.type = 'sine'; lfo.frequency.value = 4.2; lg.gain.value = 5; lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+    o.frequency.setValueAtTime(68, now); o.frequency.exponentialRampToValueAtTime(128, now + 1.7); o.frequency.exponentialRampToValueAtTime(82, now + 3.8);
+    o2.frequency.setValueAtTime(136, now); o2.frequency.exponentialRampToValueAtTime(256, now + 1.7); o2.frequency.exponentialRampToValueAtTime(164, now + 3.8);
+    lp.type = 'lowpass'; lp.frequency.value = 420; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.55, now + 0.9); g.gain.linearRampToValueAtTime(0.4, now + 2.6); g.gain.linearRampToValueAtTime(0, now + 4.4);
+    const g2 = ctx.createGain(); g2.gain.value = 0.18; o.connect(g); o2.connect(g2); g2.connect(g); g.connect(lp); lp.connect(master);
+    [o, o2, lfo].forEach(x => { x.start(now); x.stop(now + 4.6); });
+  },
   thud: () => { tone(80, 0.28, 'sine', 0.55, 0.45); noise(0.18, 0.5, 500); },
   crunch: () => { noise(0.22, 0.6, 2400); tone(220, 0.14, 'square', 0.2, 0.4); },
   craft: () => { [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'triangle', 0.3), i * 90)); },

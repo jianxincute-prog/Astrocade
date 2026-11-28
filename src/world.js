@@ -200,7 +200,7 @@ export async function createWorld(canvas, opts, progress) {
   // city blocks
   const pitch = 32;
   for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-    if (Math.abs(i) + Math.abs(j) <= 1) continue;
+    if (Math.abs(i) + Math.abs(j) <= 1 || (i === 0 && j === -2)) continue;   // (0,-2) stays empty: an open avenue north of the tower for the whale's first pass
     for (let sx = 0; sx < 2; sx++) for (let sz = 0; sz < 2; sz++) {
       if (rr() < 0.18) continue;
       const cx = i * pitch + (sx - 0.5) * 13, cz = j * pitch + (sz - 0.5) * 13, w = 8 + rr() * 3.5, d = 8 + rr() * 3.5;
