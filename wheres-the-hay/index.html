@@ -1357,6 +1357,13 @@
                     </div>
                     <div class="upgrade-row">
                         <div class="upgrade-copy">
+                            <div class="upgrade-name">Grafik</div>
+                            <div class="upgrade-cost" id="quality-note">Aktif: SEDANG</div>
+                        </div>
+                        <button class="soft-button buy-button sheet-toggle" id="quality-toggle" type="button">OTOMATIS</button>
+                    </div>
+                    <div class="upgrade-row">
+                        <div class="upgrade-copy">
                             <div class="upgrade-name">Bahasa</div>
                             <div class="upgrade-cost" id="settings-language-name">English</div>
                         </div>
@@ -1455,6 +1462,14 @@
             "NYALA": { en: "ON", ar: "تشغيل" },
             "MATI": { en: "OFF", ar: "إيقاف" },
             "UBAH": { en: "CHANGE", ar: "تغيير" },
+            "Grafik": { en: "Graphics", ar: "الرسوميات" },
+            "OTOMATIS": { en: "AUTO", ar: "تلقائي" },
+            "RENDAH": { en: "LOW", ar: "منخفض" },
+            "SEDANG": { en: "MID", ar: "متوسط" },
+            "TINGGI": { en: "HIGH", ar: "عالٍ" },
+            "Aktif: RENDAH": { en: "Active: LOW", ar: "الحالي: منخفض" },
+            "Aktif: SEDANG": { en: "Active: MID", ar: "الحالي: متوسط" },
+            "Aktif: TINGGI": { en: "Active: HIGH", ar: "الحالي: عالٍ" },
 
             "Jumlah koin": { en: "Coin count", ar: "عدد العملات" },
             "Buka papan peringkat": { en: "Open leaderboard", ar: "افتح لوحة المتصدرين" },
@@ -1543,6 +1558,99 @@
             return parts[1] + out + parts[3];
         }
         /* i18n:end */
+
+        /* quality:start */
+        const QUALITY_ORDER = ["low", "mid", "high"];
+        const QUALITY_CHOICES = ["auto", "low", "mid", "high"];
+        const QUALITY_TIERS = {
+            low: { dprCap: 1, shadows: false, shadowMap: 0, softShadows: false, decor: 0.4 },
+            mid: { dprCap: 1.25, shadows: true, shadowMap: 512, softShadows: false, decor: 0.75 },
+            high: { dprCap: 1.5, shadows: true, shadowMap: 1024, softShadows: true, decor: 1 }
+        };
+        const QUALITY_SAMPLE_FRAMES = 90;
+        const QUALITY_LOW_FPS = 42;
+        const QUALITY_HIGH_FPS = 57;
+
+        function isSoftwareRenderer(name) {
+            return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(String(name || ""));
+        }
+
+        function isWeakMobileGpu(name) {
+            return /mali-(4|t[67])|adreno \(tm\) [23]\d\d|powervr sgx|vivante/i.test(String(name || ""));
+        }
+
+        // First guess before any frame is measured. memory 0 / cores 0 mean "the browser does not say".
+        function pickInitialTier(info) {
+            info = info || {};
+            if (isSoftwareRenderer(info.gpu) || isWeakMobileGpu(info.gpu)) return "low";
+            const cores = Number(info.cores) || 0;
+            const memory = Number(info.memory) || 0;
+            if (info.touch) {
+                if ((memory && memory <= 3) || (cores && cores <= 2)) return "low";
+                if (cores >= 8 && memory >= 6) return "high";
+                return "mid";
+            }
+            if ((cores && cores <= 2) || (memory && memory <= 2)) return "low";
+            if (cores >= 8 && (memory >= 8 || !memory)) return "high";
+            return "mid";
+        }
+
+        function resolveQualityTier(choice, learnedTier, info) {
+            if (QUALITY_TIERS[choice]) return choice;
+            if (QUALITY_TIERS[learnedTier]) return learnedTier;
+            return pickInitialTier(info);
+        }
+
+        function medianOf(values) {
+            if (!values.length) return 0;
+            const sorted = values.slice().sort((a, b) => a - b);
+            const mid = sorted.length >> 1;
+            return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+        }
+
+        // One tuning step: slow frames drop a tier for good, a clean 60 fps earns one upgrade trial.
+        function decideQualityTier(state, fps) {
+            const index = QUALITY_ORDER.indexOf(state.tier);
+            const ceilingIndex = QUALITY_ORDER.indexOf(state.ceiling);
+            if (fps < QUALITY_LOW_FPS) {
+                if (index <= 0) return { tier: state.tier, ceiling: state.ceiling, upgradeTried: state.upgradeTried, done: true };
+                const lower = QUALITY_ORDER[index - 1];
+                return { tier: lower, ceiling: lower, upgradeTried: state.upgradeTried, done: lower === "low" };
+            }
+            if (fps >= QUALITY_HIGH_FPS && !state.upgradeTried && index < ceilingIndex) {
+                return { tier: QUALITY_ORDER[index + 1], ceiling: state.ceiling, upgradeTried: true, done: false };
+            }
+            return { tier: state.tier, ceiling: state.ceiling, upgradeTried: state.upgradeTried, done: true };
+        }
+        /* quality:end */
+
+        let qualityChoice = "auto";
+        let autoTier = null;
+        let activeQualityTier = "mid";
+        const QUALITY_LABELS = { auto: "OTOMATIS", low: "RENDAH", mid: "SEDANG", high: "TINGGI" };
+
+        function readDeviceInfo(renderer) {
+            const info = {
+                touch: false,
+                cores: Number(navigator.hardwareConcurrency) || 0,
+                memory: Number(navigator.deviceMemory) || 0,
+                gpu: ""
+            };
+            try {
+                info.touch = !!(window.lib && typeof window.lib.shouldUseTouchControls === "function" && window.lib.shouldUseTouchControls());
+            } catch (error) {}
+            if (!info.touch) {
+                try { info.touch = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); } catch (error) {}
+            }
+            try {
+                if (renderer) {
+                    const gl = renderer.getContext();
+                    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+                    if (ext) info.gpu = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "");
+                }
+            } catch (error) {}
+            return info;
+        }
 
         /* Language state, DOM translation, loading screen and main menu helpers */
         let currentLang = "en";
@@ -1663,6 +1771,17 @@
             if (sound && sound.dataset.state !== String(soundEnabled)) {
                 sound.dataset.state = String(soundEnabled);
                 sound.textContent = soundEnabled ? "NYALA" : "MATI";
+            }
+            const qualityButton = document.getElementById("quality-toggle");
+            if (qualityButton && qualityButton.dataset.state !== qualityChoice) {
+                qualityButton.dataset.state = qualityChoice;
+                qualityButton.textContent = QUALITY_LABELS[qualityChoice];
+            }
+            const qualityNote = document.getElementById("quality-note");
+            const qualityNoteText = "Aktif: " + QUALITY_LABELS[activeQualityTier];
+            if (qualityNote && qualityNote.dataset.state !== qualityNoteText) {
+                qualityNote.dataset.state = qualityNoteText;
+                qualityNote.textContent = qualityNoteText;
             }
             for (const option of document.querySelectorAll("[data-lang]")) {
                 const selected = option.getAttribute("data-lang") === currentLang;
@@ -2001,11 +2120,12 @@
                 cleanup.push(() => target.removeEventListener(type, handler, options));
             };
 
+            const initialQualityTier = isEditMode ? "high" : pickInitialTier(readDeviceInfo(null));
             let renderer;
             try {
                 renderer = new THREE.WebGLRenderer({
                     canvas,
-                    antialias: true,
+                    antialias: initialQualityTier !== "low",
                     alpha: false,
                     powerPreference: "high-performance"
                 });
@@ -2052,6 +2172,130 @@
 
             const fillLight = new THREE.HemisphereLight(0xeafff2, 0x876546, 1.45);
             scene.add(fillLight);
+
+            // Graphics quality: low / mid / high presets, an automatic frame-rate check and a manual choice.
+            const deviceInfo = isEditMode ? null : readDeviceInfo(renderer);
+            const decorationObjects = [];
+            let minFrameMs = 0;
+            const fpsSampler = {
+                active: false,
+                done: false,
+                refreshChecked: false,
+                skip: 45,
+                warmStart: 0,
+                rounds: 0,
+                lastTs: 0,
+                deltas: [],
+                state: { tier: "mid", ceiling: "high", upgradeTried: false }
+            };
+
+            function applyQuality(tier) {
+                if (isEditMode) return;
+                const preset = QUALITY_TIERS[tier] || QUALITY_TIERS.mid;
+                activeQualityTier = QUALITY_TIERS[tier] ? tier : "mid";
+
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, preset.dprCap));
+                resizeCanvas();
+
+                keyLight.castShadow = preset.shadows;
+                if (preset.shadows) {
+                    if (keyLight.shadow.mapSize.x !== preset.shadowMap) {
+                        keyLight.shadow.mapSize.set(preset.shadowMap, preset.shadowMap);
+                        if (keyLight.shadow.map) {
+                            keyLight.shadow.map.dispose();
+                            keyLight.shadow.map = null;
+                        }
+                    }
+                    const shadowType = preset.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+                    if (renderer.shadowMap.type !== shadowType) {
+                        renderer.shadowMap.type = shadowType;
+                        scene.traverse((object) => {
+                            const materials = Array.isArray(object.material) ? object.material : (object.material ? [object.material] : []);
+                            for (const material of materials) material.needsUpdate = true;
+                        });
+                    }
+                }
+
+                const visibleCount = Math.ceil(decorationObjects.length * preset.decor);
+                decorationObjects.forEach((object, index) => { object.visible = index < visibleCount; });
+                refreshMenuLabels();
+            }
+
+            // Ignore the first frames after a change (shader compiles), but never for more than 2.5 s.
+            function warmUp(frames) {
+                fpsSampler.skip = frames;
+                fpsSampler.warmStart = 0;
+            }
+
+            function resetQualityTuning() {
+                fpsSampler.done = qualityChoice !== "auto";
+                fpsSampler.rounds = 0;
+                fpsSampler.deltas = [];
+                warmUp(30);
+                fpsSampler.state = { tier: activeQualityTier, ceiling: "high", upgradeTried: !!autoTier };
+            }
+
+            function setQualityChoice(choice) {
+                if (!QUALITY_CHOICES.includes(choice)) return;
+                qualityChoice = choice;
+                applyQuality(resolveQualityTier(choice, autoTier, deviceInfo || {}));
+                resetQualityTuning();
+            }
+
+            function sampleFrame(timestamp) {
+                const sampler = fpsSampler;
+                if (!sampler.active || isEditMode) return;
+
+                const delta = sampler.lastTs ? timestamp - sampler.lastTs : 0;
+                sampler.lastTs = timestamp;
+                if (delta <= 0) return;
+                // A hidden tab or a long pause says nothing about speed; a slow device (250 ms+ frames) does.
+                if (delta > 1500 || document.hidden) {
+                    sampler.deltas.length = 0;
+                    warmUp(20);
+                    return;
+                }
+                if (sampler.refreshChecked && (qualityChoice !== "auto" || sampler.done)) return;
+                if (!sampler.warmStart) sampler.warmStart = timestamp;
+                if (sampler.skip > 0 && timestamp - sampler.warmStart < 2500) {
+                    sampler.skip--;
+                    return;
+                }
+                sampler.skip = 0;
+
+                sampler.deltas.push(delta);
+                const sampledMs = sampler.deltas.reduce((sum, value) => sum + value, 0);
+                const enough = sampler.deltas.length >= QUALITY_SAMPLE_FRAMES ||
+                    (sampler.deltas.length >= 20 && sampledMs >= 3000);
+                if (!enough) return;
+
+                const median = medianOf(sampler.deltas);
+                sampler.deltas = [];
+                warmUp(20);
+
+                // Screens above ~100 Hz are held to about 60 fps to save battery and heat.
+                if (!sampler.refreshChecked) {
+                    sampler.refreshChecked = true;
+                    if (median < 10.5) minFrameMs = 1000 / 62;
+                }
+                if (qualityChoice !== "auto" || sampler.done) return;
+
+                const fps = Math.min(60, 1000 / Math.max(median, 1));
+                sampler.rounds++;
+                const next = decideQualityTier(sampler.state, fps);
+                sampler.state = { tier: next.tier, ceiling: next.ceiling, upgradeTried: next.upgradeTried };
+                if (next.tier !== activeQualityTier) {
+                    applyQuality(next.tier);
+                    warmUp(30);
+                }
+                if (next.done || sampler.rounds >= 5) {
+                    sampler.done = true;
+                    if (autoTier !== activeQualityTier) {
+                        autoTier = activeQualityTier;
+                        if (gameReady) saveProgress();
+                    }
+                }
+            }
 
             const unitBoxGeometry = new THREE.BoxGeometry(1, 1, 1);
             const sphereGeometry = new THREE.SphereGeometry(1, 10, 7);
@@ -2622,6 +2866,7 @@
                         stone.rotation.set(decoRandom() * 0.2, decoRandom() * Math.PI, decoRandom() * 0.2);
                         stone.castShadow = true;
                         stone.receiveShadow = true;
+                        decorationObjects.push(stone);
                         scene.add(stone);
                     } else {
                         const tuft = new THREE.Group();
@@ -2634,6 +2879,7 @@
                             blade.castShadow = false;
                             tuft.add(blade);
                         }
+                        decorationObjects.push(tuft);
                         scene.add(tuft);
                     }
                     placed++;
@@ -4160,6 +4406,8 @@
 
                 snapshot.lang = currentLang;
                 snapshot.sound = soundEnabled;
+                snapshot.quality = qualityChoice;
+                snapshot.autoTier = autoTier;
 
                 saveChain = saveChain
                     .catch(() => {})
@@ -5574,10 +5822,16 @@
             function frame(timestamp) {
                 if (destroyed) return;
 
+                if (minFrameMs > 0 && lastFrameTime && timestamp - lastFrameTime < minFrameMs * 0.8) {
+                    animationFrame = requestAnimationFrame(frame);
+                    return;
+                }
+
                 const dt = lastFrameTime
                     ? clamp((timestamp - lastFrameTime) / 1000, 0, 0.11)
                     : 0;
                 lastFrameTime = timestamp;
+                sampleFrame(timestamp);
 
                 if (isEditMode) updateEdit(dt);
                 else updatePlay(dt);
@@ -5660,6 +5914,10 @@
 
             applyConfigColors();
             resizeCanvas();
+            if (!isEditMode) {
+                applyQuality(resolveQualityTier(qualityChoice, autoTier, deviceInfo));
+                resetQualityTuning();
+            }
 
             if (!isEditMode) {
                 updatePlayUI();
@@ -5746,6 +6004,10 @@
                     applySoundSetting();
                     refreshMenuLabels();
                     if (gameReady) saveProgress();
+                } else if (target.closest("#quality-toggle")) {
+                    const nextChoice = QUALITY_CHOICES[(QUALITY_CHOICES.indexOf(qualityChoice) + 1) % QUALITY_CHOICES.length];
+                    setQualityChoice(nextChoice);
+                    if (gameReady) saveProgress();
                 } else if (target.closest("#settings-language-open")) {
                     settingsSheet.classList.remove("is-open");
                     refreshMenuLabels();
@@ -5790,6 +6052,10 @@
                     if (typeof saved === "object") {
                         if (LANGUAGES[saved.lang]) applyLanguage(saved.lang);
                         if (saved.sound === false) soundEnabled = false;
+                        if (QUALITY_CHOICES.includes(saved.quality)) qualityChoice = saved.quality;
+                        if (QUALITY_TIERS[saved.autoTier]) autoTier = saved.autoTier;
+                        applyQuality(resolveQualityTier(qualityChoice, autoTier, deviceInfo));
+                        resetQualityTuning();
                     }
                     progress = normalizeProgress(saved, progress);
                     updateSiloScale();
@@ -5820,6 +6086,7 @@
                 }
 
                 gameReady = true;
+                fpsSampler.active = true;
                 setLoadProgress(1);
                 loadingOverlay.classList.remove("is-visible");
                 showMenuUI(true);
