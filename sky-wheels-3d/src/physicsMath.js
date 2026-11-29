@@ -76,3 +76,12 @@ export function evaluateSegmentSupport(seg, px, pz, timeSec = 0) {
   }
   return { supported: false, surfaceY: -999, currentSegX };
 }
+
+/**
+ * Sideways wind speed (units/s, signed) a segment applies at depth pz, or 0 outside its gust zone.
+ */
+export function windPushAt(seg, pz) {
+  const w = seg && seg.wind;
+  if (!w) return 0;
+  return pz <= w.zFrom && pz >= w.zTo ? w.dir * w.strength : 0;
+}

@@ -77,6 +77,23 @@ export function createWorld3D(container, tier = 'high') {
     metalness: 0.05,
   });
 
+  // Fragile planks look cracked/reddish so players can tell them apart from afar.
+  const fragileMat = new THREE.MeshStandardMaterial({
+    color: 0xff9b7a,
+    map: woodTexture || null,
+    roughness: 0.9,
+    metalness: 0.0,
+  });
+  const windZoneMat = new THREE.MeshBasicMaterial({
+    color: 0xbde0fe,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false,
+  });
+  const windStreakMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 });
+  const gatePostMat = new THREE.MeshStandardMaterial({ color: 0x00bbf9, emissive: 0x0077b6, emissiveIntensity: 0.6 });
+  const gateBeamMat = new THREE.MeshStandardMaterial({ color: 0xffd32a, emissive: 0xff9f1a, emissiveIntensity: 0.5 });
+
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0x8b5a2b,
     roughness: 0.85,
@@ -148,8 +165,33 @@ export function createWorld3D(container, tier = 'high') {
   const particles = [];
   const particleGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
 
+  const particleMats = new Map();
+  function particleMat(colorHex) {
+    let m = particleMats.get(colorHex);
+    if (!m) {
+      m = new THREE.MeshBasicMaterial({ color: colorHex });
+      particleMats.set(colorHex, m);
+    }
+    return m;
+  }
+
+  // Short-lived puff behind the wheels; no gravity, drifts back a little.
+  function spawnTrail(x, y, z, colorHex) {
+    const m = new THREE.Mesh(particleGeo, particleMat(colorHex));
+    m.position.set(x + (Math.random() - 0.5) * 0.3, y + 0.15, z);
+    scene.add(m);
+    particles.push({
+      mesh: m,
+      vx: (Math.random() - 0.5) * 0.6,
+      vy: 0.4 + Math.random() * 0.6,
+      vz: 2 + Math.random() * 2,
+      life: 0.35,
+      gravity: 0,
+    });
+  }
+
   function spawnBurst(x, y, z, colorHex, count = 10) {
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+    const mat = particleMat(colorHex);
     const n = Math.max(1, Math.round(count * particleScale));
     for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(particleGeo, mat);
@@ -174,7 +216,7 @@ export function createWorld3D(container, tier = 'high') {
         particles.splice(i, 1);
         continue;
       }
-      p.vy -= 18 * dt;
+      p.vy -= (p.gravity === undefined ? 18 : p.gravity) * dt;
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
@@ -248,7 +290,7 @@ export function createWorld3D(container, tier = 'high') {
     const group = new THREE.Group();
 
     const plankGeo = new THREE.BoxGeometry(seg.width, seg.thickness, seg.length);
-    const plank = new THREE.Mesh(plankGeo, plankMat);
+    const plank = new THREE.Mesh(plankGeo, seg.fragile ? fragileMat : plankMat);
     plank.receiveShadow = true;
     plank.castShadow = true;
     plank.position.y = -seg.thickness * 0.5;
@@ -276,6 +318,39 @@ export function createWorld3D(container, tier = 'high') {
       group.add(pad);
     }
 
+    // Wind gust: translucent zone on the plank plus streaks blowing in the wind direction.
+    const windStreaks = [];
+    if (seg.wind) {
+      const zoneLen = Math.abs(seg.wind.zFrom - seg.wind.zTo);
+      const zoneZ = (seg.wind.zFrom + seg.wind.zTo) / 2 - seg.z;
+      const zone = new THREE.Mesh(new THREE.PlaneGeometry(seg.width * 0.94, zoneLen), windZoneMat);
+      zone.rotation.x = -Math.PI / 2;
+      zone.position.set(0, 0.03, zoneZ);
+      group.add(zone);
+      for (let i = 0; i < 10; i++) {
+        const streak = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.05), windStreakMat);
+        const baseY = 0.5 + (i % 4) * 0.45;
+        const baseZ = zoneZ + ((i * 0.37) % 1 - 0.5) * zoneLen * 0.9;
+        streak.position.set(0, baseY, baseZ);
+        group.add(streak);
+        windStreaks.push({ mesh: streak, phase: i / 10 });
+      }
+    }
+
+    // Checkpoint gate across the plank at seg.checkpointZ.
+    if (seg.checkpointZ !== null && seg.checkpointZ !== undefined) {
+      const gz = seg.checkpointZ - seg.z;
+      const half = seg.width * 0.5 + 0.25;
+      [-half, half].forEach((gx) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 4.6, 0.35), gatePostMat);
+        post.position.set(gx, 2.3, gz);
+        group.add(post);
+      });
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(half * 2 + 0.35, 0.6, 0.35), gateBeamMat);
+      beam.position.set(0, 4.6, gz);
+      group.add(beam);
+    }
+
     group.position.set(seg.x, seg.y, seg.z);
     scene.add(group);
 
@@ -299,7 +374,7 @@ export function createWorld3D(container, tier = 'high') {
       coinMeshes.push({ data: c, mesh: cm, collected: false });
     }
 
-    return { seg, group, obsMeshes, coinMeshes };
+    return { seg, group, obsMeshes, coinMeshes, windStreaks, fragileState: 'idle', fragileTime: 0, fallVy: 0, gatePassed: false };
   }
 
   function removeSegmentBundle(bundle) {
@@ -310,10 +385,57 @@ export function createWorld3D(container, tier = 'high') {
 
   function setTheme(themeName) {
     const t = THEMES[themeName] || THEMES.sunny;
+    currentTheme = themeName in THEMES ? themeName : 'sunny';
+    themeT = 1;
     scene.background.setHex(t.sky);
     scene.fog.color.setHex(t.fog);
     dirLight.color.setHex(t.sunColor);
     ambientLight.color.setHex(t.ambient);
+  }
+
+  // Smooth theme change (used when the biome changes every 500 m).
+  let themeFrom = null;
+  let themeTo = null;
+  let themeT = 1;
+  let themeDur = 2;
+  let currentTheme = 'sunny';
+  function blendTheme(themeName, duration = 2) {
+    if (themeName === currentTheme && themeT >= 1) return;
+    const t = THEMES[themeName] || THEMES.sunny;
+    currentTheme = themeName;
+    themeFrom = {
+      sky: scene.background.clone(),
+      fog: scene.fog.color.clone(),
+      sun: dirLight.color.clone(),
+      ambient: ambientLight.color.clone(),
+    };
+    themeTo = {
+      sky: new THREE.Color(t.sky),
+      fog: new THREE.Color(t.fog),
+      sun: new THREE.Color(t.sunColor),
+      ambient: new THREE.Color(t.ambient),
+    };
+    themeT = 0;
+    themeDur = Math.max(0.01, duration);
+  }
+  function updateTheme(dt) {
+    if (themeT >= 1) return;
+    themeT = Math.min(1, themeT + dt / themeDur);
+    scene.background.copy(themeFrom.sky).lerp(themeTo.sky, themeT);
+    scene.fog.color.copy(themeFrom.fog).lerp(themeTo.fog, themeT);
+    dirLight.color.copy(themeFrom.sun).lerp(themeTo.sun, themeT);
+    ambientLight.color.copy(themeFrom.ambient).lerp(themeTo.ambient, themeT);
+  }
+
+  // Slides wind streaks across the plank in the gust direction.
+  function updateWind(bundle, timeSec) {
+    if (!bundle.windStreaks.length) return;
+    const { dir } = bundle.seg.wind;
+    const w = bundle.seg.width;
+    for (const st of bundle.windStreaks) {
+      const u = (((timeSec * 0.9 * dir + st.phase) % 1) + 1) % 1;
+      st.mesh.position.x = (u - 0.5) * w;
+    }
   }
 
   function updateClouds(playerZ) {
@@ -339,6 +461,10 @@ export function createWorld3D(container, tier = 'high') {
     spawnBurst,
     updateParticles,
     setTheme,
+    blendTheme,
+    updateTheme,
+    updateWind,
+    spawnTrail,
     setQuality,
     updateClouds,
     render,

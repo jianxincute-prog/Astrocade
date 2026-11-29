@@ -10,7 +10,8 @@
     "plankWidth": 5.2,
     "gravity": 26,
     "obstacleDensity": 0.65,
-    "skyTheme": "sunny"
+    "skyTheme": "sunny",
+    "autoBiome": true
   },
   "editor": {
     "startOffsetX": 0,

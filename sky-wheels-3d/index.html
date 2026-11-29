@@ -151,9 +151,82 @@
     .seg-btn.on { background: linear-gradient(135deg, #ffd32a, #ff9f1a); color: #1e272e; border-color: #fff; }
     #settings-modal { background: rgba(10, 18, 36, 0.72); z-index: 30; }
 
+    /* Meta: wallet, pills, shop, missions */
+    .pill-btn {
+      min-height: 96px; min-width: 230px; padding: 0 26px; border-radius: 999px;
+      border: 3px solid rgba(255,255,255,0.85); background: rgba(15, 23, 42, 0.78); color: #fff;
+      font-size: 28px; font-weight: 800; cursor: pointer; pointer-events: auto; position: relative;
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .pill-btn:active { transform: scale(0.95); }
+    .menu-actions { display: flex; gap: 18px; pointer-events: auto; }
+    .dot {
+      position: absolute; top: 6px; right: 10px; width: 26px; height: 26px; border-radius: 50%;
+      background: #ff4757; border: 3px solid #fff;
+    }
+    #menu-wallet {
+      position: absolute; top: 24px; right: 24px; z-index: 21; font-size: 30px; font-weight: 900;
+      color: #fff; background: rgba(15, 23, 42, 0.72); border: 2px solid rgba(255,255,255,0.18);
+      border-radius: 999px; padding: 10px 22px; pointer-events: none;
+    }
+    .wallet-box { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 40px; font-weight: 900; color: #ffd32a; margin-bottom: 18px; }
+    .wallet-box.shake { animation: shake 0.4s; color: #ff6b6b; }
+    @keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+    #shop-modal, #missions-modal, #revive-screen, #pause-screen { background: rgba(10, 18, 36, 0.72); z-index: 30; }
+    #revive-screen { z-index: 25; }
+    .skin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 26px; }
+    .skin-card {
+      min-height: 150px; border-radius: 22px; border: 3px solid rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.08); color: #fff; cursor: pointer; padding: 10px 4px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+      font-size: 24px; font-weight: 800;
+    }
+    .skin-card.on { border-color: #ffd32a; background: rgba(255, 211, 42, 0.22); }
+    .skin-card.locked { opacity: 0.55; }
+    .skin-card:active { transform: scale(0.95); }
+    .sw { position: relative; width: 72px; height: 72px; display: block; }
+    .sw i { position: absolute; display: block; }
+    .sw-shirt { left: 18px; top: 2px; width: 36px; height: 34px; border-radius: 12px; border: 2px solid rgba(0,0,0,0.25); }
+    .sw-chair { left: 4px; top: 30px; width: 64px; height: 38px; border-radius: 10px 10px 30px 30px; border: 2px solid rgba(0,0,0,0.25); }
+    .skin-tag { min-height: 30px; }
+    .m-row {
+      display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'text text' 'bar count' 'btn btn';
+      gap: 8px 14px; align-items: center; text-align: start; margin-bottom: 18px; padding-bottom: 18px;
+      border-bottom: 1px solid rgba(255,255,255,0.15); font-size: 24px; font-weight: 700;
+    }
+    .m-text { grid-area: text; }
+    .m-bar { grid-area: bar; height: 18px; border-radius: 999px; background: rgba(255,255,255,0.15); overflow: hidden; }
+    .m-bar i { display: block; height: 100%; transform-origin: left center; background: linear-gradient(90deg, #7bed9f, #2ed573); }
+    .m-count { grid-area: count; font-size: 22px; color: #7bed9f; }
+    .m-claim {
+      grid-area: btn; min-height: 96px; border-radius: 22px; border: 3px solid rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.08); color: #fff; font-size: 26px; font-weight: 800; cursor: pointer;
+    }
+    .m-claim.ready { background: linear-gradient(135deg, #ffd32a, #ff9f1a); color: #1e272e; border-color: #fff; }
+    .m-claim:disabled { opacity: 0.6; cursor: default; }
+    #go-coins { font-size: 34px; font-weight: 900; color: #ffd32a; margin-bottom: 6px; }
+    #go-mission { font-size: 24px; font-weight: 800; color: #7bed9f; margin-bottom: 14px; }
+    .revive-heart { font-size: 96px; line-height: 1; animation: play-pulse 0.9s ease-in-out infinite; margin-bottom: 14px; }
+    .revive-timer { height: 14px; border-radius: 999px; background: rgba(255,255,255,0.15); overflow: hidden; margin: 6px 0 26px; }
+    .revive-timer i { display: block; height: 100%; transform-origin: left center; background: #ff6b6b; }
+    .big-btn.ghost { background: transparent; color: #fff; border-color: rgba(255,255,255,0.5); box-shadow: none; font-size: 28px; margin-top: 14px; }
+    .big-btn:disabled { opacity: 0.45; }
+    .pause-title { font-size: 48px; font-weight: 900; color: #fff; margin-bottom: 26px; }
+
+    /* In-run toast and combo */
+    #toast {
+      position: absolute; top: 290px; left: 50%; transform: translateX(-50%); z-index: 13; pointer-events: none;
+      font-size: 44px; font-weight: 900; color: #fff; text-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 8px 20px rgba(0,0,0,0.4);
+      white-space: nowrap; animation: toast-pop 0.35s ease-out;
+    }
+    @keyframes toast-pop { from { transform: translateX(-50%) scale(0.6); opacity: 0; } }
+    #hud-combo { position: absolute; top: 104px; left: 24px; z-index: 11; font-size: 26px; padding: 8px 18px; gap: 12px; display: flex; align-items: center; }
+    .combo-bar { width: 80px; height: 12px; border-radius: 999px; background: rgba(255,255,255,0.25); overflow: hidden; display: block; }
+    .combo-bar i { display: block; height: 100%; transform-origin: left center; background: #ffd32a; }
+
     /* FTUE hint */
     #ftue-hint {
-      position: absolute; top: 120px; left: 50%; transform: translateX(-50%);
+      position: absolute; top: 210px; left: 50%; transform: translateX(-50%);
       z-index: 12; pointer-events: none; text-align: center; max-width: 90%;
       background: rgba(255, 211, 42, 0.95); color: #1e272e; border: 3px solid #fff;
       border-radius: 999px; padding: 14px 30px; font-size: 30px; font-weight: 900;
@@ -191,11 +264,14 @@
       <div class="hud-pill"><span id="hud-score">0</span>m</div>
       <div class="hud-pill">🪙 <span id="hud-coins">0</span></div>
       <div class="hud-actions">
+        <button id="btn-pause" class="icon-btn" aria-label="Pause">⏸</button>
         <button id="btn-mute" class="icon-btn" aria-label="Sound">🔊</button>
         <button id="btn-help" class="icon-btn" aria-label="Help">?</button>
       </div>
     </div>
 
+    <div id="hud-combo" class="hud-pill hidden"><span>x1.5</span><span class="combo-bar"><i id="combo-fill"></i></span></div>
+    <div id="toast" class="hidden"></div>
     <div id="ftue-hint" class="hidden rtl-aware"></div>
 
     <div id="touch-controls" class="hidden">
@@ -204,10 +280,15 @@
     </div>
 
     <div id="start-screen" class="overlay">
+      <div id="menu-wallet">🪙 <span id="menu-coins">0</span></div>
       <img id="title-img" alt="Sky Wheels 3D" />
       <div class="menu-bottom">
         <div id="start-best" class="best-line hidden rtl-aware"></div>
         <button id="btn-play" class="big-btn" data-i18n="play">PLAY</button>
+        <div class="menu-actions">
+          <button id="btn-shop" class="pill-btn">🛍️ <span data-i18n="shop">SHOP</span></button>
+          <button id="btn-missions" class="pill-btn">🎯 <span data-i18n="missions">MISSIONS</span><i id="mission-dot" class="dot hidden"></i></button>
+        </div>
         <div class="menu-row">
           <button id="btn-settings" class="icon-btn big" aria-label="Settings">⚙️</button>
           <button id="btn-menu-help" class="icon-btn big" aria-label="Help">?</button>
@@ -221,11 +302,15 @@
       <div class="card rtl-aware">
         <div class="score-big" id="go-score">0</div>
         <div class="best-line rtl-aware" id="go-best">BEST: 0</div>
+        <div id="go-coins" class="hidden">+0 🪙</div>
+        <div id="go-mission" class="hidden rtl-aware" data-i18n="mission_done">🎯</div>
         <div class="lb-list hidden" id="go-lb"></div>
-        <div class="card-row">
+        <div class="card-row" style="margin-bottom: 18px">
           <button id="btn-home" class="icon-btn big" aria-label="Menu">🏠</button>
-          <button id="btn-restart" class="big-btn" data-i18n="again">AGAIN</button>
+          <button id="btn-go-shop" class="icon-btn big" aria-label="Shop">🛍️</button>
+          <button id="btn-share" class="icon-btn big" aria-label="Share">📤</button>
         </div>
+        <button id="btn-restart" class="big-btn" data-i18n="again">AGAIN</button>
       </div>
     </div>
 
@@ -256,6 +341,40 @@
           <button id="btn-set-mute" class="seg-btn on">ON</button>
         </div>
         <button id="btn-close-settings" class="big-btn" data-i18n="ok">OK</button>
+      </div>
+    </div>
+
+    <div id="shop-modal" class="overlay hidden">
+      <div class="card rtl-aware">
+        <div class="wallet-box" dir="ltr">🪙 <span id="shop-coins">0</span></div>
+        <div id="shop-grid" class="skin-grid"></div>
+        <button id="btn-close-shop" class="big-btn" data-i18n="ok">OK</button>
+      </div>
+    </div>
+
+    <div id="missions-modal" class="overlay hidden">
+      <div class="card rtl-aware">
+        <div id="mission-list"></div>
+        <button id="btn-close-missions" class="big-btn" data-i18n="ok">OK</button>
+      </div>
+    </div>
+
+    <div id="revive-screen" class="overlay hidden">
+      <div class="card rtl-aware">
+        <div class="revive-heart">💖</div>
+        <div class="revive-timer"><i id="revive-fill"></i></div>
+        <button id="btn-revive" class="big-btn"><span data-i18n="revive">REVIVE</span> 🪙 <span id="revive-cost">40</span></button>
+        <button id="btn-revive-skip" class="big-btn ghost" data-i18n="skip">SKIP</button>
+      </div>
+    </div>
+
+    <div id="pause-screen" class="overlay hidden">
+      <div class="card rtl-aware">
+        <div class="pause-title" data-i18n="paused">PAUSED</div>
+        <button id="btn-resume" class="big-btn" data-i18n="resume">RESUME</button>
+        <div class="card-row" style="margin-top: 22px">
+          <button id="btn-pause-home" class="icon-btn big" aria-label="Menu">🏠</button>
+        </div>
       </div>
     </div>
 

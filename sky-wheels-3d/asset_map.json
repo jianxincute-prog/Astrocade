@@ -102,5 +102,57 @@
     "loop": false,
     "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/uploaded/010e23dfca064db8be7eeae84c364f0b.ogg",
     "animation": null
+  },
+  "bgm_neon": {
+    "animation": null,
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "description": "Upbeat synthwave arcade loop for a neon night sky parkour game, driving bassline, shimmering arpeggios, energetic but friendly, suitable for all ages",
+    "duration_secs": 40.681354166666665,
+    "loop": true,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/direct_asset_generation_01M8KB0MT77X82VV7R1D1SQ63W_2f1d4554-c94b-462c-9191-96d083bc52ac_75c5341f-70d7-4ce3-ae9e-b3ba3226a230.ogg",
+    "prompt": "Upbeat synthwave arcade loop for a neon night sky parkour game, driving bassline, shimmering arpeggios, energetic but friendly, suitable for all ages",
+    "subtype": "music",
+    "type": "audio",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/direct_asset_generation_01M8KB0MT77X82VV7R1D1SQ63W_2f1d4554-c94b-462c-9191-96d083bc52ac_75c5341f-70d7-4ce3-ae9e-b3ba3226a230.mp3"
+  },
+  "sfx_perfect": {
+    "animation": null,
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "description": "bright sparkling chime for a perfect landing, short rising two-note arcade jingle",
+    "duration_secs": 1.31,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M8KB0P78SVKNTWS5ZTCY27T5_9279d4c4-f045-4c17-a365-d0c05eb9fa3f_cf5a3a51-2a59-4e6f-9c54-a8b8d8211319.ogg",
+    "prompt": "bright sparkling chime for a perfect landing, short rising two-note arcade jingle",
+    "subtype": "effect",
+    "type": "audio",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M8KB0P78SVKNTWS5ZTCY27T5_9279d4c4-f045-4c17-a365-d0c05eb9fa3f_cf5a3a51-2a59-4e6f-9c54-a8b8d8211319.mp3"
+  },
+  "sfx_crack": {
+    "animation": null,
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "description": "wooden plank cracking and creaking warning, short, cartoon style",
+    "duration_secs": 1.76,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M8KB0QSQP3HPMJ41H4SRY47J_6302e635-109e-429a-a812-f972f848ece3_a719bfea-f55e-48d0-8373-1868e682f2da.ogg",
+    "prompt": "wooden plank cracking and creaking warning, short, cartoon style",
+    "subtype": "effect",
+    "type": "audio",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M8KB0QSQP3HPMJ41H4SRY47J_6302e635-109e-429a-a812-f972f848ece3_a719bfea-f55e-48d0-8373-1868e682f2da.mp3"
+  },
+  "sfx_checkpoint": {
+    "animation": null,
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "description": "cheerful checkpoint reached fanfare, short triumphant arcade jingle",
+    "duration_secs": 1.68,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M8KB0S0BYNHS8MNFP8QHAMB3_10f8518a-6cfe-4a86-830b-11dbd5ccc9c2_a857b835-3b95-484b-9d0a-e034ad97c478.ogg",
+    "prompt": "cheerful checkpoint reached fanfare, short triumphant arcade jingle",
+    "subtype": "effect",
+    "type": "audio",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M8KB0S0BYNHS8MNFP8QHAMB3_10f8518a-6cfe-4a86-830b-11dbd5ccc9c2_a857b835-3b95-484b-9d0a-e034ad97c478.mp3"
   }
 }

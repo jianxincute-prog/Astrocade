@@ -16,7 +16,13 @@ export const SEGMENT_TYPES = [
   'obstacle_spinner',
   'moving_plank',
   'speed_pad',
+  'wind_gust',
+  'fragile',
 ];
+
+export const CHECKPOINT_INTERVAL = 300; // metres
+export const WIND_STRENGTH = 3.5; // lateral push, units/s
+export const FRAGILE_DELAY = 0.9; // seconds from first touch until a fragile plank falls
 
 /**
  * Deterministic-friendly PRNG helper (Mulberry32) if seed provided, else Math.random.
@@ -97,6 +103,9 @@ export function generateFtueSegment({ index, zStart, xCursor }) {
     movingSpeed: 0,
     phase: 0,
     hasSpeedPad: false,
+    fragile: false,
+    wind: null,
+    checkpointZ: null,
     obstacles: [],
     coins,
   };
@@ -137,6 +146,11 @@ export function generateNextSegment({
     else if (roll < 0.56 + 0.30 * obsScale) type = 'obstacle_spinner';
     else if (roll < 0.90) type = 'moving_plank';
     else type = 'speed_pad';
+
+    // Late-game variety: wind gusts from 150 m, fragile planks from 250 m.
+    const variety = rng();
+    if (dist >= 150 && variety < 0.11) type = 'wind_gust';
+    else if (dist >= 250 && variety < 0.2) type = 'fragile';
   }
 
   const minWidth = Math.max(2.6, baseWidth * 0.54);
@@ -152,6 +166,8 @@ export function generateNextSegment({
   const obstacles = [];
   const coins = [];
   let hasSpeedPad = false;
+  let fragile = false;
+  let wind = null;
 
   switch (type) {
     case 'straight': {
@@ -233,6 +249,25 @@ export function generateNextSegment({
       movingSpeed = 1.3 + diff * 0.8;
       break;
     }
+    case 'wind_gust': {
+      length = 20;
+      width = Math.max(5.2, normalWidth);
+      const dir = rng() < 0.5 ? -1 : 1;
+      // 10-unit gust zone in the middle; ~2 units of sideways push at base speed.
+      wind = { dir, strength: WIND_STRENGTH, zFrom: zStart - 5, zTo: zStart - 15 };
+      for (let i = 0; i < 3; i++) {
+        coins.push({ x: xCursor + dir * (0.4 + i * 0.7), y: 1.1, z: zStart - 7 - i * 3 });
+      }
+      break;
+    }
+    case 'fragile': {
+      // Falls FRAGILE_DELAY after the first touch: keep moving or jump to the next plank.
+      length = 16;
+      width = Math.max(4.2, normalWidth * 0.9);
+      fragile = true;
+      for (let i = 0; i < 3; i++) coins.push({ x: xCursor, y: 1.1, z: zStart - 4 - i * 4 });
+      break;
+    }
     case 'speed_pad': {
       length = 20;
       hasSpeedPad = true;
@@ -253,6 +288,13 @@ export function generateNextSegment({
     coins.push({ x: laneX, y: 1.1, z: zStart - length * 0.65 });
   }
 
+  // One checkpoint gate each time a segment spans a multiple of CHECKPOINT_INTERVAL.
+  const kStart = Math.floor(dist / CHECKPOINT_INTERVAL);
+  const kEnd = Math.floor((dist + length + gapAfter) / CHECKPOINT_INTERVAL);
+  // If the boundary falls in the gap after this plank, the gate goes on the plank's far end.
+  const checkpointZ =
+    kEnd > kStart && kEnd >= 1 ? -Math.min(kEnd * CHECKPOINT_INTERVAL, dist + length - 1) : null;
+
   const nextX = clamp(xCursor + xOffset, -6.5, 6.5);
   const centerX = xCursor + xOffset * 0.5;
   const centerZ = zStart - length * 0.5;
@@ -272,6 +314,9 @@ export function generateNextSegment({
     movingSpeed,
     phase: rng() * Math.PI * 2,
     hasSpeedPad,
+    fragile,
+    wind,
+    checkpointZ,
     obstacles,
     coins,
   };

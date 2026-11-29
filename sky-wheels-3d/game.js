@@ -6,19 +6,31 @@
  * while dodging absurd obstacles high above the clouds.
  */
 
-import { generateNextSegment, FTUE_GAP } from './src/courseGenerator.js';
+import { generateNextSegment, FTUE_GAP, FRAGILE_DELAY } from './src/courseGenerator.js';
 import {
   clamp,
   computeTargetSpeed,
   computeSteering,
   computeScore,
   evaluateSegmentSupport,
+  windPushAt,
 } from './src/physicsMath.js';
 import { createAudioManager } from './src/audio.js';
 import { createWheelchairRig } from './src/wheelchairRig.js';
 import { createWorld3D } from './src/world3d.js';
 import { startEditMode } from './src/editMode.js';
 import { LANGS, createI18n } from './src/i18n.js';
+import { createMetaUi } from './src/metaUi.js';
+import {
+  CHECKPOINT_BONUS_COINS,
+  REVIVE_COST,
+  applyRunStats,
+  buySkin,
+  claimMission,
+  claimableCount,
+  getSkin,
+  normalizeProgress,
+} from './src/progression.js';
 import {
   QUALITY_SETTINGS,
   AUTO_DOWNGRADE_FPS,
@@ -62,6 +74,30 @@ function createUI() {
     langModal: document.getElementById('lang-modal'),
     langList: document.getElementById('lang-list'),
     btnCloseLang: document.getElementById('btn-close-lang'),
+    btnPause: document.getElementById('btn-pause'),
+    hudCombo: document.getElementById('hud-combo'),
+    comboFill: document.getElementById('combo-fill'),
+    toast: document.getElementById('toast'),
+    menuCoins: document.getElementById('menu-coins'),
+    btnShop: document.getElementById('btn-shop'),
+    btnMissions: document.getElementById('btn-missions'),
+    missionDot: document.getElementById('mission-dot'),
+    shopModal: document.getElementById('shop-modal'),
+    missionsModal: document.getElementById('missions-modal'),
+    btnCloseShop: document.getElementById('btn-close-shop'),
+    btnCloseMissions: document.getElementById('btn-close-missions'),
+    goCoins: document.getElementById('go-coins'),
+    goMission: document.getElementById('go-mission'),
+    btnGoShop: document.getElementById('btn-go-shop'),
+    btnShare: document.getElementById('btn-share'),
+    reviveScreen: document.getElementById('revive-screen'),
+    reviveFill: document.getElementById('revive-fill'),
+    reviveCost: document.getElementById('revive-cost'),
+    btnRevive: document.getElementById('btn-revive'),
+    btnReviveSkip: document.getElementById('btn-revive-skip'),
+    pauseScreen: document.getElementById('pause-screen'),
+    btnResume: document.getElementById('btn-resume'),
+    btnPauseHome: document.getElementById('btn-pause-home'),
     btnMenuHelp: document.getElementById('btn-menu-help'),
     btnMenuMute: document.getElementById('btn-menu-mute'),
     btnHome: document.getElementById('btn-home'),
@@ -85,6 +121,10 @@ function createUI() {
       el.touchControls.classList.add('hidden');
       el.editBar.classList.add('hidden');
       el.ftueHint.classList.add('hidden');
+      el.toast.classList.add('hidden');
+      el.hudCombo.classList.add('hidden');
+      el.reviveScreen.classList.add('hidden');
+      el.pauseScreen.classList.add('hidden');
       if (bestScore > 0) {
         el.startBest.textContent = i18n.t('best', { n: bestScore });
         el.startBest.classList.remove('hidden');
@@ -99,7 +139,14 @@ function createUI() {
       el.hud.classList.remove('hidden');
       el.touchControls.classList.remove('hidden');
     },
-    showGameOver(score, bestScore, lbEntries) {
+    showGameOver(score, bestScore, lbEntries, extras = {}) {
+      el.reviveScreen.classList.add('hidden');
+      el.pauseScreen.classList.add('hidden');
+      el.toast.classList.add('hidden');
+      el.hudCombo.classList.add('hidden');
+      el.goCoins.textContent = `+${extras.coinsEarned || 0} 🪙`;
+      el.goCoins.classList.toggle('hidden', !extras.coinsEarned);
+      el.goMission.classList.toggle('hidden', !extras.missionDone);
       el.hud.classList.add('hidden');
       el.touchControls.classList.add('hidden');
       el.ftueHint.classList.add('hidden');
@@ -135,6 +182,40 @@ function createUI() {
       el.btnMenuMute.textContent = muted ? '🔇' : '🔊';
       el.btnSetMute.textContent = i18n.t(muted ? 'off' : 'on');
       el.btnSetMute.classList.toggle('on', !muted);
+    },
+    setWallet(n) {
+      el.menuCoins.textContent = String(n);
+    },
+    setMissionDot(on) {
+      el.missionDot.classList.toggle('hidden', !on);
+    },
+    toast(text, ms = 1400) {
+      el.toast.textContent = text;
+      el.toast.classList.remove('hidden');
+      // restart the pop animation
+      el.toast.style.animation = 'none';
+      void el.toast.offsetWidth;
+      el.toast.style.animation = '';
+      clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(() => el.toast.classList.add('hidden'), ms);
+    },
+    setCombo(active, frac) {
+      el.hudCombo.classList.toggle('hidden', !active);
+      if (active) el.comboFill.style.transform = `scaleX(${clamp(frac, 0, 1)})`;
+    },
+    showRevive(show, cost) {
+      if (cost !== undefined) el.reviveCost.textContent = String(cost);
+      el.reviveScreen.classList.toggle('hidden', !show);
+      if (show) {
+        el.hud.classList.add('hidden');
+        el.touchControls.classList.add('hidden');
+      }
+    },
+    setReviveProgress(frac) {
+      el.reviveFill.style.transform = `scaleX(${clamp(frac, 0, 1)})`;
+    },
+    showPause(show) {
+      el.pauseScreen.classList.toggle('hidden', !show);
     },
     setHint(text) {
       el.ftueHint.textContent = text || '';
@@ -277,6 +358,7 @@ async function run(mode = 'play') {
     gravity: 26,
     obstacleDensity: 0.65,
     skyTheme: 'sunny',
+    autoBiome: true,
   };
   cfg.editor = cfg.editor || {
     startOffsetX: 0,
@@ -329,7 +411,8 @@ async function run(mode = 'play') {
         'Plank Width': { key: 'settings.plankWidth', type: 'slider', min: 3.6, max: 7.0, step: 0.2 },
         Gravity: { key: 'settings.gravity', type: 'slider', min: 18, max: 36, step: 1 },
         'Obstacle Density': { key: 'settings.obstacleDensity', type: 'slider', min: 0.2, max: 1.0, step: 0.05 },
-        'Sky Theme': {
+        'Auto Biome (changes every 500 m)': { key: 'settings.autoBiome', type: 'checkbox' },
+        'Start Sky Theme': {
           key: 'settings.skyTheme',
           type: 'dropdown',
           options: [
@@ -371,7 +454,58 @@ async function run(mode = 'play') {
   let speedPadTimer = 0;
   let wipeoutTimer = 0;
   let timeSec = 0;
+  let lastScore = 0;
   let wasBoosting = false;
+
+  // Meta progression (wallet, skins, daily missions), saved with the player's state.
+  const progress = normalizeProgress(saved);
+  const classicColors = () => ({ chair: cfg.editor.wheelchairColor, shirt: cfg.editor.shirtColor });
+
+  // Per-run stats and effects
+  let bonusCoins = 0; // checkpoint bonuses (wallet only, not score)
+  let bankedCoins = 0; // part of this run's coins already added to the wallet
+  let boostSeconds = 0;
+  let perfectCount = 0;
+  let jumpCount = 0;
+  let runFinalized = false;
+  let reviveUsed = false;
+  let reviveTimer = 0;
+  let invulnTimer = 0;
+  let comboTimer = 0;
+  let comboBonus = 0;
+  let airTime = 0;
+  let lastGroundSeg = null;
+  let boostBlend = 0;
+  let trailTimer = 0;
+  const COMBO_SECONDS = 3;
+  const REVIVE_SECONDS = 5;
+
+  // Biomes: sky theme + music change every 500 m (starting from the creator's chosen theme).
+  const BIOMES = ['sunny', 'sunset', 'neon'];
+  const BIOME_ICONS = { sunny: '☀️', sunset: '🌇', neon: '🌃' };
+  const BIOME_LENGTH = 500;
+  const startBiome = Math.max(0, BIOMES.indexOf(cfg.settings.skyTheme));
+  let currentBiome = startBiome;
+  const biomeFor = (dist) =>
+    cfg.settings.autoBiome === false ? startBiome : (startBiome + Math.floor(dist / BIOME_LENGTH)) % BIOMES.length;
+  function setBiome(idx, instant) {
+    currentBiome = idx;
+    const name = BIOMES[idx];
+    if (instant) world.setTheme(name);
+    else {
+      world.blendTheme(name, 2.5);
+      ui.toast(BIOME_ICONS[name], 1300);
+    }
+    audio.setTrack(name === 'neon' ? 'bgm_neon' : 'bgm_sky');
+  }
+
+  const currentScore = () =>
+    computeScore({ distance: Math.max(0, -pz), coins: coinsCollected, airBonus }) + Math.floor(comboBonus);
+
+  function applySkin() {
+    const skin = getSkin(progress.skinSelected);
+    rig.setColors(skin.chair || cfg.editor.wheelchairColor, skin.shirt || cfg.editor.shirtColor);
+  }
 
   // FTUE: first-run tutorial (steer -> jump -> boost). Persisted once finished.
   let ftueDone = saved.ftueDone === true;
@@ -391,7 +525,19 @@ async function run(mode = 'play') {
 
   function saveState() {
     if (typeof lib !== 'undefined' && lib.saveUserGameState) {
-      lib.saveUserGameState({ bestScore, ftueDone, quality: qualitySetting, autoTier, lang: i18n.lang }).catch(() => {});
+      lib
+        .saveUserGameState({
+          bestScore,
+          ftueDone,
+          quality: qualitySetting,
+          autoTier,
+          lang: i18n.lang,
+          wallet: progress.wallet,
+          skinsOwned: progress.skinsOwned,
+          skinSelected: progress.skinSelected,
+          missions: progress.missions,
+        })
+        .catch(() => {});
     }
   }
 
@@ -456,7 +602,8 @@ async function run(mode = 'play') {
   function resetRun() {
     clearCourse();
     rig.reset();
-    rig.setColors(cfg.editor.wheelchairColor, cfg.editor.shirtColor);
+    rig.root.visible = true;
+    applySkin();
 
     nextSegIndex = 0;
     nextZ = 8;
@@ -474,6 +621,23 @@ async function run(mode = 'play') {
     speedPadTimer = 0;
     wipeoutTimer = 0;
     wasBoosting = false;
+    bonusCoins = 0;
+    bankedCoins = 0;
+    boostSeconds = 0;
+    perfectCount = 0;
+    jumpCount = 0;
+    runFinalized = false;
+    reviveUsed = false;
+    invulnTimer = 0;
+    comboTimer = 0;
+    comboBonus = 0;
+    airTime = 0;
+    lastGroundSeg = null;
+    boostBlend = 0;
+    world.camera.fov = 62;
+    world.camera.updateProjectionMatrix();
+    ui.setCombo(false, 0);
+    setBiome(startBiome, true);
     ftueBoostedInStage = false;
     ui.pulseButton(ui.el.btnJump, false);
     ui.pulseButton(ui.el.btnBoost, false);
@@ -502,6 +666,9 @@ async function run(mode = 'play') {
 
   function triggerWipeout(reason, speed) {
     if (gameState !== 'playing') return;
+    if (invulnTimer > 0 && reason !== 'fall') return;
+    ui.setCombo(false, 0);
+    comboTimer = 0;
     gameState = 'wipeout';
     wipeoutTimer = 1.45;
     if (typeof lib !== 'undefined' && lib.haptics) {
@@ -513,17 +680,95 @@ async function run(mode = 'play') {
     rig.triggerRagdoll(touchSteer * 6, vy, -speed, cfg.settings.gravity);
   }
 
+  // Adds this run's coins (and checkpoint bonuses) to the wallet; safe to call repeatedly.
+  function bankCoins() {
+    const total = coinsCollected + bonusCoins;
+    if (total > bankedCoins) {
+      progress.wallet += total - bankedCoins;
+      bankedCoins = total;
+    }
+  }
+
+  // Applies the run to the missions once. Returns how many missions became claimable.
+  function finalizeRun() {
+    if (runFinalized) return 0;
+    runFinalized = true;
+    const before = claimableCount(progress.missions);
+    progress.missions = applyRunStats(progress.missions, {
+      coins: coinsCollected,
+      distance: Math.floor(Math.max(0, -pz)),
+      boostSeconds,
+      perfect: perfectCount,
+      jumps: jumpCount,
+    });
+    return claimableCount(progress.missions) - before;
+  }
+
+  function onWipeoutEnd() {
+    bankCoins();
+    const dist = Math.floor(Math.max(0, -pz));
+    if (!reviveUsed && dist >= 50 && progress.wallet >= REVIVE_COST) {
+      gameState = 'revive';
+      reviveTimer = REVIVE_SECONDS;
+      ui.showRevive(true, REVIVE_COST);
+      ui.setReviveProgress(1);
+    } else {
+      finishGameOver();
+    }
+  }
+
+  // Puts the player back on the last solid plank behind the crash point, with a short grace period.
+  function acceptRevive() {
+    if (gameState !== 'revive' || progress.wallet < REVIVE_COST) return;
+    progress.wallet -= REVIVE_COST;
+    reviveUsed = true;
+    let idx = -1;
+    for (let i = 0; i < bundles.length; i++) {
+      const sg = bundles[i].seg;
+      const solid = !sg.fragile && sg.movingAmp === 0 && sg.rampAngle === 0 && bundles[i].fragileState === 'idle';
+      if (sg.z >= pz && solid) idx = i;
+    }
+    if (idx < 0) idx = 0;
+    const spot = bundles[idx];
+    // No obstacles on the landing plank or the one after it.
+    for (const b of [spot, bundles[idx + 1]]) {
+      if (!b) continue;
+      for (const o of b.obsMeshes) {
+        o.disabled = true;
+        o.mesh.visible = false;
+      }
+    }
+    px = spot.seg.x;
+    pz = spot.seg.z + Math.min(4, spot.seg.length * 0.25);
+    py = spot.seg.y;
+    vy = 0;
+    grounded = true;
+    steerTilt = 0;
+    touchSteer = 0;
+    airTime = 0;
+    lastGroundSeg = spot.seg;
+    rig.reset();
+    rig.root.visible = true;
+    applySkin();
+    rig.root.position.set(px, py, pz);
+    world.camera.position.set(px * 0.75, 4.8, pz + 7.6);
+    invulnTimer = 2.2;
+    gameState = 'playing';
+    ui.showRevive(false);
+    ui.showPlaying();
+    if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('success');
+    saveState();
+    refreshMeta();
+  }
+
   async function finishGameOver() {
     gameState = 'gameover';
-    const finalScore = computeScore({
-      distance: Math.max(0, -pz),
-      coins: coinsCollected,
-      airBonus,
-    });
-    if (finalScore > bestScore) {
-      bestScore = finalScore;
-      saveState();
-    }
+    bankCoins();
+    const missionDelta = finalizeRun();
+    const finalScore = currentScore();
+    if (finalScore > bestScore) bestScore = finalScore;
+    saveState();
+    refreshMeta();
 
     let lbEntries = [];
     if (typeof lib !== 'undefined' && lib.addPlayerScoreToLeaderboard) {
@@ -534,7 +779,39 @@ async function run(mode = 'play') {
         // ignore if unauthenticated / offline
       }
     }
-    ui.showGameOver(finalScore, bestScore, lbEntries);
+    if (gameState !== 'gameover') return; // the player already left (e.g. pressed HOME)
+    lastScore = finalScore;
+    ui.showGameOver(finalScore, bestScore, lbEntries, {
+      coinsEarned: coinsCollected + bonusCoins,
+      missionDone: missionDelta > 0,
+    });
+  }
+
+  // ---- Pause ----
+  function pauseGame() {
+    if (gameState !== 'playing') return;
+    gameState = 'paused';
+    ui.showPause(true);
+    audio.pauseBgm();
+    if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.stop();
+  }
+  function resumeGame() {
+    if (gameState !== 'paused') return;
+    gameState = 'playing';
+    ui.showPause(false);
+    audio.unlockAndPlayBgm();
+    lastTime = performance.now();
+  }
+  // Leaving a run keeps the coins and mission progress, but does not post a score.
+  function quitToMenu() {
+    bankCoins();
+    finalizeRun();
+    saveState();
+    ui.showPause(false);
+    resetRun();
+    gameState = 'start';
+    ui.showStart(bestScore);
+    refreshMeta();
   }
 
   // UI Event Bindings
@@ -552,7 +829,88 @@ async function run(mode = 'play') {
     resetRun();
     gameState = 'start';
     ui.showStart(bestScore);
+    refreshMeta();
   };
+
+  // ---- Shop & missions ----
+  function refreshMeta() {
+    ui.setWallet(progress.wallet);
+    ui.setMissionDot(claimableCount(progress.missions) > 0);
+    meta.renderShop({
+      wallet: progress.wallet,
+      owned: progress.skinsOwned,
+      selected: progress.skinSelected,
+      classicColors: classicColors(),
+    });
+    meta.renderMissions(progress.missions);
+  }
+  const meta = createMetaUi({
+    i18n,
+    onSkin: (id) => {
+      if (progress.skinsOwned.includes(id)) {
+        progress.skinSelected = id;
+      } else {
+        const r = buySkin(progress.wallet, progress.skinsOwned, id);
+        if (!r.ok) {
+          meta.flashNotEnough();
+          if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('error');
+          return;
+        }
+        progress.wallet = r.wallet;
+        progress.skinsOwned = r.owned;
+        progress.skinSelected = id;
+        audio.playSfx('sfx_coin');
+        if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('success');
+      }
+      applySkin();
+      saveState();
+      refreshMeta();
+    },
+    onClaim: (i) => {
+      const r = claimMission(progress.missions, i);
+      if (r.reward <= 0) return;
+      progress.missions = r.missions;
+      progress.wallet += r.reward;
+      audio.playSfx('sfx_checkpoint');
+      if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('success');
+      saveState();
+      refreshMeta();
+    },
+  });
+  const openShop = () => {
+    refreshMeta();
+    ui.el.shopModal.classList.remove('hidden');
+  };
+  ui.el.btnShop.onclick = openShop;
+  ui.el.btnGoShop.onclick = openShop;
+  ui.el.btnCloseShop.onclick = () => ui.el.shopModal.classList.add('hidden');
+  ui.el.btnMissions.onclick = () => {
+    refreshMeta();
+    ui.el.missionsModal.classList.remove('hidden');
+  };
+  ui.el.btnCloseMissions.onclick = () => ui.el.missionsModal.classList.add('hidden');
+  ui.el.btnShare.onclick = () => {
+    if (typeof lib === 'undefined' || !lib.share) return;
+    const text = i18n.t('share_text', { n: lastScore });
+    Promise.resolve(lib.share({ title: 'Sky Wheels 3D', description: text, text })).catch(() => {});
+  };
+
+  // ---- Revive, pause ----
+  ui.el.btnRevive.onclick = acceptRevive;
+  ui.el.btnReviveSkip.onclick = () => {
+    if (gameState === 'revive') {
+      ui.showRevive(false);
+      finishGameOver();
+    }
+  };
+  ui.el.btnPause.onclick = pauseGame;
+  ui.el.btnResume.onclick = resumeGame;
+  ui.el.btnPauseHome.onclick = quitToMenu;
+  const togglePause = () => (gameState === 'paused' ? resumeGame() : pauseGame());
+  const onVisibility = () => {
+    if (document.hidden) pauseGame();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
 
   // Graphics quality (settings panel + automatic FPS-based downgrade)
   const perf = createFpsMonitor({ warmupSec: 0.6, windowSec: 2 });
@@ -569,6 +927,7 @@ async function run(mode = 'play') {
     ui.setLangButtons(l);
     ui.setMuteIcons(audio.isMuted());
     if (gameState === 'start') ui.showStart(bestScore);
+    refreshMeta();
     saveState();
   });
   ui.el.btnSettings.onclick = () => ui.el.settingsModal.classList.remove('hidden');
@@ -637,6 +996,7 @@ async function run(mode = 'play') {
       e.preventDefault();
       triggerJump();
     }
+    if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
   }
   function onKeyUp(e) {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
@@ -649,6 +1009,7 @@ async function run(mode = 'play') {
   // Initialize Start Screen
   resetRun();
   ui.showStart(bestScore);
+  refreshMeta();
 
   let animId = 0;
   let lastTime = performance.now();
@@ -660,6 +1021,7 @@ async function run(mode = 'play') {
     timeSec += dt;
 
     world.updateParticles(dt);
+    world.updateTheme(dt);
 
     if (gameState === 'start') {
       world.camera.position.set(Math.sin(timeSec * 0.5) * 3.5, 4.2, 6.5);
@@ -678,8 +1040,24 @@ async function run(mode = 'play') {
       world.camera.lookAt(px, py, pz);
       world.render();
       if (wipeoutTimer <= 0) {
+        onWipeoutEnd();
+      }
+      return;
+    }
+
+    if (gameState === 'revive') {
+      reviveTimer -= dt;
+      ui.setReviveProgress(reviveTimer / REVIVE_SECONDS);
+      world.render();
+      if (reviveTimer <= 0) {
+        ui.showRevive(false);
         finishGameOver();
       }
+      return;
+    }
+
+    if (gameState === 'paused') {
+      world.render();
       return;
     }
 
@@ -714,8 +1092,20 @@ async function run(mode = 'play') {
     }
     wasBoosting = isBoosting;
     if (isBoosting && ftueStage === 'boost') ftueBoostedInStage = true;
+    if (isBoosting) boostSeconds += dt;
 
     const distance = Math.max(0, -pz);
+    const biome = biomeFor(distance);
+    if (biome !== currentBiome) setBiome(biome, false);
+
+    if (invulnTimer > 0) {
+      invulnTimer = Math.max(0, invulnTimer - dt);
+      rig.root.visible = invulnTimer <= 0 || Math.floor(timeSec * 12) % 2 === 0;
+    }
+    if (comboTimer > 0) {
+      comboTimer = Math.max(0, comboTimer - dt);
+      ui.setCombo(comboTimer > 0, comboTimer / COMBO_SECONDS);
+    }
     const forwardSpeed = computeTargetSpeed({
       baseSpeed: cfg.settings.baseSpeed,
       maxSpeed: cfg.settings.maxSpeed,
@@ -737,8 +1127,13 @@ async function run(mode = 'play') {
     // Gentle decay on touchSteer if finger stationary
     if (dragPointerId !== null) touchSteer *= Math.pow(0.25, dt);
 
-    px += steer.vx * dt;
+    // Wind gusts push sideways while the player is inside a gust zone.
+    let windV = 0;
+    for (const b of bundles) if (b.seg.wind) windV += windPushAt(b.seg, pz);
+
+    px += (steer.vx + windV) * dt;
     pz -= forwardSpeed * dt;
+    if (comboTimer > 0) comboBonus += 0.5 * forwardSpeed * dt;
 
     // Vertical physics & plank support
     vy -= cfg.settings.gravity * dt;
@@ -747,20 +1142,42 @@ async function run(mode = 'play') {
     let supported = false;
     let groundY = -999;
     let activeSeg = null;
+    let activeBundle = null;
+    let activeCenterX = px;
 
+    // Animate every plank first: moving planks, shaking/falling fragile planks, wind streaks.
     for (const bundle of bundles) {
       const seg = bundle.seg;
-      // Animate moving planks
       if (seg.movingAmp > 0) {
-        const curX = seg.x + Math.sin(timeSec * seg.movingSpeed + seg.phase) * seg.movingAmp;
-        bundle.group.position.x = curX;
+        bundle.group.position.x = seg.x + Math.sin(timeSec * seg.movingSpeed + seg.phase) * seg.movingAmp;
       }
+      if (seg.wind) world.updateWind(bundle, timeSec);
+      if (bundle.fragileState === 'shaking') {
+        bundle.fragileTime -= dt;
+        bundle.group.position.x = seg.x + Math.sin(timeSec * 70) * 0.07;
+        bundle.group.rotation.z = Math.sin(timeSec * 55) * 0.02;
+        if (bundle.fragileTime <= 0) {
+          bundle.fragileState = 'fallen';
+          bundle.fallVy = 0;
+        }
+      } else if (bundle.fragileState === 'fallen' && bundle.group.visible) {
+        bundle.fallVy -= 30 * dt;
+        bundle.group.position.y += bundle.fallVy * dt;
+        bundle.group.rotation.z += dt * 0.7;
+        if (bundle.group.position.y < -40) bundle.group.visible = false;
+      }
+    }
 
+    for (const bundle of bundles) {
+      if (bundle.fragileState === 'fallen') continue;
+      const seg = bundle.seg;
       const res = evaluateSegmentSupport(seg, px, pz, timeSec);
       if (res.supported && py >= res.surfaceY - 0.85 && py <= res.surfaceY + 0.55 && vy <= 2) {
         supported = true;
         groundY = res.surfaceY;
         activeSeg = seg;
+        activeBundle = bundle;
+        activeCenterX = res.currentSegX;
         break;
       }
     }
@@ -769,9 +1186,33 @@ async function run(mode = 'play') {
       if (!grounded && vy < -6 && typeof lib !== 'undefined' && lib.haptics) {
         lib.haptics.play('tap');
       }
+      if (!grounded) {
+        // Landing: count cleared gaps and reward a centred landing after a real jump.
+        const air = airTime;
+        airTime = 0;
+        if (air >= 0.3 && activeSeg !== lastGroundSeg) jumpCount++;
+        if (air >= 0.35 && Math.abs(px - activeCenterX) <= Math.min(1.1, activeSeg.width * 0.22)) {
+          perfectCount++;
+          comboTimer = COMBO_SECONDS;
+          audio.playSfx('sfx_perfect');
+          ui.toast(i18n.t('perfect'), 1200);
+          ui.setCombo(true, 1);
+          world.spawnBurst(px, py + 0.3, pz, 0xffd32a, 10);
+          if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('success');
+        }
+      }
       py = groundY;
       vy = 0;
       grounded = true;
+      lastGroundSeg = activeSeg;
+
+      // Fragile planks start to crack the moment they are touched.
+      if (activeBundle.seg.fragile && activeBundle.fragileState === 'idle') {
+        activeBundle.fragileState = 'shaking';
+        activeBundle.fragileTime = FRAGILE_DELAY;
+        audio.playSfx('sfx_crack');
+        if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('warning');
+      }
 
       // Launch boost at end of ramp!
       if (activeSeg && activeSeg.rampAngle > 0) {
@@ -789,6 +1230,7 @@ async function run(mode = 'play') {
     } else {
       grounded = false;
       airBonus += dt * 4;
+      airTime += dt;
     }
 
     // Fall into clouds
@@ -799,13 +1241,23 @@ async function run(mode = 'play') {
 
     // Update obstacles, spinners & coins
     for (const bundle of bundles) {
+      const cp = bundle.seg.checkpointZ;
+      if (cp !== null && cp !== undefined && !bundle.gatePassed && pz <= cp) {
+        bundle.gatePassed = true;
+        bonusCoins += CHECKPOINT_BONUS_COINS;
+        audio.playSfx('sfx_checkpoint');
+        ui.toast(`🚩 ${Math.round(-cp)} m  +${CHECKPOINT_BONUS_COINS} 🪙`, 1600);
+        world.spawnBurst(px, py + 1.5, pz, 0x00bbf9, 12);
+        if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('success');
+      }
       for (const obsWrap of bundle.obsMeshes) {
         const obs = obsWrap.data;
+        if (obsWrap.disabled) continue;
         if (obs.kind === 'spinner') {
           const arm = obsWrap.mesh.getObjectByName('spinnerArm');
           if (arm) arm.rotation.y += obs.speed * dt;
           // Check spinner collision if player is near Z and low enough
-          if (Math.abs(pz - obs.z) < 0.75 && py < obs.height + 0.35) {
+          if (invulnTimer <= 0 && Math.abs(pz - obs.z) < 0.75 && py < obs.height + 0.35) {
             const angle = arm ? arm.rotation.y : 0;
             const halfArm = obs.armLength;
             const dx = px - obs.x;
@@ -820,7 +1272,7 @@ async function run(mode = 'play') {
         } else {
           const dx = px - obs.x;
           const dz = pz - obs.z;
-          if (dx * dx + dz * dz < (obs.radius + 0.45) ** 2 && py < obs.height - 0.15) {
+          if (invulnTimer <= 0 && dx * dx + dz * dz < (obs.radius + 0.45) ** 2 && py < obs.height - 0.15) {
             triggerWipeout('hit', forwardSpeed);
             return;
           }
@@ -837,6 +1289,7 @@ async function run(mode = 'play') {
           coinWrap.collected = true;
           coinWrap.mesh.visible = false;
           coinsCollected++;
+          if (comboTimer > 0) comboBonus += 7.5; // x1.5 on coins during a combo
           audio.playSfx('sfx_coin');
           world.spawnBurst(coinWrap.data.x, coinWrap.data.y, coinWrap.data.z, 0xffd700, 8);
           if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('tick');
@@ -856,6 +1309,15 @@ async function run(mode = 'play') {
     rig.updateAnimation(dt, forwardSpeed, steerTilt, !grounded, timeSec);
     world.updateClouds(pz);
 
+    // Wheel trail at high speed, in the skin's colour.
+    trailTimer -= dt;
+    if (grounded && forwardSpeed > 20 && trailTimer <= 0) {
+      trailTimer = effectiveTier() === 'low' ? 0.1 : 0.05;
+      const trailColor = getSkin(progress.skinSelected).trail;
+      world.spawnTrail(px - 0.5, py, pz + 0.7, trailColor);
+      world.spawnTrail(px + 0.5, py, pz + 0.7, trailColor);
+    }
+
     world.dirLight.position.set(px + 12, py + 24, pz + 14);
     world.dirLight.target.position.set(px, py, pz - 8);
 
@@ -865,12 +1327,22 @@ async function run(mode = 'play') {
     world.camera.position.x += (targetCamX - world.camera.position.x) * Math.min(1, dt * 7);
     world.camera.position.y += (targetCamY - world.camera.position.y) * Math.min(1, dt * 6);
     world.camera.position.z = targetCamZ;
+    // Boost feel: wider field of view and a light camera shake.
+    boostBlend += ((isBoosting || speedPadTimer > 0 ? 1 : 0) - boostBlend) * Math.min(1, dt * 6);
+    const fov = 62 + 8 * boostBlend;
+    if (Math.abs(world.camera.fov - fov) > 0.05) {
+      world.camera.fov = fov;
+      world.camera.updateProjectionMatrix();
+    }
+    if (boostBlend > 0.05) {
+      world.camera.position.x += (Math.random() - 0.5) * 0.07 * boostBlend;
+      world.camera.position.y += (Math.random() - 0.5) * 0.07 * boostBlend;
+    }
     world.camera.lookAt(px * 0.85, py + 1.2, pz - 8);
 
     updateFtue(dt);
 
-    const score = computeScore({ distance, coins: coinsCollected, airBonus });
-    ui.updateHud(score, coinsCollected);
+    ui.updateHud(currentScore(), coinsCollected);
 
     world.render();
   }
@@ -888,6 +1360,7 @@ async function run(mode = 'play') {
     window.removeEventListener('pointercancel', onPointerUp);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
+    document.removeEventListener('visibilitychange', onVisibility);
     clearCourse();
   };
 }

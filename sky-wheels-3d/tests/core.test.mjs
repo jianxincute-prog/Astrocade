@@ -5,10 +5,26 @@ import {
   generateNextSegment,
   getMaxSafeGap,
   FTUE_GAP,
+  FRAGILE_DELAY,
+  WIND_STRENGTH,
   FTUE_SEGMENT_COUNT,
   MIN_CLEAR_LANE,
   WHEELCHAIR_WIDTH,
 } from '../src/courseGenerator.js';
+import {
+  CHECKPOINT_INTERVAL,
+  MISSIONS_PER_DAY,
+  REVIVE_COST,
+  SKINS,
+  applyRunStats,
+  buySkin,
+  claimMission,
+  claimableCount,
+  dayKey,
+  ensureMissions,
+  generateMissions,
+  normalizeProgress,
+} from '../src/progression.js';
 import {
   DEFAULT_LANG,
   LANGS,
@@ -28,6 +44,7 @@ import {
   stepDown,
 } from '../src/quality.js';
 import {
+  windPushAt,
   computeTargetSpeed,
   computeSteering,
   computeScore,
@@ -207,4 +224,129 @@ test('i18n: translate fills placeholders, falls back to English, then to the key
   i.set('id');
   assert.equal(i.t('play'), 'MAIN');
   assert.equal(i.rtl, false);
+});
+
+test('skins: 6 skins, classic is free, prices run 100-1500 and ascend', () => {
+  assert.equal(SKINS.length, 6);
+  assert.equal(SKINS[0].id, 'classic');
+  assert.equal(SKINS[0].price, 0);
+  const prices = SKINS.slice(1).map((s) => s.price);
+  assert.equal(prices[0], 100);
+  assert.equal(prices[prices.length - 1], 1500);
+  assert.deepEqual([...prices].sort((a, b) => a - b), prices);
+});
+
+test('buySkin: needs enough coins, cannot buy twice, deducts the price', () => {
+  assert.equal(buySkin(50, ['classic'], 'sunny').ok, false);
+  const r = buySkin(130, ['classic'], 'sunny');
+  assert.equal(r.ok, true);
+  assert.equal(r.wallet, 30);
+  assert.deepEqual(r.owned, ['classic', 'sunny']);
+  assert.equal(buySkin(999, r.owned, 'sunny').ok, false);
+  assert.equal(buySkin(999, ['classic'], 'nope').ok, false);
+});
+
+test('missions: 3 distinct per day, deterministic, new day gives a fresh set', () => {
+  const a = generateMissions('2026-11-29');
+  const b = generateMissions('2026-11-29');
+  assert.deepEqual(a, b);
+  assert.equal(a.list.length, MISSIONS_PER_DAY);
+  assert.equal(new Set(a.list.map((m) => m.type)).size, MISSIONS_PER_DAY);
+  assert.equal(ensureMissions(a, '2026-11-29'), a);
+  assert.equal(ensureMissions(a, '2026-11-30').day, '2026-11-30');
+  assert.equal(dayKey(new Date(2026, 10, 9)), '2026-11-09');
+});
+
+test('missions: run stats accumulate or keep the best run, cap at target, then claim once', () => {
+  let m = { day: 'd', list: [
+    { type: 'coins', target: 30, reward: 50, progress: 0, claimed: false },
+    { type: 'perfect', target: 5, reward: 80, progress: 0, claimed: false },
+    { type: 'runs', target: 3, reward: 40, progress: 0, claimed: false },
+  ] };
+  m = applyRunStats(m, { coins: 12, distance: 100, boostSeconds: 0, perfect: 2, jumps: 0 });
+  m = applyRunStats(m, { coins: 8, distance: 100, boostSeconds: 0, perfect: 4, jumps: 0 });
+  assert.equal(m.list[0].progress, 12, 'coins keeps best single run');
+  assert.equal(m.list[1].progress, 5, 'perfect accumulates and caps at target');
+  assert.equal(m.list[2].progress, 2);
+  assert.equal(claimableCount(m), 1);
+  assert.equal(claimMission(m, 0).reward, 0, 'not complete yet');
+  const c = claimMission(m, 1);
+  assert.equal(c.reward, 80);
+  assert.equal(claimMission(c.missions, 1).reward, 0, 'cannot claim twice');
+  assert.equal(claimableCount(c.missions), 0);
+});
+
+test('normalizeProgress repairs bad saves and always owns classic', () => {
+  const p = normalizeProgress({ wallet: -5, skinsOwned: ['sunny', 'hax'], skinSelected: 'golden', missions: null }, '2026-01-01');
+  assert.equal(p.wallet, 0);
+  assert.deepEqual(p.skinsOwned, ['classic', 'sunny']);
+  assert.equal(p.skinSelected, 'classic', 'cannot select an unowned skin');
+  assert.equal(p.missions.day, '2026-01-01');
+  assert.ok(REVIVE_COST > 0 && CHECKPOINT_INTERVAL === 300);
+});
+
+function walkCourse(seed, untilDist = 2200, ftue = false) {
+  const rng = createRng(seed);
+  const segs = [];
+  let zStart = 8;
+  let xCursor = 0;
+  let i = 0;
+  while (-zStart < untilDist) {
+    const r = generateNextSegment({ index: i++, zStart, xCursor, baseWidth: 5.2, obstacleDensity: 0.8, rng, ftue });
+    segs.push(r.segment);
+    zStart = r.nextZ;
+    xCursor = r.nextX;
+  }
+  return segs;
+}
+
+test('variety: wind gusts and fragile planks only appear after their start distance, and stay fair', () => {
+  let wind = 0;
+  let fragile = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    for (const seg of walkCourse(seed)) {
+      const startDist = -(seg.z + seg.length / 2);
+      if (seg.wind) {
+        wind++;
+        assert.ok(startDist >= 150, 'wind too early');
+        assert.ok(seg.width >= 5.2, 'wind plank must be wide enough for a 2-unit push');
+        assert.ok(seg.wind.zFrom <= seg.z + seg.length / 2 && seg.wind.zTo >= seg.z - seg.length / 2);
+        assert.equal(Math.abs(seg.wind.dir), 1);
+        assert.equal(seg.wind.strength, WIND_STRENGTH);
+      }
+      if (seg.fragile) {
+        fragile++;
+        assert.ok(startDist >= 250, 'fragile too early');
+        assert.equal(seg.gapAfter, 0);
+        assert.ok(seg.length / 14 > FRAGILE_DELAY, 'must outlast the delay at base speed so the player has to react');
+        assert.ok(seg.length / 14 < FRAGILE_DELAY + 0.4, 'but a jump (1s airtime) can always clear it');
+      }
+    }
+  }
+  assert.ok(wind > 0 && fragile > 0, 'both new types should occur');
+});
+
+test('checkpoints: one gate per 300 m, always on a plank, none in the tutorial stretch', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const segs = walkCourse(seed, 1700);
+    const gates = segs.filter((s) => s.checkpointZ !== null).map((s) => s.checkpointZ);
+    assert.ok(gates.length >= 5);
+    gates.slice(0, 5).forEach((z, k) => {
+      const boundary = -(k + 1) * 300;
+      assert.ok(Math.abs(z - boundary) <= 12, `gate ${k} at ${z}, expected near ${boundary}`);
+    });
+    for (const s of segs.filter((x) => x.checkpointZ !== null)) {
+      assert.ok(s.checkpointZ <= s.z + s.length / 2 && s.checkpointZ >= s.z - s.length / 2);
+    }
+  }
+  const tutorial = walkCourse(7, 250, true);
+  assert.ok(tutorial.every((s) => s.checkpointZ === null));
+});
+
+test('windPushAt pushes only inside the gust zone', () => {
+  const seg = { wind: { dir: -1, strength: 3.5, zFrom: -105, zTo: -115 } };
+  assert.equal(windPushAt(seg, -100), 0);
+  assert.equal(windPushAt(seg, -110), -3.5);
+  assert.equal(windPushAt(seg, -120), 0);
+  assert.equal(windPushAt({ wind: null }, -110), 0);
 });
