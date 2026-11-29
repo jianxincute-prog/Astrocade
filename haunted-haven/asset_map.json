@@ -517,5 +517,18 @@
   "loop": null,
   "opus_url": null,
   "animation": null
+ },
+ "music_haunted_loop": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/direct_asset_generation_01M8MQ2HV6GTY9QK5HM6AT74SW_7dc32c8a-bc79-452b-a3a1-8c133500bda6_171d3d65-b877-4789-8544-33c0fe890d6a.mp3",
+  "type": "audio",
+  "prompt": "Seamless looping spooky-cozy house-building theme: celesta, glockenspiel, pizzicato strings, soft harp, cello pad.",
+  "description": "Friendly spooky looping background music for the menu and gameplay.",
+  "subtype": "music",
+  "aspect_ratio": null,
+  "compression_suggestion": "original",
+  "duration_secs": 54.8,
+  "loop": true,
+  "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/direct_asset_generation_01M8MQ2HV6GTY9QK5HM6AT74SW_7dc32c8a-bc79-452b-a3a1-8c133500bda6_171d3d65-b877-4789-8544-33c0fe890d6a.ogg",
+  "animation": null
  }
 }
