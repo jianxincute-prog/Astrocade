@@ -1,0 +1,642 @@
+/**
+ * Sky Wheels 3D — Main Entry Point
+ *
+ * Endless 3D physics-based wheelchair sky-parkour arcade game.
+ * Roll, balance, jump, and boost across randomly generated floating wooden planks
+ * while dodging absurd obstacles high above the clouds.
+ */
+
+import { generateNextSegment } from './src/courseGenerator.js';
+import {
+  clamp,
+  computeTargetSpeed,
+  computeSteering,
+  computeScore,
+  evaluateSegmentSupport,
+} from './src/physicsMath.js';
+import { createAudioManager } from './src/audio.js';
+import { createWheelchairRig } from './src/wheelchairRig.js';
+import { createWorld3D } from './src/world3d.js';
+import { startEditMode } from './src/editMode.js';
+
+let cleanupCurrentRun = null;
+
+function createUI() {
+  const el = {
+    hud: document.getElementById('hud'),
+    hudScore: document.getElementById('hud-score'),
+    hudCoins: document.getElementById('hud-coins'),
+    btnMute: document.getElementById('btn-mute'),
+    btnHelp: document.getElementById('btn-help'),
+    touchControls: document.getElementById('touch-controls'),
+    btnJump: document.getElementById('btn-jump'),
+    btnBoost: document.getElementById('btn-boost'),
+    startScreen: document.getElementById('start-screen'),
+    titleImg: document.getElementById('title-img'),
+    startBest: document.getElementById('start-best'),
+    btnPlay: document.getElementById('btn-play'),
+    gameoverScreen: document.getElementById('gameover-screen'),
+    goScore: document.getElementById('go-score'),
+    goBest: document.getElementById('go-best'),
+    goLb: document.getElementById('go-lb'),
+    btnRestart: document.getElementById('btn-restart'),
+    helpModal: document.getElementById('help-modal'),
+    btnCloseHelp: document.getElementById('btn-close-help'),
+    editBar: document.getElementById('edit-bar'),
+    btnEditChair: document.getElementById('btn-edit-chair'),
+    btnEditShirt: document.getElementById('btn-edit-shirt'),
+  };
+
+  const titleAsset = typeof lib !== 'undefined' && lib.getAsset ? lib.getAsset('title_art') : null;
+  if (titleAsset && titleAsset.url && el.titleImg) {
+    el.titleImg.src = titleAsset.url;
+  }
+
+  return {
+    el,
+    showStart(bestScore) {
+      el.startScreen.classList.remove('hidden');
+      el.gameoverScreen.classList.add('hidden');
+      el.hud.classList.add('hidden');
+      el.touchControls.classList.add('hidden');
+      el.editBar.classList.add('hidden');
+      if (bestScore > 0) {
+        el.startBest.textContent = `BEST: ${bestScore}`;
+        el.startBest.classList.remove('hidden');
+      } else {
+        el.startBest.classList.add('hidden');
+      }
+    },
+    showPlaying() {
+      el.startScreen.classList.add('hidden');
+      el.gameoverScreen.classList.add('hidden');
+      el.editBar.classList.add('hidden');
+      el.hud.classList.remove('hidden');
+      el.touchControls.classList.remove('hidden');
+    },
+    showGameOver(score, bestScore, lbEntries) {
+      el.hud.classList.add('hidden');
+      el.touchControls.classList.add('hidden');
+      el.gameoverScreen.classList.remove('hidden');
+      el.goScore.textContent = String(score);
+      el.goBest.textContent = `BEST: ${bestScore}`;
+      if (lbEntries && lbEntries.length > 0) {
+        el.goLb.innerHTML = lbEntries
+          .slice(0, 4)
+          .map(
+            (entry, i) =>
+              `<div class="lb-row"><span>#${i + 1} ${escapeHtml(entry.username || 'Player')}</span><span>${entry.score}</span></div>`
+          )
+          .join('');
+        el.goLb.classList.remove('hidden');
+      } else {
+        el.goLb.classList.add('hidden');
+      }
+    },
+    showEditOverlay(visible) {
+      el.startScreen.classList.add('hidden');
+      el.gameoverScreen.classList.add('hidden');
+      el.hud.classList.add('hidden');
+      el.touchControls.classList.add('hidden');
+      el.editBar.classList.toggle('hidden', !visible);
+    },
+    updateHud(score, coins) {
+      el.hudScore.textContent = String(score);
+      el.hudCoins.textContent = String(coins);
+    },
+    bindEditButtons({ onCycleChair, onCycleShirt }) {
+      el.btnEditChair.onclick = onCycleChair;
+      el.btnEditShirt.onclick = onCycleShirt;
+    },
+  };
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function run(mode = 'play') {
+  if (window.__libsReady) {
+    await window.__libsReady;
+  }
+  if (cleanupCurrentRun) {
+    cleanupCurrentRun();
+    cleanupCurrentRun = null;
+  }
+
+  const cfg = window.gameConfig || {};
+  cfg.settings = cfg.settings || {
+    baseSpeed: 14,
+    maxSpeed: 26,
+    plankWidth: 5.2,
+    gravity: 26,
+    obstacleDensity: 0.65,
+    skyTheme: 'sunny',
+  };
+  cfg.editor = cfg.editor || {
+    startOffsetX: 0,
+    wheelchairColor: '#ff4757',
+    shirtColor: '#2ed573',
+  };
+  window.gameConfig = cfg;
+
+  const container = document.getElementById('game-container');
+  // Remove any previous canvas
+  const oldCanvas = container.querySelector('canvas');
+  if (oldCanvas) oldCanvas.remove();
+
+  const world = createWorld3D(container);
+  world.setTheme(cfg.settings.skyTheme);
+
+  const rig = createWheelchairRig(world.scene, {
+    wheelchairColor: cfg.editor.wheelchairColor,
+    shirtColor: cfg.editor.shirtColor,
+  });
+
+  const ui = createUI();
+  const audio = createAudioManager();
+  audio.init();
+
+  if (typeof lib !== 'undefined' && lib.showGameParameters) {
+    lib.showGameParameters({
+      name: 'Sky Wheels 3D',
+      params: {
+        'Base Speed': { key: 'settings.baseSpeed', type: 'slider', min: 10, max: 22, step: 1 },
+        'Max Speed': { key: 'settings.maxSpeed', type: 'slider', min: 18, max: 36, step: 1 },
+        'Plank Width': { key: 'settings.plankWidth', type: 'slider', min: 3.6, max: 7.0, step: 0.2 },
+        Gravity: { key: 'settings.gravity', type: 'slider', min: 18, max: 36, step: 1 },
+        'Obstacle Density': { key: 'settings.obstacleDensity', type: 'slider', min: 0.2, max: 1.0, step: 0.05 },
+        'Sky Theme': {
+          key: 'settings.skyTheme',
+          type: 'dropdown',
+          options: [
+            { label: 'Sunny Sky', value: 'sunny' },
+            { label: 'Sunset', value: 'sunset' },
+            { label: 'Neon Night', value: 'neon' },
+          ],
+          onChange: (val) => {
+            cfg.settings.skyTheme = val;
+            world.setTheme(val);
+          },
+        },
+      },
+    });
+  }
+
+  if (mode === 'edit') {
+    cleanupCurrentRun = startEditMode({ world, rig, ui });
+    return;
+  }
+
+  // Play Mode State
+  let gameState = 'start'; // 'start' | 'playing' | 'wipeout' | 'gameover'
+  let bestScore = 0;
+  let bundles = [];
+  let nextSegIndex = 0;
+  let nextZ = 8;
+  let nextX = 0;
+
+  let px = cfg.editor.startOffsetX || 0;
+  let py = 0;
+  let pz = 0;
+  let vy = 0;
+  let grounded = true;
+  let steerTilt = 0;
+  let coinsCollected = 0;
+  let airBonus = 0;
+  let speedPadTimer = 0;
+  let wipeoutTimer = 0;
+  let timeSec = 0;
+  let wasBoosting = false;
+
+  // Input state
+  const keys = { left: false, right: false, boost: false, jump: false };
+  let touchSteer = 0;
+  let touchBoosting = false;
+  let dragPointerId = null;
+  let dragLastX = 0;
+
+  // Load saved best score
+  if (typeof lib !== 'undefined' && lib.getUserGameState) {
+    lib
+      .getUserGameState()
+      .then((res) => {
+        if (res && res.state && typeof res.state.bestScore === 'number') {
+          bestScore = res.state.bestScore;
+          if (gameState === 'start') ui.showStart(bestScore);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function clearCourse() {
+    for (const b of bundles) world.removeSegmentBundle(b);
+    bundles = [];
+  }
+
+  function spawnSegmentsAhead(targetZ) {
+    while (nextZ > targetZ) {
+      const { segment, nextZ: nz, nextX: nx } = generateNextSegment({
+        index: nextSegIndex,
+        zStart: nextZ,
+        xCursor: nextX,
+        baseWidth: cfg.settings.plankWidth,
+        baseSpeed: cfg.settings.baseSpeed,
+        gravity: cfg.settings.gravity,
+        obstacleDensity: cfg.settings.obstacleDensity,
+      });
+      bundles.push(world.buildSegmentMesh(segment));
+      nextSegIndex++;
+      nextZ = nz;
+      nextX = nx;
+    }
+  }
+
+  function resetRun() {
+    clearCourse();
+    rig.reset();
+    rig.setColors(cfg.editor.wheelchairColor, cfg.editor.shirtColor);
+
+    nextSegIndex = 0;
+    nextZ = 8;
+    nextX = 0;
+    spawnSegmentsAhead(-120);
+
+    px = cfg.editor.startOffsetX || 0;
+    py = 0;
+    pz = 0;
+    vy = 0;
+    grounded = true;
+    steerTilt = 0;
+    coinsCollected = 0;
+    airBonus = 0;
+    speedPadTimer = 0;
+    wipeoutTimer = 0;
+    wasBoosting = false;
+    rig.root.position.set(px, py, pz);
+    ui.updateHud(0, 0);
+  }
+
+  function startGame() {
+    audio.unlockAndPlayBgm();
+    resetRun();
+    gameState = 'playing';
+    ui.showPlaying();
+    if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('tap');
+  }
+
+  function triggerJump() {
+    if (gameState !== 'playing' || !grounded) return;
+    vy = 13.5;
+    grounded = false;
+    audio.playSfx('sfx_jump');
+    if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('tap');
+  }
+
+  function triggerWipeout(reason, speed) {
+    if (gameState !== 'playing') return;
+    gameState = 'wipeout';
+    wipeoutTimer = 1.45;
+    if (typeof lib !== 'undefined' && lib.haptics) {
+      lib.haptics.stop();
+      lib.haptics.play('thud');
+    }
+    audio.playSfx(reason === 'fall' ? 'sfx_fall' : 'sfx_hit');
+    world.spawnBurst(px, py + 0.6, pz, 0xffffff, 14);
+    rig.triggerRagdoll(touchSteer * 6, vy, -speed, cfg.settings.gravity);
+  }
+
+  async function finishGameOver() {
+    gameState = 'gameover';
+    const finalScore = computeScore({
+      distance: Math.max(0, -pz),
+      coins: coinsCollected,
+      airBonus,
+    });
+    if (finalScore > bestScore) {
+      bestScore = finalScore;
+      if (typeof lib !== 'undefined' && lib.saveUserGameState) {
+        lib.saveUserGameState({ bestScore }).catch(() => {});
+      }
+    }
+
+    let lbEntries = [];
+    if (typeof lib !== 'undefined' && lib.addPlayerScoreToLeaderboard) {
+      try {
+        const res = await lib.addPlayerScoreToLeaderboard(finalScore, 5);
+        if (res && Array.isArray(res.entries)) lbEntries = res.entries;
+      } catch {
+        // ignore if unauthenticated / offline
+      }
+    }
+    ui.showGameOver(finalScore, bestScore, lbEntries);
+  }
+
+  // UI Event Bindings
+  ui.el.btnPlay.onclick = startGame;
+  ui.el.btnRestart.onclick = startGame;
+  ui.el.btnMute.onclick = () => {
+    const m = audio.toggleMute();
+    ui.el.btnMute.textContent = m ? '🔇' : '🔊';
+  };
+  ui.el.btnHelp.onclick = () => ui.el.helpModal.classList.remove('hidden');
+  ui.el.btnCloseHelp.onclick = () => ui.el.helpModal.classList.add('hidden');
+
+  // Touch buttons
+  ui.el.btnJump.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    triggerJump();
+  });
+  ui.el.btnBoost.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    touchBoosting = true;
+    ui.el.btnBoost.classList.add('active');
+    audio.playSfx('sfx_boost');
+  });
+  const endBoost = () => {
+    touchBoosting = false;
+    ui.el.btnBoost.classList.remove('active');
+  };
+  ui.el.btnBoost.addEventListener('pointerup', endBoost);
+  ui.el.btnBoost.addEventListener('pointercancel', endBoost);
+  ui.el.btnBoost.addEventListener('pointerleave', endBoost);
+
+  // Drag steering on canvas
+  const canvas = world.renderer.domElement;
+  function onPointerDown(e) {
+    if (gameState !== 'playing') return;
+    if (dragPointerId === null) {
+      dragPointerId = e.pointerId;
+      dragLastX = e.clientX;
+    }
+  }
+  function onPointerMove(e) {
+    if (e.pointerId !== dragPointerId || gameState !== 'playing') return;
+    const dx = e.clientX - dragLastX;
+    dragLastX = e.clientX;
+    touchSteer = clamp(touchSteer + dx * 0.018, -1, 1);
+  }
+  function onPointerUp(e) {
+    if (e.pointerId === dragPointerId) {
+      dragPointerId = null;
+      touchSteer = 0;
+    }
+  }
+  canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
+
+  // Keyboard controls
+  function onKeyDown(e) {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.boost = true;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      triggerJump();
+    }
+  }
+  function onKeyUp(e) {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.boost = false;
+  }
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
+  // Initialize Start Screen
+  resetRun();
+  ui.showStart(bestScore);
+
+  let animId = 0;
+  let lastTime = performance.now();
+
+  function tick(now) {
+    animId = requestAnimationFrame(tick);
+    const dt = Math.min(0.11, Math.max(0.001, (now - lastTime) / 1000));
+    lastTime = now;
+    timeSec += dt;
+
+    world.updateParticles(dt);
+
+    if (gameState === 'start') {
+      world.camera.position.set(Math.sin(timeSec * 0.5) * 3.5, 4.2, 6.5);
+      world.camera.lookAt(px, 1.1, pz - 4);
+      world.render();
+      return;
+    }
+
+    if (gameState === 'wipeout') {
+      rig.stepRagdoll(dt);
+      wipeoutTimer -= dt;
+      world.camera.position.lerp(
+        { x: px + 4.5, y: Math.max(2, py + 4.5), z: pz + 8.5 },
+        dt * 3
+      );
+      world.camera.lookAt(px, py, pz);
+      world.render();
+      if (wipeoutTimer <= 0) {
+        finishGameOver();
+      }
+      return;
+    }
+
+    if (gameState === 'gameover') {
+      world.render();
+      return;
+    }
+
+    // --- PLAYING STATE ---
+    const isBoosting = keys.boost || touchBoosting;
+    if (speedPadTimer > 0) speedPadTimer = Math.max(0, speedPadTimer - dt);
+
+    if (isBoosting && !wasBoosting) {
+      if (typeof lib !== 'undefined' && lib.haptics) {
+        lib.haptics.start({ intensity: 0.45, sharpness: 0.7 });
+      }
+    } else if (!isBoosting && wasBoosting) {
+      if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.stop();
+    }
+    wasBoosting = isBoosting;
+
+    const distance = Math.max(0, -pz);
+    const forwardSpeed = computeTargetSpeed({
+      baseSpeed: cfg.settings.baseSpeed,
+      maxSpeed: cfg.settings.maxSpeed,
+      distance,
+      isBoosting,
+      speedPadTimer,
+    });
+
+    const kbSteer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const steerInput = clamp(kbSteer !== 0 ? kbSteer : touchSteer, -1, 1);
+    const steer = computeSteering({
+      steerInput,
+      lateralSpeed: 10.5,
+      currentTilt: steerTilt,
+      dt,
+    });
+    steerTilt = steer.tilt;
+
+    // Gentle decay on touchSteer if finger stationary
+    if (dragPointerId !== null) touchSteer *= Math.pow(0.25, dt);
+
+    px += steer.vx * dt;
+    pz -= forwardSpeed * dt;
+
+    // Vertical physics & plank support
+    vy -= cfg.settings.gravity * dt;
+    py += vy * dt;
+
+    let supported = false;
+    let groundY = -999;
+    let activeSeg = null;
+
+    for (const bundle of bundles) {
+      const seg = bundle.seg;
+      // Animate moving planks
+      if (seg.movingAmp > 0) {
+        const curX = seg.x + Math.sin(timeSec * seg.movingSpeed + seg.phase) * seg.movingAmp;
+        bundle.group.position.x = curX;
+      }
+
+      const res = evaluateSegmentSupport(seg, px, pz, timeSec);
+      if (res.supported && py >= res.surfaceY - 0.85 && py <= res.surfaceY + 0.55 && vy <= 2) {
+        supported = true;
+        groundY = res.surfaceY;
+        activeSeg = seg;
+        break;
+      }
+    }
+
+    if (supported) {
+      if (!grounded && vy < -6 && typeof lib !== 'undefined' && lib.haptics) {
+        lib.haptics.play('tap');
+      }
+      py = groundY;
+      vy = 0;
+      grounded = true;
+
+      // Launch boost at end of ramp!
+      if (activeSeg && activeSeg.rampAngle > 0) {
+        const endZ = activeSeg.z - activeSeg.length * 0.5;
+        if (pz <= endZ + 1.1) {
+          vy = 13.8;
+          grounded = false;
+          audio.playSfx('sfx_jump');
+        }
+      }
+      if (activeSeg && activeSeg.hasSpeedPad && Math.abs(pz - activeSeg.z) < 2.2) {
+        if (speedPadTimer <= 0.1) audio.playSfx('sfx_boost');
+        speedPadTimer = 1.4;
+      }
+    } else {
+      grounded = false;
+      airBonus += dt * 4;
+    }
+
+    // Fall into clouds
+    if (py < -6.5) {
+      triggerWipeout('fall', forwardSpeed);
+      return;
+    }
+
+    // Update obstacles, spinners & coins
+    for (const bundle of bundles) {
+      for (const obsWrap of bundle.obsMeshes) {
+        const obs = obsWrap.data;
+        if (obs.kind === 'spinner') {
+          const arm = obsWrap.mesh.getObjectByName('spinnerArm');
+          if (arm) arm.rotation.y += obs.speed * dt;
+          // Check spinner collision if player is near Z and low enough
+          if (Math.abs(pz - obs.z) < 0.75 && py < obs.height + 0.35) {
+            const angle = arm ? arm.rotation.y : 0;
+            const halfArm = obs.armLength;
+            const dx = px - obs.x;
+            const dz = pz - obs.z;
+            const localX = Math.cos(angle) * dx - Math.sin(angle) * dz;
+            const localZ = Math.sin(angle) * dx + Math.cos(angle) * dz;
+            if (Math.abs(localX) < halfArm + 0.35 && Math.abs(localZ) < 0.45) {
+              triggerWipeout('hit', forwardSpeed);
+              return;
+            }
+          }
+        } else {
+          const dx = px - obs.x;
+          const dz = pz - obs.z;
+          if (dx * dx + dz * dz < (obs.radius + 0.45) ** 2 && py < obs.height - 0.15) {
+            triggerWipeout('hit', forwardSpeed);
+            return;
+          }
+        }
+      }
+
+      for (const coinWrap of bundle.coinMeshes) {
+        if (coinWrap.collected) continue;
+        coinWrap.mesh.rotation.y += dt * 3.5;
+        const dx = px - coinWrap.data.x;
+        const dy = py + 0.7 - coinWrap.data.y;
+        const dz = pz - coinWrap.data.z;
+        if (dx * dx + dy * dy + dz * dz < 1.65) {
+          coinWrap.collected = true;
+          coinWrap.mesh.visible = false;
+          coinsCollected++;
+          audio.playSfx('sfx_coin');
+          world.spawnBurst(coinWrap.data.x, coinWrap.data.y, coinWrap.data.z, 0xffd700, 8);
+          if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('tick');
+        }
+      }
+    }
+
+    // Spawn ahead & recycle behind
+    spawnSegmentsAhead(pz - 120);
+    while (bundles.length > 0 && bundles[0].seg.z - bundles[0].seg.length * 0.5 > pz + 24) {
+      const old = bundles.shift();
+      world.removeSegmentBundle(old);
+    }
+
+    // Update rig, clouds, light & camera
+    rig.root.position.set(px, py, pz);
+    rig.updateAnimation(dt, forwardSpeed, steerTilt, !grounded, timeSec);
+    world.updateClouds(pz);
+
+    world.dirLight.position.set(px + 12, py + 24, pz + 14);
+    world.dirLight.target.position.set(px, py, pz - 8);
+
+    const targetCamX = px * 0.75;
+    const targetCamY = Math.max(3.5, py + 4.8);
+    const targetCamZ = pz + 7.6;
+    world.camera.position.x += (targetCamX - world.camera.position.x) * Math.min(1, dt * 7);
+    world.camera.position.y += (targetCamY - world.camera.position.y) * Math.min(1, dt * 6);
+    world.camera.position.z = targetCamZ;
+    world.camera.lookAt(px * 0.85, py + 1.2, pz - 8);
+
+    const score = computeScore({ distance, coins: coinsCollected, airBonus });
+    ui.updateHud(score, coinsCollected);
+
+    world.render();
+  }
+
+  animId = requestAnimationFrame(tick);
+
+  cleanupCurrentRun = () => {
+    cancelAnimationFrame(animId);
+    if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.stop();
+    audio.pauseBgm();
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerUp);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+    clearCourse();
+  };
+}
+
+// The platform boots the game by calling window.run(mode); publishing bundles
+// game.js into an IIFE, so run must be assigned to window explicitly.
+window.run = run;

@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createRng,
+  generateNextSegment,
+  getMaxSafeGap,
+  MIN_CLEAR_LANE,
+  WHEELCHAIR_WIDTH,
+} from '../src/courseGenerator.js';
+import {
+  computeTargetSpeed,
+  computeSteering,
+  computeScore,
+  evaluateSegmentSupport,
+} from '../src/physicsMath.js';
+
+test('Course generator produces 100 passable segments with safe gaps and clear lanes', () => {
+  const rng = createRng(42);
+  let zStart = 0;
+  let xCursor = 0;
+
+  for (let i = 0; i < 100; i++) {
+    const { segment, nextZ, nextX } = generateNextSegment({
+      index: i,
+      zStart,
+      xCursor,
+      baseWidth: 5.2,
+      baseSpeed: 14,
+      gravity: 26,
+      obstacleDensity: 0.8,
+      rng,
+    });
+
+    assert.ok(segment.width >= WHEELCHAIR_WIDTH * 1.8, `Segment ${i} too narrow: ${segment.width}`);
+    assert.ok(segment.length >= 10, `Segment ${i} too short`);
+    assert.ok(nextZ < zStart, `Segment ${i} must advance along -Z`);
+
+    if (segment.gapAfter > 0) {
+      const maxGap = getMaxSafeGap(24, 13.5, 26);
+      assert.ok(segment.gapAfter <= maxGap + 0.01, `Gap too wide: ${segment.gapAfter}`);
+    }
+
+    for (const obs of segment.obstacles) {
+      if (obs.kind !== 'spinner') {
+        const obsDiameter = obs.radius * 2;
+        assert.ok(
+          segment.width - obsDiameter >= MIN_CLEAR_LANE * 0.85,
+          `Obstacle leaves too little room on segment ${i}`
+        );
+      }
+    }
+
+    zStart = nextZ;
+    xCursor = nextX;
+  }
+});
+
+test('Physics math computes speed, steering, score, and ramp support accurately', () => {
+  const s1 = computeTargetSpeed({ baseSpeed: 14, maxSpeed: 26, distance: 0 });
+  const s2 = computeTargetSpeed({ baseSpeed: 14, maxSpeed: 26, distance: 900, isBoosting: true });
+  assert.equal(s1, 14);
+  assert.ok(s2 > 26);
+
+  const steer = computeSteering({ steerInput: 1, lateralSpeed: 10, currentTilt: 0, dt: 0.1 });
+  assert.equal(steer.vx, 10);
+  assert.ok(steer.tilt < 0);
+
+  assert.equal(computeScore({ distance: 120.7, coins: 3, airBonus: 12.4 }), 120 + 45 + 12);
+
+  const rampSeg = {
+    x: 0,
+    y: 0,
+    z: -10,
+    width: 5,
+    length: 14,
+    rampAngle: 0.22,
+    movingAmp: 0,
+    movingSpeed: 0,
+    phase: 0,
+  };
+  const backSupport = evaluateSegmentSupport(rampSeg, 0, -4, 0);
+  const frontSupport = evaluateSegmentSupport(rampSeg, 0, -16, 0);
+  assert.equal(backSupport.supported, true);
+  assert.equal(frontSupport.supported, true);
+  assert.ok(frontSupport.surfaceY > backSupport.surfaceY);
+
+  const offSide = evaluateSegmentSupport(rampSeg, 4.5, -10, 0);
+  assert.equal(offSide.supported, false);
+});
