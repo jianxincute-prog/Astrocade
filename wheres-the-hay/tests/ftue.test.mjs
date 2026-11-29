@@ -86,7 +86,7 @@ vm.runInContext(`
   }
   ${between("/* pile:start */", "/* pile:end */")}
   ${extractFunction("makePileDefinition")}
-  ${extractFunction("rewardForPile").replace(/numberAt\("progression\.baseReward", 25, 0, 10000\)/, "25").replace(/numberAt\("progression\.rewardStep", 5, 0, 1000\)/, "5")}
+  ${extractFunction("rewardForPile").replace(/numberAt\("progression\.baseReward", 25, 0, 10000\)/, "25").replace(/numberAt\("progression\.rewardStep", 6, 0, 1000\)/, "6")}
   globalThis.api = { makePileDefinition, rewardForPile };
 `, pile);
 const { makePileDefinition, rewardForPile } = pile.api;
@@ -110,9 +110,9 @@ assert.ok(cover30 >= 10 && cover30 <= 24, `30-needle pile keeps its hay shallow 
 // Rewards never fall below the base for small piles, and keep growing above 50.
 assert.equal(rewardForPile(12), 25);
 assert.equal(rewardForPile(30), 25);
-assert.equal(rewardForPile(50), 25);
-assert.equal(rewardForPile(60), 30);
-assert.equal(rewardForPile(100), 50);
+assert.equal(rewardForPile(50), 37);
+assert.equal(rewardForPile(60), 43);
+assert.equal(rewardForPile(100), 67);
 
 // Wiring: tutorial pile, pile ladder and persistence exist in the game code.
 assert.match(html, /makePileDefinition\(\s*FTUE_PILE_NEEDLES,[\s\S]{0,200}\{ coverCount: FTUE_PILE_COVER, layerCounts: FTUE_PILE_LAYERS, kind: "cone" \}/, "new players start on the tutorial pile");

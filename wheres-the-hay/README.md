@@ -102,6 +102,14 @@ Pure helpers live between `/* retention:start */` and `/* retention:end */`.
 - Leaderboard: the board now ranks the fastest pile (`sort_ascending: true`): score = centiseconds per needle, only for piles of 30+ needles,
   submitted only when it beats the player's own best (`progress.bestPile`). The pile clock runs whether or not the optional timer chip is on.
 
+## Economy balance (prompt 5)
+- Hay reward: `baseReward` 25 + `rewardStep` 6 per 10 needles above 30 (`rewardForPile`): piles of 12, 30, 50, 60 ... 100 pay 25, 25, 37, 43, 49, 55, 61, 67.
+- Income per pile also counts Bu Rini (up to 12 needles at 1 coin) and, for quick players, the time bonus (10) and combo coins.
+- Shop order simulated in `tests/economy.test.mjs` (`simulateShop`): telescope 20, cart 2 (25), servo 35, tongs 60 (pile 3+), cart 3 (45), scanner 50, silo 60,
+  magnet 110 (pile 5+), cart 4 (70). A player with no bonuses has the 14-needle cart by pile 2, the tongs on pile 4, the magnet by pile 8 and the whole shop by pile 9.
+- Time bonus target: `pileTimerTarget(needles, cartCapacity)` = 60 + 1.25 per needle, plus 8 s for every extra trip to Rini a small cart needs
+  (`extraSellTrips`: covering needles = 60% of the pile, at most 22). 100 needles: 201 s with the 8-cart, 193 s with 14, 185 s with 22 or 32.
+
 ## Tools: double tongs and magnet wand
 Tools replace the claw (one active; `progress.tool`, owned in `progress.upgrades.tongs/magnet`). `TOOL_SPECS` (helpers between `/* tools:start */` and `/* tools:end */`):
 - Double tongs (60 coins, pile 3+): the grabbed needle plus its nearest open, untangled neighbour within 1.0.

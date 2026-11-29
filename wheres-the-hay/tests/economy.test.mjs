@@ -31,8 +31,8 @@ vm.runInContext(`
   function numberAt(path, fallback) { return values[path] ?? fallback; }
   ${between("/* economy:start */", "/* economy:end */")}
   ${between("/* play:start */", "/* play:end */")}
-  ${extractFunction("rewardForPile").replace(/numberAt\("progression\.baseReward", 25, 0, 10000\)/, 'numberAt("progression.baseReward", 25)').replace(/numberAt\("progression\.rewardStep", 5, 0, 1000\)/, 'numberAt("progression.rewardStep", 5)')}
-  globalThis.api = { sellPlan, cartHasRoom, CART_BASE_CAPACITY, CART_LEVEL_CAPACITY, CART_LEVEL_PRICE, CART_LEVEL_NAMES, CART_MAX_LEVEL, cartLevelFrom, cartCapacityForLevel, cartUpgradePrice, rewardForPile, pileTimerTarget, TIME_BONUS_COINS, NEEDLE_SELL_PRICE, NEEDLE_SELL_CAP_PER_PILE };
+  ${extractFunction("rewardForPile").replace(/numberAt\("progression\.baseReward", 25, 0, 10000\)/, 'numberAt("progression.baseReward", 25)').replace(/numberAt\("progression\.rewardStep", 6, 0, 1000\)/, 'numberAt("progression.rewardStep", 6)')}
+  globalThis.api = { sellPlan, cartHasRoom, CART_BASE_CAPACITY, CART_LEVEL_CAPACITY, CART_LEVEL_PRICE, CART_LEVEL_NAMES, CART_MAX_LEVEL, cartLevelFrom, cartCapacityForLevel, cartUpgradePrice, rewardForPile, pileTimerTarget, coverNeedlesFor, extraSellTrips, TIME_BONUS_COINS, NEEDLE_SELL_PRICE, NEEDLE_SELL_CAP_PER_PILE };
 `, ctx);
 const g = ctx.api;
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -153,6 +153,62 @@ assert.ok(g.CART_LEVEL_CAPACITY[0] >= 4, "the tutorial's 4 needles fit the start
 
 // Selling is not a loophole: the most a pile can pay is the cap, far below a hay reward.
 assert.ok(config.economy.sellPrice * config.economy.sellCapPerPile <= g.rewardForPile(50), "selling never out-earns the hay");
+
+// Hay rewards: the tutorial and the 30-needle pile pay the base 25, then +6 for every 10 needles more (37 at 50, 67 at 100), never going down.
+assert.equal(config.progression.rewardStep, 6);
+assert.deepEqual([12, 30, 50, 60, 70, 80, 90, 100].map(g.rewardForPile), [25, 25, 37, 43, 49, 55, 61, 67]);
+
+// The whole shop in order, with the unlock piles of the tools: telescope, cart 2, servo, tongs (pile 3+), scanner... see `shopOrder`.
+// A pile pays the hay reward, up to 12 sold needles and (for a quick player) a time bonus plus a few combo coins; an item is bought on the
+// first pile where it is unlocked and the coins allow it, in this order.
+const shopOrder = [
+  ["telescope", config.upgrades.prices.telescope, 1], ["cart2", cartPrices[1], 1], ["servo", config.upgrades.prices.servo, 1],
+  ["tongs", config.upgrades.prices.tongs, 3], ["cart3", cartPrices[2], 1], ["scanner", config.upgrades.prices.scanner, 1],
+  ["silo", config.upgrades.prices.siloCapacity, 1], ["magnet", config.upgrades.prices.magnet, 5], ["cart4", cartPrices[3], 1]
+];
+function simulateShop(extraPerPile) {
+  const counts = [12, 30, 50, 60, 70, 80, 90, 100, 100, 100, 100, 100];
+  let coins = 0;
+  let stock = 0;
+  const when = {};
+  counts.forEach((count, index) => {
+    const pile = index + 1;
+    stock += pile === 1 ? 4 : g.coverNeedlesFor(count);
+    const sale = g.sellPlan(stock, 0, config.economy.sellPrice, config.economy.sellCapPerPile);
+    stock -= sale.count;
+    coins += g.rewardForPile(count) + sale.coins + (pile === 1 ? 0 : extraPerPile);
+    for (const [name, price, unlock] of shopOrder) {
+      if (when[name] !== undefined) continue;
+      if (pile < unlock || coins < price) break;
+      coins -= price;
+      when[name] = pile;
+    }
+  });
+  return when;
+}
+const shopCareful = simulateShop(0);
+const shopQuick = simulateShop(g.TIME_BONUS_COINS + 3);
+const careful9 = shopOrder.map(([name]) => shopCareful[name]);
+assert.ok(careful9.every((pile) => pile !== undefined), `the whole shop is bought within 12 piles (got ${careful9})`);
+assert.equal(shopCareful.telescope, 1, "the first upgrade is affordable at the end of the tutorial");
+assert.ok(shopCareful.cart2 <= 2, `the 14-needle cart by pile 2 (got ${careful9})`);
+assert.ok(shopCareful.tongs >= 3 && shopCareful.tongs <= 4, `the tongs as soon as they unlock: pile 3-4 (got ${careful9})`);
+assert.ok(shopCareful.magnet >= 5 && shopCareful.magnet <= 8, `the magnet within 3 piles of unlocking (got ${careful9})`);
+assert.ok(shopCareful.cart4 <= 9, `everything bought by pile 9 without any bonus (got ${careful9})`);
+assert.ok(shopOrder.every(([name], i) => i === 0 || shopCareful[name] >= shopCareful[shopOrder[i - 1][0]]), "items are bought in order");
+assert.ok(shopOrder.every(([name]) => shopQuick[name] <= shopCareful[name]), "bonuses never delay a purchase");
+assert.ok(shopQuick.cart4 >= 6, `a quick player still needs a few piles (got ${shopOrder.map(([n]) => shopQuick[n])})`);
+
+// Time target: a smaller cart means more trips to Rini, so the bonus allows 8 s per extra trip (nothing with a cart that fits all covers).
+assert.equal(g.coverNeedlesFor(30), 18);
+assert.equal(g.coverNeedlesFor(100), 22);
+assert.deepEqual([8, 14, 22, 32].map((capacity) => g.pileTimerTarget(100, capacity)), [201, 193, 185, 185]);
+assert.deepEqual([8, 14, 32].map((capacity) => g.pileTimerTarget(30, capacity)), [114, 106, 98]);
+assert.equal(g.pileTimerTarget(100), 185, "no capacity given means no extra trips");
+assert.equal(g.extraSellTrips(50, 8), 2);
+assert.ok(g.pileTimerTarget(80, 8) >= g.pileTimerTarget(80, 14) && g.pileTimerTarget(80, 14) >= g.pileTimerTarget(80, 32), "a bigger cart never lengthens the target");
+assert.match(html, /pileTimerTarget\(pile\.needleCount, getCartCapacity\(\)\) \? TIME_BONUS_COINS : 0/, "the bonus uses the cart-aware target");
+assert.match(html, /const target = pileTimerTarget\(progress\.activePile\.needleCount, getCartCapacity\(\)\);/, "the timer chip uses the cart-aware target");
 
 // Translations.
 const i18n = vm.createContext({});
