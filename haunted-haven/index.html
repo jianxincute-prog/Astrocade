@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haunted Haven</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; -ms-touch-action: none; background: #1A0F2E; }
+
+  :root {
+    --transition-fast: 150ms;
+    --transition-normal: 300ms;
+    --transition-slow: 500ms;
+    --ease-out: cubic-bezier(0.0, 0, 0.2, 1);
+    --ease-bounce: cubic-bezier(0.68, -0.6, 0.32, 1.6);
+    --space-xs: 8px;
+    --space-sm: 16px;
+    --space-md: 24px;
+    --space-lg: 32px;
+    --space-xl: 48px;
+    --color-holo: #42FFD9;
+    --color-accent: #FF8C42;
+    --color-dark: #1A0F2E;
+  }
+
+  #game-world { position: relative; width: 100%; height: 100%; }
+
+  .ui-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 10;
+  }
+  .ui-overlay > * { pointer-events: auto; }
+
+  #level-header {
+    position: absolute; top: var(--space-sm); left: 50%; transform: translateX(-50%);
+    text-align: center; pointer-events: none;
+    background: rgba(26, 15, 46, 0.7); padding: 8px 24px; border-radius: 16px;
+    border: 1px solid rgba(66, 255, 217, 0.2);
+  }
+  #level-title {
+    font-family: 'Fredoka', sans-serif; font-size: 32px; font-weight: 700;
+    color: var(--color-holo);
+    text-shadow: 0 2px 8px rgba(66,255,217,0.4), 0 0 16px rgba(66,255,217,0.2);
+    white-space: nowrap;
+  }
+  #parts-counter {
+    font-family: 'Fredoka', sans-serif; font-size: 22px; font-weight: 600;
+    color: var(--color-accent); margin-top: 2px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+
+  #tutorial-text {
+    position: absolute; top: 118px; left: 50%; transform: translateX(-50%);
+    font-family: 'Inter', sans-serif; font-size: 20px; font-weight: 500; color: #fff;
+    background: rgba(0,0,0,0.65); padding: 10px 24px; border-radius: 24px;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+    transition: opacity var(--transition-slow) var(--ease-out);
+    white-space: nowrap;
+  }
+
+  #reset-btn {
+    position: absolute; top: var(--space-sm); right: var(--space-sm);
+    width: 56px; height: 56px; border-radius: 50%;
+    background: rgba(26,15,46,0.8); border: 2px solid rgba(66,255,217,0.3);
+    color: var(--color-holo); font-size: 24px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform var(--transition-fast) var(--ease-out), background var(--transition-fast);
+  }
+  #reset-btn:hover { background: rgba(66,255,217,0.15); transform: scale(1.1); }
+  #reset-btn:active { transform: scale(0.9); }
+
+  #victory-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(26,15,46,0.88);
+    opacity: 0; pointer-events: none;
+    transition: opacity var(--transition-slow) var(--ease-out);
+  }
+  #victory-overlay.active { opacity: 1; pointer-events: auto; }
+
+  #victory-text {
+    font-family: 'Fredoka', sans-serif; font-size: 48px; font-weight: 700;
+    color: var(--color-accent);
+    text-shadow: 0 0 24px rgba(255,140,66,0.5), 0 4px 8px rgba(0,0,0,0.5);
+    margin-bottom: var(--space-lg);
+  }
+  #victory-sub {
+    font-family: 'Inter', sans-serif; font-size: 22px; color: rgba(255,255,255,0.8);
+    margin-bottom: var(--space-xl);
+  }
+
+  .btn {
+    font-family: 'Fredoka', sans-serif; font-size: 26px; font-weight: 600;
+    color: #fff; background: linear-gradient(135deg, #FF8C42, #FF6B1A);
+    border: none; border-radius: 16px; padding: 16px 48px;
+    cursor: pointer; min-width: 200px; min-height: 64px;
+    box-shadow: 0 4px 16px rgba(255,140,66,0.4);
+    transition: transform var(--transition-fast) var(--ease-out), box-shadow var(--transition-fast);
+  }
+  .btn:hover { transform: scale(1.05); box-shadow: 0 6px 20px rgba(255,140,66,0.6); }
+  .btn:active { transform: scale(0.95); }
+
+  #all-complete-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(26,15,46,0.9); opacity: 0; pointer-events: none;
+    transition: opacity var(--transition-slow);
+  }
+  #all-complete-overlay.active { opacity: 1; pointer-events: auto; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0ms !important; }
+  }
+</style>
+</head>
+<body>
+<div id="game-world">
+  <div class="ui-overlay" id="ui-overlay">
+    <div id="level-header">
+      <div id="level-title"></div>
+      <div id="parts-counter"></div>
+    </div>
+    <button id="reset-btn" title="Reset Level">↻</button>
+    <div id="tutorial-text" style="opacity:0">🎃 Drag parts onto the glowing frame!</div>
+    <div id="victory-overlay">
+      <div id="victory-text">🏚️ Complete!</div>
+      <div id="victory-sub">The house comes alive...</div>
+      <button class="btn" id="next-btn">Next Level ➤</button>
+    </div>
+    <div id="all-complete-overlay">
+      <div id="victory-text" style="font-size:44px">🎃 All Houses Built!</div>
+      <div id="victory-sub">You're a master builder!</div>
+      <button class="btn" id="replay-btn">Play Again 🔄</button>
+    </div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/*
+ * HAUNTED HAVEN
+ * A 3D Halloween puzzle game where players drag and drop spooky house parts
+ * onto holographic frames to assemble haunted structures.
+ * 3 levels of increasing complexity with magnetic snapping mechanics.
+ */
+async function run(mode) {
+  const container = document.getElementById('game-world');
+  const config = window.gameConfig;
+
+  // ==================== THREE.JS SETUP ====================
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 200);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x1A0F2E);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.insertBefore(renderer.domElement, container.firstChild);
+
+  function onResize() {
+    const w = container.clientWidth, h = container.clientHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', onResize);
+
+  // ==================== LIGHTING ====================
+  const ambientLight = new THREE.AmbientLight(0x7686BC, 0.5);
+  scene.add(ambientLight);
+
+  const dirLight = new THREE.DirectionalLight(0xB4C2F2, 0.72);
+  dirLight.position.set(-6, 12, 8);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(1024, 1024);
+  dirLight.shadow.camera.near = 0.5;
+  dirLight.shadow.camera.far = 40;
+  dirLight.shadow.camera.left = -10;
+  dirLight.shadow.camera.right = 10;
+  dirLight.shadow.camera.top = 10;
+  dirLight.shadow.camera.bottom = -10;
+  scene.add(dirLight);
+
+  const houseGlow = new THREE.PointLight(0xFF8C42, 0.35, 15);
+  houseGlow.position.set(0, 2.5, 0);
+  scene.add(houseGlow);
+
+  // ==================== TEXTURE LOADING ====================
+  const textureLoader = new THREE.TextureLoader();
+  const textures = {};
+  const imageAssets = [
+    'wall_front_basic', 'wall_back_basic', 'wall_side_basic',
+    'roof_basic_peaked', 'door_haunted_basic', 'chimney_crooked',
+    'window_glowing', 'fence_picket_section', 'moon_textured',
+    'wall_front_window_double', 'roof_tower_peaked', 'jack_o_lantern',
+    'particle_triangle_cyan', 'particle_square_cyan'
+  ];
+
+  await Promise.all(imageAssets.map(id => new Promise(resolve => {
+    try {
+      const asset = lib.getAsset(id);
+      if (asset && asset.type === 'image') {
+        textureLoader.load(asset.url, tex => {
+          tex.encoding = THREE.sRGBEncoding;
+          textures[id] = tex;
+          resolve();
+        }, undefined, () => resolve());
+      } else { resolve(); }
+    } catch(e) { resolve(); }
+  })));
+
+  // ==================== AUDIO ====================
+  let audioCtx = null;
+  const audioBuffers = {};
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const audioIds = ['snap_sound', 'magnet_engage_sound', 'victory_fanfare'];
+    await Promise.all(audioIds.map(id => new Promise(async resolve => {
+      try {
+        const asset = lib.getAsset(id);
+        if (asset && asset.type === 'audio') {
+          const resp = await fetch(asset.url);
+          const buf = await resp.arrayBuffer();
+          audioBuffers[id] = await audioCtx.decodeAudioData(buf);
+        }
+      } catch(e) { /* skip */ }
+      resolve();
+    })));
+  } catch(e) { /* audio unavailable */ }
+
+  function playSound(id, volume) {
+    if (!audioCtx || !audioBuffers[id]) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const src = audioCtx.createBufferSource();
+    src.buffer = audioBuffers[id];
+    const gain = audioCtx.createGain();
+    gain.gain.value = volume || 1.0;
+    src.connect(gain);
+    gain.connect(audioCtx.destination);
+    src.start();
+  }
+
+  function resumeAudio() {
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  // ==================== LEVEL DEFINITIONS ====================
+  // Every house is built from the same rules so all three levels read as one family:
+  //  - walls are 0.42 thick; front/back span the full outer width and the side walls fit
+  //    between their inner faces, so the four corners meet flush with no notch or overlap
+  //  - roof width = outer width + overhang, roof y = wall height - 0.17 + 0.32 * roof height
+  //    so the eaves always rest on top of the walls
+  //  - `cam` frames the finished house: distance, elevation (deg) and look-at height
+  const WALL_T = 0.42;
+  function houseWalls(h, H, front, back) {
+    const outer = 2 * h + WALL_T, inner = 2 * h - WALL_T;
+    return [
+      Object.assign({ target: [0, H / 2, h], rot: [0, 0, 0], size: [outer, H] }, front),
+      Object.assign({ target: [0, H / 2, -h], rot: [0, Math.PI, 0], size: [outer, H], assetId: 'wall_back_basic' }, back || {}),
+      { assetId: 'wall_side_basic', target: [-h, H / 2, 0], rot: [0, -Math.PI / 2, 0], size: [inner, H] },
+      { assetId: 'wall_side_basic', target: [h, H / 2, 0], rot: [0, Math.PI / 2, 0], size: [inner, H] }
+    ];
+  }
+  const roofY = (H, rh) => H - 0.17 + 0.32 * rh;
+
+  const LEVELS = [
+    {
+      name: "Haunted Cottage",
+      cam: { dist: 14, phi: 14, look: 1.9 },
+      parts: [
+        ...houseWalls(1.8, 2.5, { assetId: 'wall_back_basic', doorway: true }),
+        { assetId: 'roof_basic_peaked', target: [0, roofY(2.5, 2.4), 0], rot: [0, 0, 0], size: [4.2, 2.4] },
+        // Door slab is mounted flush on the front wall, covering the real opening.
+        { assetId: 'door_haunted_basic', target: [0, 0.93, 2.06], rot: [0, 0, 0], size: [1.08, 1.86] }
+      ]
+    },
+    {
+      name: "Creepy Cabin",
+      cam: { dist: 16, phi: 14, look: 2.3 },
+      parts: [
+        // Front wall has a real door opening; the windowed wall goes at the back.
+        ...houseWalls(2.0, 2.8, { assetId: 'wall_back_basic', doorway: [1.1, 1.95] }, { assetId: 'wall_front_basic' }),
+        { assetId: 'roof_basic_peaked', target: [0, roofY(2.8, 2.7), 0], rot: [0, 0, 0], size: [4.9, 2.7] },
+        { assetId: 'door_haunted_basic', target: [0, 1.0, 2.26], rot: [0, 0, 0], size: [1.2, 2.0] },
+        // Chimney rises out of the left roof slope, base buried in the shingles.
+        { assetId: 'chimney_crooked', target: [-1.35, 4.3, -0.9], rot: [0, 0, 0], size: [1.0, 1.9] }
+      ]
+    },
+    {
+      name: "Spooky Manor",
+      cam: { dist: 20, phi: 14, look: 3.2 },
+      // A solid corner tower stands at the back right; its roof is the part to place.
+      statics: [{ type: 'tower', x: 1.9, z: -1.6, w: 1.7, h: 5.25 }],
+      parts: [
+        ...houseWalls(2.5, 3.0, { assetId: 'wall_front_window_double' }),
+        { assetId: 'roof_basic_peaked', target: [0, roofY(3.0, 3.1), 0], rot: [0, 0, 0], size: [6.0, 3.1] },
+        // Door is mounted flat on the wall, in the gap between the two windows.
+        { assetId: 'door_haunted_basic', target: [0, 0.93, 2.76], rot: [0, 0, 0], size: [1.0, 1.85] },
+        { assetId: 'chimney_crooked', target: [-1.7, 4.73, -1.2], rot: [0, 0, 0], size: [1.0, 2.1] },
+        { assetId: 'roof_tower_peaked', target: [1.9, 5.82, -1.6], rot: [0, 0, 0], size: [2.3, 2.1] }
+      ]
+    }
+  ];
+
+  // ==================== GAME STATE ====================
+  let currentLevel = config.currentLevel || 0;
+  if (currentLevel >= LEVELS.length) currentLevel = 0;
+
+  let parts = [];
+  let holoGroup = new THREE.Group();
+  let partsGroup = new THREE.Group();
+  let placedCount = 0;
+  let totalParts = 0;
+  let levelComplete = false;
+  let allComplete = false;
+  let gameTime = 0;
+
+  // Camera
+  let camTheta = 0, camPhi = 14, camDist = 14, camLook = 1.9, homePhi = 14;
+  let targetCamTheta = 0, targetCamPhi = 14;
+
+  // Input
+  let isDragging = false, isRotating = false;
+  let selectedPart = null;
+  let lastPointer = { x: 0, y: 0 };
+  let magnetEngaged = false;
+  let pointerDown = false;
+
+  // Particles
+  let particles = [];
+
+  // Raycaster
+  const raycaster = new THREE.Raycaster();
+  const camFwd = new THREE.Vector3();
+
+  // ==================== ENVIRONMENT ====================
+
+  // Ground
+  const groundGeo = new THREE.PlaneGeometry(600, 600);
+  const groundMat = new THREE.MeshStandardMaterial({
+    color: 0x1C3427, roughness: 0.95, metalness: 0
+  });
+  const ground = new THREE.Mesh(groundGeo, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.02;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Inner grass circle (lighter)
+  const innerGrass = new THREE.Mesh(
+    new THREE.CircleGeometry(10.6, 40),
+    new THREE.MeshStandardMaterial({ color: 0x254437, roughness: 0.9 })
+  );
+  innerGrass.rotation.x = -Math.PI / 2;
+  innerGrass.position.y = -0.01;
+  innerGrass.receiveShadow = true;
+  scene.add(innerGrass);
+
+  // A real, dimensional picket fence: individual rails, posts and pointed caps.
+  const fenceGroup = new THREE.Group();
+  const fenceCount = 20;
+  const fenceSections = [];
+  const fencePaint = new THREE.MeshStandardMaterial({ color: 0xE5E5D7, roughness: 0.82 });
+  const fenceRailGeo = new THREE.BoxGeometry(3.05, 0.14, 0.18);
+  const fencePicketGeo = new THREE.BoxGeometry(0.17, 1.1, 0.18);
+  const fenceTipGeo = new THREE.ConeGeometry(0.12, 0.28, 4);
+  for (let i = 0; i < fenceCount; i++) {
+    const angle = (i / fenceCount) * Math.PI * 2;
+    const r = 9.5;
+    const section = new THREE.Group();
+    section.position.set(Math.sin(angle) * r, 0, Math.cos(angle) * r);
+    section.rotation.y = angle;
+    for (const railY of [0.38, 0.98]) {
+      const rail = new THREE.Mesh(fenceRailGeo, fencePaint);
+      rail.position.y = railY;
+      rail.castShadow = true;
+      rail.receiveShadow = true;
+      section.add(rail);
+    }
+    for (let p = 0; p < 11; p++) {
+      const x = -1.38 + p * 0.276;
+      const picket = new THREE.Mesh(fencePicketGeo, fencePaint);
+      picket.position.set(x, 0.57, 0);
+      picket.castShadow = true;
+      picket.receiveShadow = true;
+      section.add(picket);
+      const tip = new THREE.Mesh(fenceTipGeo, fencePaint);
+      tip.position.set(x, 1.25, 0);
+      tip.castShadow = true;
+      section.add(tip);
+    }
+    fenceGroup.add(section);
+    fenceSections.push(section);
+  }
+  scene.add(fenceGroup);
+
+  // Night sky: a vertical gradient that settles into the same colour as the fog, so the far
+  // edge of the ground melts into the horizon instead of ending in a hard line.
+  const HORIZON_HEX = '#2E1D52';
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 4; skyCanvas.height = 256;
+  const skyCtx = skyCanvas.getContext('2d');
+  const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
+  skyGrad.addColorStop(0, '#0B0618');
+  skyGrad.addColorStop(0.14, '#1B1038');
+  skyGrad.addColorStop(0.26, HORIZON_HEX);
+  skyGrad.addColorStop(1, HORIZON_HEX);
+  skyCtx.fillStyle = skyGrad;
+  skyCtx.fillRect(0, 0, 4, 256);
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  skyTex.encoding = THREE.sRGBEncoding;
+  scene.background = skyTex;
+
+  // The moon is a textured sphere (never a camera-facing card), placed low on the horizon
+  // at the upper left so it is in frame from the default camera. Fog is off for it and
+  // its aura, otherwise the distance fog would wash it out.
+  const MOON_POS = new THREE.Vector3(-10.5, 10.8, -45);
+  const haloMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(4.3, 24, 16),
+    new THREE.MeshBasicMaterial({
+      color: 0xFFF1B8, transparent: true, opacity: 0.07, fog: false,
+      side: THREE.BackSide, depthWrite: false
+    })
+  );
+  haloMesh.position.copy(MOON_POS).add(new THREE.Vector3(0, 0, 1));
+  scene.add(haloMesh);
+  let moonSphere = null;
+  if (textures['moon_textured']) {
+    const moonMat = new THREE.MeshStandardMaterial({
+      map: textures['moon_textured'], color: 0xFFF8DC, roughness: 1, metalness: 0,
+      emissive: 0x393522, emissiveIntensity: 0.35, fog: false
+    });
+    moonSphere = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 16), moonMat);
+    moonSphere.position.copy(MOON_POS);
+    scene.add(moonSphere);
+  }
+  function updateMoonSize(size) {
+    const s = size === 'small' ? 0.68 : size === 'large' ? 1.5 : 1;
+    if (moonSphere) moonSphere.scale.setScalar(s);
+    haloMesh.scale.setScalar(s);
+  }
+  updateMoonSize(config.settings?.moonSize || 'medium');
+
+  // Stars: scattered on a far dome, concentrated near the horizon where the camera looks.
+  const starVerts = [];
+  for (let i = 0; i < 380; i++) {
+    const az = Math.random() * Math.PI * 2;
+    const el = THREE.MathUtils.degToRad(2 + Math.pow(Math.random(), 1.6) * 55);
+    const r = 150;
+    starVerts.push(Math.cos(el) * Math.cos(az) * r, Math.sin(el) * r, Math.cos(el) * Math.sin(az) * r);
+  }
+  const starsGeo = new THREE.BufferGeometry();
+  starsGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+  const starsMat = new THREE.PointsMaterial({ color: 0xFFFFFF, size: 0.75, sizeAttenuation: true, fog: false });
+  scene.add(new THREE.Points(starsGeo, starsMat));
+
+  // Fog (same colour as the sky horizon)
+  function updateFog(density) {
+    const d = density === 'none' ? 0 : density === 'heavy' ? 0.04 : 0.018;
+    scene.fog = new THREE.FogExp2(new THREE.Color(HORIZON_HEX), d);
+  }
+  updateFog(config.settings?.fogDensity || 'light');
+
+  scene.add(holoGroup);
+  scene.add(partsGroup);
+
+  // ==================== UI REFS ====================
+  const levelTitleEl = document.getElementById('level-title');
+  const partsCounterEl = document.getElementById('parts-counter');
+  const tutorialEl = document.getElementById('tutorial-text');
+  const victoryOverlay = document.getElementById('victory-overlay');
+  const nextBtn = document.getElementById('next-btn');
+  const resetBtn = document.getElementById('reset-btn');
+  const allCompleteOverlay = document.getElementById('all-complete-overlay');
+  const replayBtn = document.getElementById('replay-btn');
+
+  if (mode === 'edit') {
+    resetBtn.style.display = 'none';
+  }
+
+  // ==================== GAME PARAMETERS ====================
+  lib.showGameParameters({
+    name: 'Haunted Haven',
+    params: {
+      'Moon Size': {
+        key: 'settings.moonSize',
+        type: 'dropdown',
+        options: [
+          { label: 'Small', value: 'small' },
+          { label: 'Medium', value: 'medium' },
+          { label: 'Large', value: 'large' }
+        ],
+        onChange: (v) => { config.settings.moonSize = v; updateMoonSize(v); }
+      },
+      'Fog Density': {
+        key: 'settings.fogDensity',
+        type: 'dropdown',
+        options: [
+          { label: 'None', value: 'none' },
+          { label: 'Light', value: 'light' },
+          { label: 'Heavy', value: 'heavy' }
+        ],
+        onChange: (v) => { config.settings.fogDensity = v; updateFog(v); }
+      },
+      'Frame Color': {
+        key: 'settings.holoColor',
+        type: 'color',
+        onChange: (v) => { config.settings.holoColor = v; updateHoloColor(v); }
+      }
+    }
+  });
+
+  // ==================== HOLOGRAPHIC COLOR ====================
+  function getHoloColor() {
+    return new THREE.Color(config.settings?.holoColor || '#42FFD9');
+  }
+
+  function updateHoloColor(hexStr) {
+    const c = new THREE.Color(hexStr);
+    holoGroup.children.forEach(child => {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach(mat => { if (mat && mat.color) mat.color.copy(c); });
+    });
+    parts.forEach(p => setObjectEmissive(p.mesh, BASE_EMISSIVE, c));
+  }
+
+  // ==================== VOLUMETRIC COMPONENT MODELS ====================
+  // Shared by the hologram and the real roof so both always have the same footprint.
+  function roofDepth(assetId, width) {
+    return assetId === 'roof_basic_peaked'
+      ? Math.max(3.8, Math.min(6.2, width * 0.98))
+      : Math.max(1.5, Math.min(2.4, width * 0.82));
+  }
+
+  function createComponentGeometry(assetId, width, height, doorway = false) {
+    if (doorway) {
+      // Extruded wall with an actual door aperture, rather than a door decal on a solid wall.
+      const wall = new THREE.Shape();
+      wall.moveTo(-width * 0.5, -height * 0.5);
+      wall.lineTo(width * 0.5, -height * 0.5);
+      wall.lineTo(width * 0.5, height * 0.5);
+      wall.lineTo(-width * 0.5, height * 0.5);
+      wall.closePath();
+      const [openingWidth, openingHeight] = doorway === true ? [0.98, 1.78] : doorway;
+      const openingBottom = -height * 0.5 + 0.015;
+      const openingTop = openingBottom + openingHeight;
+      const opening = new THREE.Path();
+      opening.moveTo(-openingWidth * 0.5, openingBottom);
+      opening.lineTo(-openingWidth * 0.5, openingTop);
+      opening.lineTo(openingWidth * 0.5, openingTop);
+      opening.lineTo(openingWidth * 0.5, openingBottom);
+      opening.closePath();
+      wall.holes.push(opening);
+      const geometry = new THREE.ExtrudeGeometry(wall, {
+        depth: 0.42, steps: 1, bevelEnabled: false
+      });
+      geometry.translate(0, 0, -0.21);
+      // Normalize cap UVs so the wood texture remains aligned across the full wall.
+      const positions = geometry.attributes.position;
+      const uvs = geometry.attributes.uv;
+      for (let i = 0; i < positions.count; i++) {
+        uvs.setXY(i, positions.getX(i) / width + 0.5, positions.getY(i) / height + 0.5);
+      }
+      uvs.needsUpdate = true;
+      return geometry;
+    }
+    if (assetId === 'roof_basic_peaked' || assetId === 'roof_tower_peaked') {
+      // Hologram follows the real roof silhouette: two substantial pitched eaves
+      // joined at a raised ridge, rather than a solid triangular billboard.
+      const shape = new THREE.Shape();
+      const halfW = width * 0.5;
+      const eaveY = -height * 0.32;
+      const ridgeY = height * 0.5;
+      const roofThickness = Math.max(0.12, height * 0.075);
+      shape.moveTo(-halfW, eaveY);
+      shape.lineTo(0, ridgeY);
+      shape.lineTo(halfW, eaveY);
+      shape.lineTo(halfW, eaveY - roofThickness);
+      shape.lineTo(0, ridgeY - roofThickness);
+      shape.lineTo(-halfW, eaveY - roofThickness);
+      shape.closePath();
+      const depth = roofDepth(assetId, width);
+      const geometry = new THREE.ExtrudeGeometry(shape, {
+        depth, steps: 1, bevelEnabled: true, bevelSegments: 1,
+        bevelSize: 0.035, bevelThickness: 0.035
+      });
+      geometry.translate(0, 0, -depth * 0.5);
+      return geometry;
+    }
+    if (assetId === 'chimney_crooked') {
+      return new THREE.BoxGeometry(width * 0.72, height, 0.78);
+    }
+    if (assetId.indexOf('door_') === 0) {
+      // Arched slab that follows the artwork silhouette, so no square box corners show.
+      const r = width / 2;
+      const arch = new THREE.Shape();
+      arch.moveTo(-r, -height / 2);
+      arch.lineTo(r, -height / 2);
+      arch.lineTo(r, height / 2 - r);
+      arch.absarc(0, height / 2 - r, r, 0, Math.PI, false);
+      arch.lineTo(-r, -height / 2);
+      const geometry = new THREE.ExtrudeGeometry(arch, { depth: 0.1, steps: 1, bevelEnabled: false, curveSegments: 10 });
+      geometry.translate(0, 0, -0.05);
+      const pos = geometry.attributes.position, uv = geometry.attributes.uv;
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / width + 0.5, pos.getY(i) / height + 0.5);
+      uv.needsUpdate = true;
+      return geometry;
+    }
+    return new THREE.BoxGeometry(width, height, 0.42);
+  }
+
+  function createDetailedRoof(assetId, width, height) {
+    const roof = new THREE.Group();
+    const halfW = width * 0.5;
+    const eaveY = -height * 0.32;
+    const ridgeY = height * 0.5;
+    const rise = ridgeY - eaveY;
+    const slopeLength = Math.sqrt(halfW * halfW + rise * rise);
+    const slopeAngle = Math.atan2(rise, halfW);
+    const depth = roofDepth(assetId, width);
+    const isTower = assetId === 'roof_tower_peaked';
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: isTower ? 0x30243B : 0x33243E, roughness: 0.9,
+      emissive: getHoloColor(), emissiveIntensity: 0.035
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0x241B30, roughness: 0.82,
+      emissive: getHoloColor(), emissiveIntensity: 0.025
+    });
+    const shingleMat = new THREE.MeshStandardMaterial({
+      color: 0xFFFFFF, roughness: 0.88, metalness: 0.01,
+      flatShading: true, emissive: getHoloColor(), emissiveIntensity: 0.035
+    });
+    const shingleColors = [0x51405F, 0x443550, 0x604766, 0x3B3048, 0x72505C];
+
+    // A pair of thick, angled roof decks creates real eaves and a crisp ridge.
+    const panelGeo = new THREE.BoxGeometry(slopeLength + 0.18, 0.18, depth + 0.18);
+    const leftSlope = new THREE.Group();
+    leftSlope.position.set(-halfW, eaveY, 0);
+    leftSlope.rotation.z = slopeAngle;
+    const rightSlope = new THREE.Group();
+    rightSlope.position.set(0, ridgeY, 0);
+    rightSlope.rotation.z = -slopeAngle;
+    const leftDeck = new THREE.Mesh(panelGeo, baseMat);
+    leftDeck.position.set(slopeLength * 0.5, 0, 0);
+    const rightDeck = new THREE.Mesh(panelGeo, baseMat);
+    rightDeck.position.set(slopeLength * 0.5, 0, 0);
+    [leftDeck, rightDeck].forEach(deck => { deck.castShadow = true; deck.receiveShadow = true; });
+    leftSlope.add(leftDeck);
+    rightSlope.add(rightDeck);
+
+    // Raised, individually staggered shingles give both roof planes visible depth,
+    // broken highlights, and a handcrafted low-poly texture from every camera angle.
+    function addShingles(slopeGroup, slopeOffset) {
+      const tileAlong = isTower ? 0.34 : 0.56;
+      const tileAcross = isTower ? 0.38 : 0.58;
+      const rowPitch = tileAlong * 0.78;
+      const colPitch = tileAcross * 0.96;
+      const rows = Math.max(2, Math.ceil(slopeLength / rowPitch));
+      const cols = Math.max(2, Math.ceil(depth / colPitch));
+      const instances = [];
+      for (let row = 0; row < rows; row++) {
+        const x = 0.18 + tileAlong * 0.5 + row * rowPitch;
+        if (x > slopeLength - 0.08) continue;
+        for (let col = 0; col < cols; col++) {
+          const stagger = row % 2 ? colPitch * 0.5 : 0;
+          const z = -depth * 0.5 + tileAcross * 0.5 + col * colPitch + stagger;
+          if (Math.abs(z) > depth * 0.5 - tileAcross * 0.38) continue;
+          instances.push({ x, z, color: shingleColors[(row * 3 + col * 2 + slopeOffset) % shingleColors.length] });
+        }
+      }
+      const tileGeo = new THREE.BoxGeometry(tileAlong, 0.075, tileAcross);
+      const tiles = new THREE.InstancedMesh(tileGeo, shingleMat, instances.length);
+      const dummy = new THREE.Object3D();
+      instances.forEach((item, index) => {
+        dummy.position.set(item.x, 0.125, item.z);
+        dummy.updateMatrix();
+        tiles.setMatrixAt(index, dummy.matrix);
+        tiles.setColorAt(index, new THREE.Color(item.color));
+      });
+      tiles.instanceMatrix.needsUpdate = true;
+      if (tiles.instanceColor) tiles.instanceColor.needsUpdate = true;
+      tiles.castShadow = true;
+      tiles.receiveShadow = true;
+      slopeGroup.add(tiles);
+    }
+    addShingles(leftSlope, 0);
+    addShingles(rightSlope, 2);
+    roof.add(leftSlope, rightSlope);
+
+    // Dark fascia closes the exposed eaves; a raised ridge cap hides the joint.
+    const fasciaGeo = new THREE.BoxGeometry(0.2, 0.24, depth + 0.34);
+    [-halfW, halfW].forEach(x => {
+      const fascia = new THREE.Mesh(fasciaGeo, trimMat);
+      fascia.position.set(x, eaveY - 0.08, 0);
+      fascia.castShadow = true;
+      fascia.receiveShadow = true;
+      roof.add(fascia);
+    });
+    const ridgeCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(isTower ? 0.085 : 0.13, isTower ? 0.085 : 0.13, depth + 0.3, 8),
+      new THREE.MeshStandardMaterial({ color: 0x78515A, roughness: 0.72, emissive: 0x321927, emissiveIntensity: 0.08 })
+    );
+    ridgeCap.rotation.x = Math.PI * 0.5;
+    ridgeCap.position.set(0, ridgeY + 0.035, 0);
+    ridgeCap.castShadow = true;
+    roof.add(ridgeCap);
+
+    // Low-poly timbered gable ends finish the front and rear instead of leaving
+    // an open, paper-thin triangular edge beneath the roof.
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-halfW * 0.88, eaveY + 0.04);
+    gableShape.lineTo(0, ridgeY - 0.08);
+    gableShape.lineTo(halfW * 0.88, eaveY + 0.04);
+    gableShape.closePath();
+    const gableGeo = new THREE.ShapeGeometry(gableShape);
+    const gableMat = new THREE.MeshStandardMaterial({
+      color: 0x493545, roughness: 0.92, side: THREE.DoubleSide,
+      emissive: getHoloColor(), emissiveIntensity: 0.02
+    });
+    [-1, 1].forEach(side => {
+      const z = side * (depth * 0.5 + 0.035);
+      const gable = new THREE.Mesh(gableGeo, gableMat);
+      gable.position.z = z;
+      gable.castShadow = true;
+      roof.add(gable);
+
+      const ventRing = new THREE.Mesh(
+        new THREE.TorusGeometry(isTower ? 0.09 : 0.17, isTower ? 0.025 : 0.04, 6, 10),
+        new THREE.MeshStandardMaterial({ color: 0xB47750, roughness: 0.68, emissive: 0x5A2412, emissiveIntensity: 0.2 })
+      );
+      ventRing.position.set(0, eaveY + (ridgeY - eaveY) * 0.42, z + side * 0.012);
+      roof.add(ventRing);
+      const vent = new THREE.Mesh(
+        new THREE.CircleGeometry(isTower ? 0.065 : 0.13, 10),
+        new THREE.MeshStandardMaterial({ color: 0xE6A64C, emissive: 0xFF7A24, emissiveIntensity: 0.55, side: THREE.DoubleSide })
+      );
+      vent.position.set(0, eaveY + (ridgeY - eaveY) * 0.42, z + side * 0.02);
+      roof.add(vent);
+    });
+
+    roof.traverse(child => {
+      if (child.isMesh || child.isInstancedMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+    return roof;
+  }
+
+  // ---- Window glass -------------------------------------------------------------------
+  // Two of the wall textures ship with a checkerboard baked into their window area, and one
+  // has a real transparent hole. Rather than show either, every window gets a warm glowing
+  // pane with a cross mullion. Rects are [u0, u1, v0, v1] measured on the artwork (v from top).
+  const WINDOW_SPECS = {
+    wall_front_window_double: { shapes: [[0.209, 0.391, 0.294, 0.612], [0.609, 0.791, 0.294, 0.612]], faces: [1, -1] },
+    wall_side_basic: { shapes: [[0.413, 0.585, 0.172, 0.382]], faces: [1, -1], round: true },
+    wall_front_basic: { shapes: [[0.382, 0.630, 0.288, 0.612]], faces: [0] }
+  };
+  let glowTexture = null;
+  function getGlowTexture() {
+    if (glowTexture) return glowTexture;
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(32, 32, 2, 32, 32, 46);
+    grad.addColorStop(0, '#FFE9A8');
+    grad.addColorStop(0.55, '#FFB347');
+    grad.addColorStop(1, '#B85A1C');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    glowTexture = new THREE.CanvasTexture(c);
+    glowTexture.encoding = THREE.sRGBEncoding;
+    return glowTexture;
+  }
+
+  // A lit pane facing +z, with a cross mullion. Rotate/position the returned group to place it.
+  function makeWindowGlass(pw, ph, round) {
+    const group = new THREE.Group();
+    const glow = getGlowTexture();
+    const paneMat = new THREE.MeshStandardMaterial({
+      map: glow, emissiveMap: glow, color: 0xFFFFFF, emissive: 0xFFFFFF,
+      emissiveIntensity: 0.9, roughness: 0.5
+    });
+    paneMat.userData.keepEmissive = true;
+    const pane = new THREE.Mesh(round ? new THREE.CircleGeometry(0.5, 24) : new THREE.PlaneGeometry(1, 1), paneMat);
+    pane.scale.set(pw, ph, 1);
+    group.add(pane);
+    const barMat = new THREE.MeshStandardMaterial({ color: 0x2A1E17, roughness: 0.85 });
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.035, pw * 0.05), ph, 0.03), barMat);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(pw, Math.max(0.035, ph * 0.05), 0.03), barMat);
+    vBar.position.z = 0.012;
+    hBar.position.z = 0.012;
+    group.add(vBar, hBar);
+    return group;
+  }
+
+  function addWindowGlass(mesh, assetId, w, h, depth) {
+    const spec = WINDOW_SPECS[assetId];
+    if (!spec) return;
+    spec.shapes.forEach(([u0, u1, v0, v1]) => {
+      const pw = (u1 - u0) * w * 1.03, ph = (v1 - v0) * h * 1.03;
+      const cx = ((u0 + u1) / 2 - 0.5) * w, cy = (0.5 - (v0 + v1) / 2) * h;
+      spec.faces.forEach(face => {
+        const glass = makeWindowGlass(pw, ph, spec.round);
+        if (face === 1) {
+          glass.position.set(cx, cy, depth / 2 + 0.006);
+        } else if (face === -1) {
+          glass.position.set(-cx, cy, -(depth / 2 + 0.006));
+          glass.rotation.y = Math.PI;
+        } else {
+          glass.position.set(cx, cy, 0);
+        }
+        mesh.add(glass);
+        if (face === 0) {
+          const back = makeWindowGlass(pw, ph, spec.round);
+          back.position.set(cx, cy, -0.004);
+          back.rotation.y = Math.PI;
+          mesh.add(back);
+        }
+      });
+    });
+  }
+
+  // ---- Corner tower (static scenery) --------------------------------------------------
+  function makeWoodTexture(repX, repY) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    const plankW = 32;
+    for (let i = 0; i < 8; i++) {
+      const shade = 52 + ((i * 37) % 5) * 5;
+      g.fillStyle = `rgb(${shade + 14},${shade + 4},${shade - 6})`;
+      g.fillRect(i * plankW, 0, plankW, 256);
+      g.strokeStyle = 'rgba(20,12,8,0.22)';
+      g.lineWidth = 1;
+      for (let k = 0; k < 9; k++) {
+        const x = i * plankW + 4 + ((k * 53 + i * 17) % (plankW - 8));
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + ((k % 3) - 1) * 3, 256); g.stroke();
+      }
+      g.fillStyle = 'rgba(10,6,4,0.65)';
+      g.fillRect(i * plankW, 0, 2, 256);
+      g.fillStyle = 'rgba(10,6,4,0.45)';
+      g.fillRect(i * plankW, ((i % 2) * 70 + 96) % 256, plankW, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repX, repY);
+    return tex;
+  }
+
+  function buildTower(spec) {
+    const { x, z, w, h } = spec;
+    const tower = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ map: makeWoodTexture(Math.round(w / 0.9), Math.round(h / 1.4)), roughness: 0.9 });
+    bodyMat.userData.ownMap = true;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), bodyMat);
+    body.position.set(x, h / 2, z);
+    tower.add(body);
+
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x2F251E, roughness: 0.9 });
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, h, 0.16), postMat);
+      post.position.set(x + sx * w / 2, h / 2, z + sz * w / 2);
+      tower.add(post);
+    });
+    const stone = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.4, w + 0.16),
+      new THREE.MeshStandardMaterial({ color: 0x4B4A55, roughness: 0.95 }));
+    stone.position.set(x, 0.2, z);
+    tower.add(stone);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, 0.22, w + 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x241B30, roughness: 0.85 }));
+    trim.position.set(x, h - 0.11, z);
+    tower.add(trim);
+
+    const front = makeWindowGlass(0.55, 0.85, false);
+    front.position.set(x, h - 1.35, z + w / 2 + 0.01);
+    tower.add(front);
+    const side = makeWindowGlass(0.55, 0.85, false);
+    side.position.set(x + w / 2 + 0.01, h - 1.35, z);
+    side.rotation.y = Math.PI / 2;
+    tower.add(side);
+
+    tower.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+    return tower;
+  }
+
+  // ---- Chimney --------------------------------------------------------------------
+  // A real brick shaft with a cap and flue (the flat artwork reads as twisted cardboard
+  // once it has depth), matching the footprint of the hologram.
+  function makeBrickTexture(repX, repY) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#6D6762';
+    g.fillRect(0, 0, 128, 128);
+    const palette = ['#6B3F3C', '#5C3A3A', '#7A4642', '#523333', '#664040'];
+    for (let row = 0; row < 8; row++) {
+      const off = (row % 2) * 16;
+      for (let x = -32; x < 128; x += 32) {
+        g.fillStyle = palette[(row * 7 + ((x + 32) / 32) * 3) % palette.length];
+        g.fillRect(x + off + 1, row * 16 + 1, 30, 14);
+        g.fillStyle = 'rgba(0,0,0,0.12)';
+        g.fillRect(x + off + 1, row * 16 + 11, 30, 4);
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repX, repY);
+    return tex;
+  }
+
+  function createChimney(width, height) {
+    const w = width * 0.72, d = 0.78;
+    const chimney = new THREE.Group();
+    const brickMat = new THREE.MeshStandardMaterial({
+      map: makeBrickTexture(Math.max(1, Math.round(w / 0.7)), Math.max(1, Math.round(height / 0.7))),
+      roughness: 0.92, emissive: getHoloColor(), emissiveIntensity: BASE_EMISSIVE
+    });
+    brickMat.userData.ownMap = true;
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, height - 0.12, d), brickMat);
+    shaft.position.y = -0.06;
+    const capMat = new THREE.MeshStandardMaterial({
+      color: 0x3A2C2C, roughness: 0.85, emissive: getHoloColor(), emissiveIntensity: BASE_EMISSIVE
+    });
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.16, d + 0.2), capMat);
+    cap.position.y = height / 2 - 0.08;
+    const flue = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.03, d * 0.55),
+      new THREE.MeshStandardMaterial({ color: 0x120D0D, roughness: 1 }));
+    flue.position.y = height / 2 + 0.005;
+    chimney.add(shaft, cap, flue);
+    chimney.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+    return chimney;
+  }
+
+  function createComponentMesh(assetId, width, height, texture, doorway = false) {
+    if (assetId === 'chimney_crooked') return createChimney(width, height);
+    if (assetId === 'roof_basic_peaked' || assetId === 'roof_tower_peaked') {
+      return createDetailedRoof(assetId, width, height);
+    }
+    const frontMaterial = new THREE.MeshStandardMaterial({
+      map: texture || null,
+      color: texture ? 0xFFFFFF : 0x66524A,
+      transparent: !!texture,
+      alphaTest: texture ? 0.12 : 0,
+      side: THREE.DoubleSide,
+      roughness: 0.84,
+      metalness: 0.02,
+      emissive: getHoloColor(),
+      emissiveIntensity: 0.035
+    });
+    const sideMaterial = new THREE.MeshStandardMaterial({
+      color: assetId.indexOf('door_') === 0 ? 0x1D1510 : 0x51443B,
+      roughness: 0.9,
+      emissive: getHoloColor(),
+      emissiveIntensity: 0.02
+    });
+    const geometry = createComponentGeometry(assetId, width, height, doorway);
+    let materials;
+    if (doorway || assetId.indexOf('door_') === 0) {
+      materials = [frontMaterial, sideMaterial];
+    } else {
+      // BoxGeometry groups: +x, -x, +y, -y, +z, -z; artwork stays on the front.
+      materials = [sideMaterial, sideMaterial, sideMaterial, sideMaterial, frontMaterial, frontMaterial];
+    }
+    const mesh = new THREE.Mesh(geometry, materials);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    addWindowGlass(mesh, assetId, width, height, assetId.indexOf('door_') === 0 ? 0.1 : 0.42);
+    return mesh;
+  }
+
+  const BASE_EMISSIVE = 0.035;
+  function setObjectEmissive(object, intensity, color) {
+    if (!object) return;
+    object.traverse(child => {
+      if (!child.material) return;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach(mat => {
+        if (mat.userData && mat.userData.keepEmissive) return;
+        if (mat.emissive) {
+          mat.emissiveIntensity = intensity;
+          if (color) mat.emissive.copy(color);
+        }
+      });
+    });
+  }
+
+  function disposeObject(object) {
+    object.traverse(child => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(mat => {
+          if (mat.userData && mat.userData.ownMap && mat.map) mat.map.dispose();
+          mat.dispose();
+        });
+      }
+    });
+  }
+
+  // ==================== LEVEL MANAGEMENT ====================
+  const staticGroup = new THREE.Group();
+  scene.add(staticGroup);
+
+  function clearLevel() {
+    [holoGroup, partsGroup, staticGroup].forEach(group => {
+      while (group.children.length) {
+        const c = group.children[0];
+        group.remove(c);
+        disposeObject(c);
+      }
+    });
+    parts = [];
+    placedCount = 0;
+    levelComplete = false;
+    allComplete = false;
+    magnetEngaged = false;
+    selectedPart = null;
+    isDragging = false;
+    isRotating = false;
+    victoryOverlay.classList.remove('active');
+    allCompleteOverlay.classList.remove('active');
+  }
+
+  // Lay the loose parts out in a tidy grid at the bottom of the screen (3 per row, rows
+  // stacked upward from the bottom edge), each shrunk so it fits its cell. They grow back to
+  // full size as the player drags them toward their frame.
+  function computeSpawns(level) {
+    const n = level.parts.length;
+    const cols = n <= 6 ? 3 : 4, rows = Math.ceil(n / cols);
+    const rowYs = rows <= 2 ? [-0.6, -0.82] : [-0.55, -0.73, -0.9];
+    const step = cols === 3 ? 0.62 : 0.46;     // NDC distance between column centres
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.3);
+    const hit = (nx, ny) => {
+      raycaster.setFromCamera(new THREE.Vector2(nx, ny), camera);
+      const p = new THREE.Vector3();
+      return raycaster.ray.intersectPlane(plane, p) ? p : null;
+    };
+    return level.parts.map((def, i) => {
+      const r = Math.floor(i / cols), c = i % cols;
+      const inRow = Math.min(cols, n - r * cols);
+      const nx = (c - (inRow - 1) / 2) * step, ny = rowYs[r];
+      const p = hit(nx, ny), pl = hit(nx - step / 2, ny), pr = hit(nx + step / 2, ny);
+      const [w, h] = def.size;
+      if (!p || !pl || !pr) return { pos: new THREE.Vector3(nx * 4, 0.5, 6), scale: 0.3 };
+      const cellW = pl.distanceTo(pr);
+      // Roofs are deep as well as wide, so they get a smaller share of the cell.
+      const fit = def.assetId.indexOf('roof_') === 0 ? 0.62 : 0.85;
+      const scale = Math.min(0.75, fit * cellW / w, fit * cellW / h);
+      p.y = Math.max(0.28, h * scale * 0.5);
+      return { pos: p, scale };
+    });
+  }
+
+  function loadLevel(levelIndex) {
+    clearLevel();
+
+    if (levelIndex >= LEVELS.length) levelIndex = 0;
+    currentLevel = levelIndex;
+
+    const level = LEVELS[levelIndex];
+    totalParts = level.parts.length;
+
+    levelTitleEl.textContent = `Level ${levelIndex + 1}: ${level.name}`;
+    partsCounterEl.textContent = mode === 'edit' ? 'Edit Mode' : `0 / ${totalParts}`;
+
+    // Frame the finished house for this level.
+    const cam = level.cam || { dist: 14, phi: 14, look: 1.9 };
+    camDist = cam.dist; camLook = cam.look; homePhi = cam.phi;
+    camTheta = targetCamTheta = 0;
+    camPhi = targetCamPhi = cam.phi;
+    updateCamera(1);
+    camera.updateMatrixWorld(true);
+
+    (level.statics || []).forEach(st => {
+      if (st.type === 'tower') staticGroup.add(buildTower(st));
+    });
+
+    // Tutorial
+    tutorialEl.style.opacity = '0';
+    if (mode === 'play') {
+      if (levelIndex === 0) {
+        tutorialEl.textContent = '🎃 Drag parts onto the glowing frame!';
+        tutorialEl.style.opacity = '1';
+        setTimeout(() => { tutorialEl.style.opacity = '0'; }, 5000);
+      } else if (levelIndex === 1) {
+        tutorialEl.textContent = '👆 Swipe empty space to rotate view';
+        tutorialEl.style.opacity = '1';
+        setTimeout(() => { tutorialEl.style.opacity = '0'; }, 4000);
+      }
+    }
+
+    const holoColor = getHoloColor();
+    const spawns = mode === 'play' ? computeSpawns(level) : null;
+
+    level.parts.forEach((def, i) => {
+      const { assetId, target, rot, size, doorway = false } = def;
+      const tex = textures[assetId];
+      const holoGeometry = createComponentGeometry(assetId, size[0], size[1], doorway);
+      const outline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(holoGeometry),
+        new THREE.LineBasicMaterial({ color: holoColor, transparent: true, opacity: 0.5 })
+      );
+      outline.position.set(target[0], target[1], target[2]);
+      outline.rotation.set(rot[0], rot[1], rot[2]);
+      holoGroup.add(outline);
+
+      const fill = new THREE.Mesh(holoGeometry.clone(), new THREE.MeshBasicMaterial({
+        color: holoColor, transparent: true, opacity: 0.035, side: THREE.DoubleSide,
+        depthWrite: false
+      }));
+      holoGeometry.dispose();
+      fill.position.set(target[0], target[1], target[2]);
+      fill.rotation.set(rot[0], rot[1], rot[2]);
+      holoGroup.add(fill);
+
+      // Each draggable prop is a textured, solid 3D mesh—not a billboard plane.
+      const spawnPos = spawns ? spawns[i].pos.clone() : new THREE.Vector3(0, 1.2, 6);
+      const displayScale = spawns ? spawns[i].scale : 1;
+      const partMesh = createComponentMesh(assetId, size[0], size[1], tex, doorway);
+      const partData = {
+        mesh: partMesh,
+        outline: outline,
+        fill: fill,
+        targetPos: new THREE.Vector3(target[0], target[1], target[2]),
+        targetRot: new THREE.Euler(rot[0], rot[1], rot[2]),
+        spawnPos: spawnPos.clone(),
+        placed: false,
+        bobOffset: Math.random() * Math.PI * 2,
+        animating: false,
+        animTime: 0,
+        animFrom: null,
+        animRotFrom: null,
+        animScaleFrom: 1,
+        snapping: false,
+        scalePulse: 0,
+        displayScale: displayScale,
+        curScale: displayScale,
+        dragScale: displayScale,
+        dragDepth: 0,
+        grabOffset: new THREE.Vector3(),
+        nearTarget: false
+      };
+
+      if (mode === 'edit') {
+        partMesh.position.copy(partData.targetPos);
+        partMesh.rotation.copy(partData.targetRot);
+        partData.placed = true;
+        outline.material.opacity = 0;
+        fill.material.opacity = 0;
+      } else {
+        partMesh.position.copy(spawnPos);
+        partMesh.scale.setScalar(displayScale);
+      }
+
+      partsGroup.add(partMesh);
+      parts.push(partData);
+    });
+
+    if (mode === 'edit') {
+      placedCount = totalParts;
+    }
+  }
+
+  loadLevel(currentLevel);
+
+  // ==================== CAMERA ====================
+  function updateCamera(dt) {
+    camTheta += (targetCamTheta - camTheta) * Math.min(1, dt * 8);
+    camPhi += (targetCamPhi - camPhi) * Math.min(1, dt * 8);
+
+    const phiRad = THREE.MathUtils.degToRad(camPhi);
+    const thetaRad = THREE.MathUtils.degToRad(camTheta);
+
+    camera.position.set(
+      camDist * Math.cos(phiRad) * Math.sin(thetaRad),
+      camDist * Math.sin(phiRad) + camLook,
+      camDist * Math.cos(phiRad) * Math.cos(thetaRad)
+    );
+    camera.lookAt(0, camLook, 0);
+  }
+  updateCamera(1);
+
+  // ==================== PARTICLES ====================
+  function spawnParticles(pos, count, color) {
+    const c = color || getHoloColor();
+    for (let i = 0; i < count; i++) {
+      const sz = 0.1 + Math.random() * 0.2;
+      const isTriangle = Math.random() > 0.5;
+      const geo = isTriangle
+        ? new THREE.TetrahedronGeometry(sz, 0)
+        : new THREE.BoxGeometry(sz, sz, sz);
+      const mat = new THREE.MeshBasicMaterial({
+        color: c, transparent: true, opacity: 1, side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(pos);
+      scene.add(mesh);
+
+      particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 5,
+          Math.random() * 4 + 1.5,
+          (Math.random() - 0.5) * 5
+        ),
+        life: 1, decay: 1.2 + Math.random() * 0.8
+      });
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= p.decay * dt;
+      if (p.life <= 0) {
+        scene.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        p.mesh.material.dispose();
+        particles.splice(i, 1);
+        continue;
+      }
+      p.vel.y -= 6 * dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.material.opacity = Math.max(0, p.life);
+      p.mesh.rotation.z += dt * 4;
+    }
+  }
+
+  // ==================== INPUT ====================
+  const canvas = renderer.domElement;
+
+  function getNDC(cx, cy) {
+    const rect = canvas.getBoundingClientRect();
+    return new THREE.Vector2(
+      ((cx - rect.left) / rect.width) * 2 - 1,
+      -((cy - rect.top) / rect.height) * 2 + 1
+    );
+  }
+
+  function getPartAt(cx, cy) {
+    const ndc = getNDC(cx, cy);
+    raycaster.setFromCamera(ndc, camera);
+    const meshes = parts.filter(p => !p.placed && !p.animating).map(p => p.mesh);
+    if (meshes.length === 0) return null;
+    const hits = raycaster.intersectObjects(meshes, true);
+    if (hits.length > 0) {
+      let hitObject = hits[0].object;
+      while (hitObject) {
+        const owner = parts.find(p => p.mesh === hitObject);
+        if (owner) return owner;
+        hitObject = hitObject.parent;
+      }
+    }
+    // Missed every mesh (e.g. a tap in a wall's door opening): take the closest loose part.
+    const rect = canvas.getBoundingClientRect();
+    let best = null, bestDist = 70;
+    parts.forEach(p => {
+      if (p.placed || p.animating) return;
+      const v = p.mesh.position.clone().project(camera);
+      const d = Math.hypot((v.x + 1) / 2 * rect.width + rect.left - cx, (1 - v.y) / 2 * rect.height + rect.top - cy);
+      if (d < bestDist) { best = p; bestDist = d; }
+    });
+    return best;
+  }
+
+  function projectToPlane(cx, cy, planeY) {
+    const ndc = getNDC(cx, cy);
+    raycaster.setFromCamera(ndc, camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
+    const pt = new THREE.Vector3();
+    const hit = raycaster.ray.intersectPlane(plane, pt);
+    return hit ? pt : null;
+  }
+
+  function onPointerDown(cx, cy) {
+    resumeAudio();
+    pointerDown = true;
+
+    if (mode === 'edit' || levelComplete || allComplete) {
+      isRotating = true;
+      lastPointer = { x: cx, y: cy };
+      return;
+    }
+
+    const part = getPartAt(cx, cy);
+    if (part) {
+      selectedPart = part;
+      isDragging = true;
+      magnetEngaged = false;
+      // Remember how deep the part sits and where the finger grabbed it, so it follows the
+      // finger without jumping.
+      camera.updateMatrixWorld(true);
+      camera.getWorldDirection(camFwd);
+      raycaster.setFromCamera(getNDC(cx, cy), camera);
+      const ray = raycaster.ray;
+      part.dragDepth = part.mesh.position.clone().sub(camera.position).dot(camFwd);
+      const onRay = ray.origin.clone().addScaledVector(ray.direction, part.dragDepth / ray.direction.dot(camFwd));
+      part.grabOffset.copy(part.mesh.position).sub(onRay);
+      part.dragScale = part.curScale;
+      part.nearTarget = false;
+      setObjectEmissive(selectedPart.mesh, 0.25);
+    } else {
+      isRotating = true;
+    }
+    lastPointer = { x: cx, y: cy };
+  }
+
+  function onPointerMove(cx, cy) {
+    if (!pointerDown) return;
+
+    if (isDragging && selectedPart) {
+      const sp = selectedPart;
+      const ndc = getNDC(cx, cy);
+      raycaster.setFromCamera(ndc, camera);
+      const ray = raycaster.ray;
+      camera.getWorldDirection(camFwd);
+
+      // How close is the finger to the part's frame on screen? As it gets close the part
+      // eases out to the frame's depth, grows to full size, and lines up with the frame.
+      const tNDC = sp.targetPos.clone().project(camera);
+      const rect = canvas.getBoundingClientRect();
+      const screenDist = Math.hypot((ndc.x - tNDC.x) * rect.width / 2, (ndc.y - tNDC.y) * rect.height / 2);
+      const prox = 1 - THREE.MathUtils.clamp(screenDist / 260, 0, 1);
+      const ease = prox * prox * (3 - 2 * prox);
+      const targetDepth = sp.targetPos.clone().sub(camera.position).dot(camFwd);
+      const depth = THREE.MathUtils.lerp(sp.dragDepth, targetDepth, ease);
+      const along = depth / ray.direction.dot(camFwd);
+      sp.mesh.position.copy(ray.origin).addScaledVector(ray.direction, along)
+        .addScaledVector(sp.grabOffset, 1 - ease);
+      sp.dragScale = THREE.MathUtils.lerp(sp.displayScale, 1, ease);
+
+      const dist = sp.mesh.position.distanceTo(sp.targetPos);
+      sp.nearTarget = screenDist < 170;
+
+      if (sp.nearTarget) {
+        const t = ease;
+        // Gradually orient toward target
+        const er = sp.targetRot;
+        sp.mesh.rotation.x = THREE.MathUtils.lerp(0, er.x, t);
+        sp.mesh.rotation.y = THREE.MathUtils.lerp(sp.mesh.rotation.y, er.y, t * 0.4);
+        sp.mesh.rotation.z = THREE.MathUtils.lerp(0, er.z, t);
+
+        setObjectEmissive(sp.mesh, 0.25 + t * 0.5);
+        sp.outline.material.opacity = 0.5 + t * 0.5;
+        sp.fill.material.opacity = 0.06 + t * 0.12;
+
+        if (!magnetEngaged) {
+          magnetEngaged = true;
+          playSound('magnet_engage_sound', 0.6);
+        }
+
+        // Magnetic pull when very close
+        if (dist < 1.5) {
+          const pull = (1 - dist / 1.5) * 0.15;
+          sp.mesh.position.lerp(sp.targetPos, pull);
+        }
+      } else {
+        setObjectEmissive(sp.mesh, 0.25);
+        sp.outline.material.opacity = 0.5;
+        sp.fill.material.opacity = 0.06;
+        magnetEngaged = false;
+        // Keep the component's natural 3D orientation while it is being dragged.
+      }
+    } else if (isRotating) {
+      const dx = cx - lastPointer.x;
+      const dy = cy - lastPointer.y;
+      targetCamTheta -= dx * 0.4;
+      targetCamPhi = THREE.MathUtils.clamp(targetCamPhi + dy * 0.25, 6, 50);
+    }
+    lastPointer = { x: cx, y: cy };
+  }
+
+  function onPointerUp() {
+    pointerDown = false;
+
+    if (isDragging && selectedPart) {
+      // Snap when the finger was released over (or near) the part's frame, else go back.
+      selectedPart.animating = true;
+      selectedPart.animTime = 0;
+      selectedPart.animFrom = selectedPart.mesh.position.clone();
+      selectedPart.animRotFrom = new THREE.Euler().copy(selectedPart.mesh.rotation);
+      selectedPart.animScaleFrom = selectedPart.mesh.scale.x;
+      selectedPart.snapping = selectedPart.nearTarget;
+      if (!selectedPart.snapping) {
+        selectedPart.outline.material.opacity = 0.5;
+        selectedPart.fill.material.opacity = 0.06;
+      }
+      setObjectEmissive(selectedPart.mesh, BASE_EMISSIVE);
+      selectedPart = null;
+    }
+    isDragging = false;
+    isRotating = false;
+    magnetEngaged = false;
+  }
+
+  // Touch events
+  canvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      onPointerDown(t.clientX, t.clientY);
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      onPointerMove(t.clientX, t.clientY);
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', e => { e.preventDefault(); onPointerUp(); }, { passive: false });
+  canvas.addEventListener('touchcancel', e => { onPointerUp(); });
+
+  // Mouse events
+  canvas.addEventListener('mousedown', e => { onPointerDown(e.clientX, e.clientY); });
+  canvas.addEventListener('mousemove', e => { onPointerMove(e.clientX, e.clientY); });
+  canvas.addEventListener('mouseup', () => onPointerUp());
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  // Keyboard
+  document.addEventListener('keydown', e => {
+    if (e.key === 'r' || e.key === 'R') loadLevel(currentLevel);
+    if (e.key === ' ') { targetCamTheta = 0; targetCamPhi = homePhi; }
+  });
+
+  // Window blur
+  window.addEventListener('blur', () => {
+    if (selectedPart) {
+      setObjectEmissive(selectedPart.mesh, BASE_EMISSIVE);
+      selectedPart.animating = true;
+      selectedPart.animTime = 0;
+      selectedPart.animFrom = selectedPart.mesh.position.clone();
+      selectedPart.animRotFrom = new THREE.Euler().copy(selectedPart.mesh.rotation);
+      selectedPart.animScaleFrom = selectedPart.mesh.scale.x;
+      selectedPart.snapping = false;
+      selectedPart = null;
+    }
+    isDragging = false;
+    isRotating = false;
+    pointerDown = false;
+  });
+
+  // ==================== VICTORY ====================
+  function triggerVictory() {
+    levelComplete = true;
+    playSound('victory_fanfare', 0.8);
+
+    // Particle burst from center
+    spawnParticles(new THREE.Vector3(0, 2.5, 0), 40, getHoloColor());
+    spawnParticles(new THREE.Vector3(0, 2, 0), 20, new THREE.Color(0xFF8C42));
+
+    // Flash all parts
+    parts.forEach(p => setObjectEmissive(p.mesh, 0.7));
+    setTimeout(() => {
+      parts.forEach(p => setObjectEmissive(p.mesh, 0.15));
+    }, 400);
+
+    // House glow pulse
+    houseGlow.intensity = 1.0;
+
+    setTimeout(() => {
+      houseGlow.intensity = 0.35;
+      if (currentLevel >= LEVELS.length - 1) {
+        allComplete = true;
+        allCompleteOverlay.classList.add('active');
+      } else {
+        victoryOverlay.classList.add('active');
+      }
+    }, 1500);
+  }
+
+  // ==================== BUTTONS ====================
+  nextBtn.addEventListener('click', () => {
+    currentLevel++;
+    config.currentLevel = currentLevel;
+    loadLevel(currentLevel);
+  });
+
+  resetBtn.addEventListener('click', () => {
+    loadLevel(currentLevel);
+  });
+
+  replayBtn.addEventListener('click', () => {
+    currentLevel = 0;
+    config.currentLevel = 0;
+    loadLevel(0);
+  });
+
+  // ==================== GAME LOOP ====================
+  let lastTime = performance.now();
+
+  function gameLoop(timestamp) {
+    const rawDt = (timestamp - lastTime) / 1000;
+    const dt = Math.min(rawDt, 0.11);
+    lastTime = timestamp;
+    gameTime += dt;
+
+    // Update camera
+    updateCamera(dt);
+
+    // Update parts
+    parts.forEach((part, idx) => {
+      // Animation (snap or return)
+      if (part.animating) {
+        part.animTime += dt;
+        const duration = part.snapping ? 0.28 : 0.4;
+        const rawT = Math.min(part.animTime / duration, 1);
+        // Ease out cubic
+        const t = 1 - Math.pow(1 - rawT, 3);
+
+        if (part.snapping) {
+          part.mesh.position.lerpVectors(part.animFrom, part.targetPos, t);
+          part.mesh.rotation.x = THREE.MathUtils.lerp(part.animRotFrom.x, part.targetRot.x, t);
+          part.mesh.rotation.y = THREE.MathUtils.lerp(part.animRotFrom.y, part.targetRot.y, t);
+          part.mesh.rotation.z = THREE.MathUtils.lerp(part.animRotFrom.z, part.targetRot.z, t);
+          part.mesh.scale.setScalar(THREE.MathUtils.lerp(part.animScaleFrom, 1, t));
+
+          if (rawT >= 1) {
+            part.animating = false;
+            part.placed = true;
+            part.mesh.position.copy(part.targetPos);
+            part.mesh.rotation.copy(part.targetRot);
+            setObjectEmissive(part.mesh, 0.05);
+            part.outline.material.opacity = 0;
+            part.fill.material.opacity = 0;
+            part.scalePulse = 1;
+
+            placedCount++;
+            partsCounterEl.textContent = `${placedCount} / ${totalParts}`;
+            playSound('snap_sound', 0.8);
+            spawnParticles(part.targetPos, 15);
+
+            if (placedCount >= totalParts && !levelComplete) {
+              setTimeout(() => triggerVictory(), 400);
+            }
+          }
+        } else {
+          // Return to spawn
+          part.mesh.position.lerpVectors(part.animFrom, part.spawnPos, t);
+          part.mesh.rotation.x = THREE.MathUtils.lerp(part.animRotFrom.x, 0, t);
+          part.mesh.rotation.y = THREE.MathUtils.lerp(part.animRotFrom.y, 0, t);
+          part.mesh.rotation.z = THREE.MathUtils.lerp(part.animRotFrom.z, 0, t);
+          part.mesh.scale.setScalar(THREE.MathUtils.lerp(part.animScaleFrom, part.displayScale, t));
+          if (rawT >= 1) {
+            part.animating = false;
+            part.curScale = part.displayScale;
+            part.mesh.position.copy(part.spawnPos);
+            part.mesh.rotation.set(0, 0, 0);
+          }
+        }
+      }
+
+      // Scale pulse on snap
+      if (part.scalePulse > 0) {
+        part.scalePulse -= dt * 4;
+        const s = 1 + Math.sin(part.scalePulse * Math.PI) * 0.12;
+        part.mesh.scale.set(s, s, s);
+        if (part.scalePulse <= 0) {
+          part.scalePulse = 0;
+          part.mesh.scale.set(1, 1, 1);
+        }
+      }
+
+      // Loose parts ease toward their tray size, or toward full size while being dragged
+      if (!part.placed && !part.animating) {
+        const goal = part === selectedPart ? part.dragScale : part.displayScale;
+        part.curScale += (goal - part.curScale) * Math.min(1, dt * 14);
+        part.mesh.scale.setScalar(part.curScale);
+      }
+
+      // Gentle bobbing for loose parts resting in the tray
+      if (!part.placed && !part.animating && part !== selectedPart) {
+        part.mesh.position.y = part.spawnPos.y + Math.sin(gameTime * 2 + part.bobOffset) * 0.06;
+        part.mesh.rotation.z = Math.sin(gameTime * 1.2 + part.bobOffset) * 0.02;
+      }
+    });
+
+    // Holographic outline pulsing
+    holoGroup.children.forEach((child, i) => {
+      if (child.isLineLoop || child.type === 'LineLoop' || child.type === 'LineSegments') {
+        const partIdx = Math.floor(i / 2);
+        const part = parts[partIdx];
+        if (part && !part.placed) {
+          const pulse = 0.35 + Math.sin(gameTime * 3.5 + partIdx * 1.2) * 0.18;
+          child.material.opacity = (selectedPart === part) ? 1.0 : pulse;
+        }
+      }
+    });
+
+    // Hide the fence sections between the camera and the house so they never cover the
+    // loose parts at the bottom of the screen
+    const camAng = Math.atan2(camera.position.x, camera.position.z);
+    fenceSections.forEach(sec => {
+      let diff = Math.abs(sec.rotation.y - camAng) % (Math.PI * 2);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      sec.visible = diff > 0.9;
+    });
+
+    // Update particles
+    updateParticles(dt);
+
+    // Render
+    renderer.render(scene, camera);
+    requestAnimationFrame(gameLoop);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
