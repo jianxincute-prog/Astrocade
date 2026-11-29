@@ -2564,6 +2564,71 @@
         }
         /* pile:end */
 
+        /* filler:start */
+        // Decorative filler needles pack the gaps of a pile (not tappable, never counted) and a glow marks the hidden hay.
+        const FILLER_MIN = 36;
+        const FILLER_MAX = 300;
+        const FILLER_TUTORIAL_NEEDLES = 12;
+
+        // Filler needles for a pile of that size at a quality's decoration factor (0.4 low, 0.75 mid, 1 high). None on the tutorial pile.
+        function fillerCountFor(needleCount, decor) {
+            if (needleCount <= FILLER_TUTORIAL_NEEDLES) return 0;
+            return Math.round(Math.max(FILLER_MIN, Math.min(FILLER_MAX, needleCount * 3)) * decor);
+        }
+
+        // Where each filler needle lies. A filler sits beside a real needle, no higher than that needle, and always at least
+        // 0.1 under every hay, so it can never hide a piece of hay that is free to take. The first n entries are a fair sample.
+        function planFillerNeedles(definition, makeRandom, total) {
+            const anchors = definition.items.filter((item) => item.type === "needle");
+            if (!anchors.length || total <= 0) return [];
+            const random = makeRandom((definition.seed ^ 0x51ed270b) >>> 0);
+            const bedRadius = definition.width * 0.3;
+            const flatEdge = 0.38 * bedRadius;
+            const surface = (x, z) => {
+                const r = Math.hypot(x, z);
+                return Math.max(-0.035, r <= flatEdge ? 0.065 : 0.065 - 0.1 * (r - flatEdge) / (0.62 * bedRadius));
+            };
+            let ceiling = Infinity;
+            for (const item of definition.items) {
+                if (item.type === "straw") ceiling = Math.min(ceiling, item.restY + item.layer * 0.16 - 0.1);
+            }
+            const limit = bedRadius - 0.6;
+            const plan = [];
+            for (let i = 0; i < total; i++) {
+                const anchor = anchors[Math.floor(random() * anchors.length)];
+                const angle = random() * Math.PI * 2;
+                const distance = Math.sqrt(random()) * 0.7;
+                let x = anchor.x + Math.cos(angle) * distance;
+                let z = anchor.z + Math.sin(angle) * distance;
+                const r = Math.hypot(x, z);
+                if (r > limit) {
+                    x *= limit / r;
+                    z *= limit / r;
+                }
+                const base = surface(x, z) + 0.05;
+                const top = Math.min(ceiling, anchor.restY + anchor.layer * 0.16 - 0.06);
+                const room = Math.max(0, top - base);
+                plan.push({
+                    x,
+                    y: base + Math.pow(random(), 1.5) * room,
+                    z,
+                    rotY: random() * Math.PI * 2,
+                    tiltX: (random() - 0.5) * 0.3,
+                    tiltZ: (random() - 0.5) * 0.3,
+                    length: 0.55 + random() * 0.35,
+                    color: anchor.color || "#ffffff"
+                });
+            }
+            return plan;
+        }
+
+        // Glow under the hay: faint while it is buried, full once every needle above it is gone, with a slow pulse.
+        function hayGlowStrength(removedCovers, totalCovers, time) {
+            const fraction = totalCovers > 0 ? Math.min(1, removedCovers / totalCovers) : 1;
+            return (0.4 + 0.6 * fraction) * (0.88 + 0.12 * Math.sin(time * 2.4));
+        }
+        /* filler:end */
+
         /* retention:start */
         // Daily tasks, golden-thread cosmetics and the "fastest pile" score. Pure helpers; the UI below calls them.
         const DAILY_TASK_COINS = 20;
@@ -3099,6 +3164,7 @@
                 decorationObjects.forEach((object) => {
                     object.visible = tierIndex >= QUALITY_ORDER.indexOf(object.userData.minTier || "low");
                 });
+                updateFillerCount();
                 refreshMenuLabels();
             }
 
@@ -3230,6 +3296,10 @@
             let cartEyeMaterial = null;
             let siloStrawLightMaterial = null;
             let pileGroup = null;
+            let pileFiller = null;
+            let fillerGeometry = null;
+            let hayGlowTexture = null;
+            const hayGlows = [];
             let selectionRing = null;
             let nextAreaMarker = null;
 
@@ -5158,6 +5228,106 @@
                 pileInstancer.dirty = false;
             }
 
+            function disposePileFiller() {
+                if (pileFiller) {
+                    if (pileFiller.mesh.parent) pileFiller.mesh.parent.remove(pileFiller.mesh);
+                    pileFiller.mesh.dispose();
+                    pileFiller.material.dispose();
+                    pileFiller = null;
+                }
+                for (const glow of hayGlows) {
+                    if (glow.mesh.parent) glow.mesh.parent.remove(glow.mesh);
+                    glow.mesh.geometry.dispose();
+                    glow.material.dispose();
+                }
+                hayGlows.length = 0;
+            }
+
+            // One instanced mesh of simple shafts. Dimmed so the real, tappable needles stand out; quality sets how many show.
+            function buildPileFiller(definition) {
+                const total = fillerCountFor(definition.needleCount, 1);
+                const plan = planFillerNeedles(definition, makeRng, total);
+                if (!plan.length) return;
+                if (!fillerGeometry) fillerGeometry = new THREE.CylinderGeometry(0.04, 0.04, 1, 5, 1).rotateZ(Math.PI / 2);
+                const material = makeSteelMaterial("#ffffff", { roughness: 0.28 });
+                const mesh = new THREE.InstancedMesh(fillerGeometry, material, plan.length);
+                mesh.castShadow = false;
+                mesh.receiveShadow = true;
+                mesh.frustumCulled = false;
+                const matrix = new THREE.Matrix4();
+                const color = new THREE.Color();
+                plan.forEach((entry, index) => {
+                    matrix.compose(
+                        new THREE.Vector3(entry.x, entry.y, entry.z),
+                        new THREE.Quaternion().setFromEuler(new THREE.Euler(entry.tiltX, entry.rotY, entry.tiltZ)),
+                        new THREE.Vector3(entry.length, 1, 1)
+                    );
+                    mesh.setMatrixAt(index, matrix);
+                    mesh.setColorAt(index, needleBodyColor(entry.color, color).multiplyScalar(0.72));
+                });
+                mesh.instanceMatrix.needsUpdate = true;
+                if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+                pileGroup.add(mesh);
+                pileFiller = { mesh, material, total: plan.length, needles: definition.needleCount };
+                updateFillerCount();
+            }
+
+            function updateFillerCount() {
+                if (!pileFiller) return;
+                const decor = (QUALITY_TIERS[activeQualityTier] || QUALITY_TIERS.mid).decor;
+                pileFiller.mesh.count = Math.min(pileFiller.total, fillerCountFor(pileFiller.needles, decor));
+            }
+
+            // A soft golden disc lying at the hay's height: needles above hide it, gaps let it shine through.
+            function buildHayGlows(definition) {
+                const stored = new Set(definition.storedStrawIds || []);
+                for (const straw of definition.items) {
+                    if (straw.type !== "straw" || stored.has(straw.id)) continue;
+                    if (!hayGlowTexture) {
+                        const canvas = document.createElement("canvas");
+                        canvas.width = 64;
+                        canvas.height = 64;
+                        const context = canvas.getContext("2d");
+                        const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+                        gradient.addColorStop(0, "rgba(255,255,255,1)");
+                        gradient.addColorStop(0.45, "rgba(255,255,255,0.45)");
+                        gradient.addColorStop(1, "rgba(255,255,255,0)");
+                        context.fillStyle = gradient;
+                        context.fillRect(0, 0, 64, 64);
+                        hayGlowTexture = new THREE.CanvasTexture(canvas);
+                    }
+                    const material = new THREE.MeshBasicMaterial({
+                        map: hayGlowTexture, color: 0xffd45a, transparent: true, opacity: 0.3,
+                        blending: THREE.AdditiveBlending, depthWrite: false
+                    });
+                    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), material);
+                    mesh.rotation.x = -Math.PI / 2;
+                    mesh.position.set(straw.x, straw.restY + straw.layer * 0.16 + 0.05, straw.z);
+                    mesh.renderOrder = 2;
+                    mesh.raycast = () => {};
+                    pileGroup.add(mesh);
+                    hayGlows.push({ mesh, material, id: straw.id });
+                }
+            }
+
+            function updateHayGlows(time) {
+                for (const glow of hayGlows) {
+                    const item = runtimeItems.get(glow.id);
+                    if (!item || item.status !== "pile") {
+                        glow.mesh.visible = false;
+                        continue;
+                    }
+                    const covers = item.definition.coveringIds || [];
+                    let removed = 0;
+                    for (const id of covers) {
+                        const cover = runtimeItems.get(id);
+                        if (!cover || cover.status !== "pile") removed++;
+                    }
+                    glow.mesh.visible = true;
+                    glow.material.opacity = 0.9 * hayGlowStrength(removed, covers.length, time);
+                }
+            }
+
             function disposeInstancedNeedles() {
                 for (const mesh of [pileInstancer.body, pileInstancer.eye, pileInstancer.shadow, ...pileInstancer.threads]) {
                     if (!mesh) continue;
@@ -5315,6 +5485,7 @@
             }
 
             function clearPileMeshes() {
+                disposePileFiller();
                 disposeInstancedNeedles();
                 for (const item of runtimeItems.values()) {
                     if (item.mesh) {
@@ -5467,6 +5638,8 @@
                 }
 
                 buildInstancedNeedles();
+                buildPileFiller(definition);
+                buildHayGlows(definition);
                 rebuildCartVisuals(progress ? progress.cartNeedles : definition.removedNeedleIds.length);
                 rebuildSiloVisuals(progress ? progress.totalStrawsFound : 0);
                 refreshHighlights();
@@ -6442,6 +6615,7 @@
                 updateWobble(dt);
                 updateNpc(dt);
                 updateRetention();
+                updateHayGlows(gameClock);
 
                 const target = pileTimerTarget(progress.activePile.needleCount);
                 const remaining = target - progress.pileTimer.elapsed;
