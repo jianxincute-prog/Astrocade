@@ -2627,6 +2627,17 @@
             const fraction = totalCovers > 0 ? Math.min(1, removedCovers / totalCovers) : 1;
             return (0.4 + 0.6 * fraction) * (0.88 + 0.12 * Math.sin(time * 2.4));
         }
+
+        // Fillers thin out as the real needles leave the pile (the highest go first), so the heap sinks with the work:
+        // all of them are gone once two thirds of the needles have been taken.
+        function fillerRemaining(removedNeedles, totalNeedles) {
+            if (totalNeedles <= 0) return 1;
+            return Math.max(0, Math.min(1, 1 - 1.5 * removedNeedles / totalNeedles));
+        }
+
+        function fillerVisibleCount(tierCount, remaining) {
+            return Math.max(0, Math.min(tierCount, Math.round(tierCount * remaining)));
+        }
         /* filler:end */
 
         /* retention:start */
@@ -5268,14 +5279,46 @@
                 mesh.instanceMatrix.needsUpdate = true;
                 if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
                 pileGroup.add(mesh);
-                pileFiller = { mesh, material, total: plan.length, needles: definition.needleCount };
+                pileFiller = {
+                    mesh, material, total: plan.length, needles: definition.needleCount, tierCount: plan.length, key: "",
+                    matrices: new Float32Array(mesh.instanceMatrix.array),
+                    // Instances from the highest down: the order they disappear in.
+                    order: plan.map((entry, index) => index).sort((a, b) => plan[b].y - plan[a].y)
+                };
                 updateFillerCount();
             }
 
+            // Quality decides how many of the plan show; the work done so far decides how many of those are left.
             function updateFillerCount() {
                 if (!pileFiller) return;
                 const decor = (QUALITY_TIERS[activeQualityTier] || QUALITY_TIERS.mid).decor;
-                pileFiller.mesh.count = Math.min(pileFiller.total, fillerCountFor(pileFiller.needles, decor));
+                pileFiller.tierCount = Math.min(pileFiller.total, fillerCountFor(pileFiller.needles, decor));
+                pileFiller.mesh.count = pileFiller.tierCount;
+                pileFiller.key = "";
+                updateFillerThinning();
+            }
+
+            function updateFillerThinning() {
+                if (!pileFiller) return;
+                let removed = 0;
+                for (const item of runtimeItems.values()) {
+                    if (item.definition.type === "needle" && item.status !== "pile") removed++;
+                }
+                const visible = fillerVisibleCount(pileFiller.tierCount, fillerRemaining(removed, pileFiller.needles));
+                const key = pileFiller.tierCount + ":" + visible;
+                if (key === pileFiller.key) return;
+                pileFiller.key = key;
+                const array = pileFiller.mesh.instanceMatrix.array;
+                array.set(pileFiller.matrices);
+                let toHide = pileFiller.tierCount - visible;
+                for (const index of pileFiller.order) {
+                    if (toHide <= 0) break;
+                    if (index >= pileFiller.tierCount) continue;
+                    // Collapse the rotation and scale part of the matrix: the needle stays in place, invisible.
+                    for (const offset of [0, 1, 2, 4, 5, 6, 8, 9, 10]) array[index * 16 + offset] = 0;
+                    toHide--;
+                }
+                pileFiller.mesh.instanceMatrix.needsUpdate = true;
             }
 
             // A soft golden disc lying at the hay's height: needles above hide it, gaps let it shine through.
@@ -6616,6 +6659,7 @@
                 updateNpc(dt);
                 updateRetention();
                 updateHayGlows(gameClock);
+                updateFillerThinning();
 
                 const target = pileTimerTarget(progress.activePile.needleCount);
                 const remaining = target - progress.pileTimer.elapsed;
