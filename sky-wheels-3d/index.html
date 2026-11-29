@@ -110,6 +110,11 @@
       text-align: left; background: rgba(255,255,255,0.06); border-radius: 18px;
       padding: 14px 20px; margin-bottom: 26px; font-size: 22px;
     }
+    .lb-row.me { background: rgba(255,211,42,0.2); color: #ffd32a; border-radius: 10px; padding-left: 8px; padding-right: 8px; font-weight: 800; }
+    #lb-modal { background: rgba(10, 18, 36, 0.72); z-index: 30; }
+    .lb-title { font-size: 34px; font-weight: 900; color: #ffd32a; margin-bottom: 14px; }
+    .lb-me-line { font-size: 26px; font-weight: 800; color: #7bed9f; margin: 8px 0 18px; }
+    .lb-note { font-size: 24px; font-weight: 700; padding: 18px 0; opacity: 0.85; }
     .lb-row { display: flex; justify-content: space-between; padding: 6px 0; }
 
     /* Help Modal */
@@ -330,6 +335,7 @@
           <button id="btn-settings" class="icon-btn big" aria-label="Settings">⚙️</button>
           <button id="btn-menu-help" class="icon-btn big" aria-label="Help">?</button>
           <button id="btn-lang" class="icon-btn big" aria-label="Language">🌐</button>
+          <button id="btn-leaderboard" class="icon-btn big" aria-label="Leaderboard">🏆</button>
           <button id="btn-menu-mute" class="icon-btn big" aria-label="Sound">🔊</button>
         </div>
       </div>
@@ -339,6 +345,7 @@
       <div class="card rtl-aware">
         <div class="score-big" id="go-score">0</div>
         <div class="best-line rtl-aware" id="go-best">BEST: 0</div>
+        <div id="go-rank" class="lb-me-line hidden rtl-aware"></div>
         <div id="go-coins" class="hidden">+0 🪙</div>
         <div id="go-mission" class="hidden rtl-aware" data-i18n="mission_done">🎯</div>
         <div class="lb-list hidden" id="go-lb"></div>
@@ -415,6 +422,16 @@
         <div class="card-row" style="margin-top: 22px">
           <button id="btn-pause-home" class="icon-btn big" aria-label="Menu">🏠</button>
         </div>
+      </div>
+    </div>
+
+    <div id="lb-modal" class="overlay hidden">
+      <div class="card rtl-aware">
+        <div class="lb-title">🏆 <span data-i18n="leaderboard">LEADERBOARD</span></div>
+        <div id="lb-full" class="lb-list"></div>
+        <div id="lb-note" class="lb-note hidden"></div>
+        <div id="lb-me" class="lb-me-line hidden"></div>
+        <button id="btn-close-lb" class="big-btn" data-i18n="ok">OK</button>
       </div>
     </div>
 

@@ -11,6 +11,7 @@ import {
   MIN_CLEAR_LANE,
   WHEELCHAIR_WIDTH,
 } from '../src/courseGenerator.js';
+import { cleanRank, prepareRows, rankOutsideList } from '../src/leaderboard.js';
 import {
   CHECKPOINT_INTERVAL,
   MISSIONS_PER_DAY,
@@ -357,4 +358,29 @@ test('skins: every skin has its own accessory style and a valid glow colour', ()
   assert.deepEqual(styles, SKINS.map((s) => s.id), 'style ids match skin ids (the rig has one accessory set per id)');
   for (const skin of SKINS) assert.match(skin.accent, /^#[0-9a-f]{6}$/i);
   for (const skin of SKINS.slice(1)) assert.ok(skin.chair && skin.shirt, 'non-classic skins define their own colours');
+});
+
+test('leaderboard rows: limit, own row flagged, names and scores cleaned', () => {
+  const entries = [
+    { username: 'Ana', score: 900.7 },
+    { username: '  ', score: 500 },
+    { username: null, score: 'x' },
+    { username: 'Dewi', score: 100 },
+  ];
+  const rows = prepareRows(entries, 2, 3);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0], { rank: 1, name: 'Ana', score: 900, me: false });
+  assert.deepEqual(rows[1], { rank: 2, name: '', score: 500, me: true });
+  assert.equal(rows[2].score, 0);
+  assert.deepEqual(prepareRows(undefined, 1, 3), []);
+  assert.equal(prepareRows(entries, null, 4).some((r) => r.me), false);
+});
+
+test('leaderboard rank helpers: outside-list line and bad ranks', () => {
+  assert.equal(rankOutsideList(11, 10), true);
+  assert.equal(rankOutsideList(10, 10), false);
+  assert.equal(rankOutsideList(null, 10), false);
+  assert.equal(cleanRank(null), null);
+  assert.equal(cleanRank(0), null);
+  assert.equal(cleanRank(7.9), 7);
 });

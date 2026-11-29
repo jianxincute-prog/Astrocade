@@ -3,6 +3,22 @@
  * Pure presentation: game.js owns the state and passes callbacks.
  */
 import { SKINS } from './progression.js';
+import { prepareRows } from './leaderboard.js';
+
+/** Fills `container` with leaderboard rows (text only, so names can never inject markup). */
+export function renderLeaderboardRows(container, entries, userRank, limit, i18n) {
+  container.textContent = '';
+  for (const row of prepareRows(entries, userRank, limit)) {
+    const div = document.createElement('div');
+    div.className = row.me ? 'lb-row me' : 'lb-row';
+    const left = document.createElement('span');
+    left.textContent = `#${row.rank} ${row.name || i18n.t('player')}`;
+    const right = document.createElement('span');
+    right.textContent = String(row.score);
+    div.append(left, right);
+    container.append(div);
+  }
+}
 
 const SKIN_ICONS = { classic: '🕶️', sunny: '☀️', ocean: '🌊', candy: '🍬', neon: '⚡', golden: '👑' };
 

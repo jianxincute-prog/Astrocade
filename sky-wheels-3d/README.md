@@ -11,6 +11,7 @@ An absurd 3D physics-based endless wheelchair sky-parkour arcade game built with
 - `src/audio.js` — Audio manager for BGM and SFX via `lib.getAsset()`.
 - `src/wheelchairRig.js` — Rider + sport wheelchair model (goggles, scarf, thrusters with boost flames, glowing rims), one accessory set per skin (`setSkin`), ragdoll wipeout.
 - `src/progression.js` — Pure meta rules: coin wallet, 6 skins, daily missions, revive cost, checkpoint bonus.
+- `src/leaderboard.js` — Pure helpers for leaderboard rows and ranks.
 - `src/metaUi.js` — DOM rendering for the skin shop and missions panel.
 - `src/i18n.js` — Player-facing text in English (default), Indonesian and Arabic; `t(key, params)`, RTL flag.
 - `src/quality.js` — Pure graphics tier presets (low/mid/high), device-based starting tier, and FPS monitor for auto-downgrade.
@@ -47,3 +48,6 @@ Revive once per run for 40 coins (5s prompt, back on the last solid plank with 2
 
 ## Character and shop visuals
 The rider is a sky-parkour pilot (goggles, windswept hair, fluttering scarf, jacket stripes) on a sport chair with glowing rims, chrome push-rims, rear thrusters and boost flames. Players see the back most of the time, so the backrest, jacket back, wings and scarf carry the detail. Each shop skin has its own accessories: sunny (visor cap + sun emblem), ocean (bandana + fins), candy (headphones + star), neon (glass helmet, LED strips, underglow), golden (wings, halo, gem). In the shop, tapping a card previews the skin on the live spinning 3D model; the action button equips or buys it. Note: the scene has no environment map, so metal materials use low metalness to avoid rendering black.
+
+## Leaderboard
+Declared in `game_config.json` (higher is better). Each finished run submits its score (combo bonus included). The game-over card shows the player's rank (`userRank`) and the top 3 with their own row highlighted; waiting for the leaderboard is capped at 4s so it never delays the card. The 🏆 button on the main menu opens the Top 10 (`getTopNEntriesFromLeaderboard`) with the own row highlighted and a separate rank line when the player is outside the top 10. Leaving a run through pause -> HOME does not submit a score.

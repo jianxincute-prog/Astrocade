@@ -20,7 +20,8 @@ import { createWheelchairRig } from './src/wheelchairRig.js';
 import { createWorld3D } from './src/world3d.js';
 import { startEditMode } from './src/editMode.js';
 import { LANGS, createI18n } from './src/i18n.js';
-import { createMetaUi } from './src/metaUi.js';
+import { createMetaUi, renderLeaderboardRows } from './src/metaUi.js';
+import { cleanRank, rankOutsideList } from './src/leaderboard.js';
 import {
   CHECKPOINT_BONUS_COINS,
   REVIVE_COST,
@@ -75,6 +76,13 @@ function createUI() {
     langList: document.getElementById('lang-list'),
     btnCloseLang: document.getElementById('btn-close-lang'),
     btnPause: document.getElementById('btn-pause'),
+    goRank: document.getElementById('go-rank'),
+    btnLeaderboard: document.getElementById('btn-leaderboard'),
+    lbModal: document.getElementById('lb-modal'),
+    lbFull: document.getElementById('lb-full'),
+    lbNote: document.getElementById('lb-note'),
+    lbMe: document.getElementById('lb-me'),
+    btnCloseLb: document.getElementById('btn-close-lb'),
     joystick: document.getElementById('joystick'),
     joyKnob: document.getElementById('joy-knob'),
     hudCombo: document.getElementById('hud-combo'),
@@ -156,14 +164,12 @@ function createUI() {
       el.gameoverScreen.classList.remove('hidden');
       el.goScore.textContent = String(score);
       el.goBest.textContent = i18n.t('best', { n: bestScore });
+      // Player's rank (even when outside the rows shown) plus the top 3, own row highlighted
+      const rank = cleanRank(extras.userRank);
+      el.goRank.textContent = rank ? `🏆 ${i18n.t('rank_you', { n: rank })}` : '';
+      el.goRank.classList.toggle('hidden', !rank);
       if (lbEntries && lbEntries.length > 0) {
-        el.goLb.innerHTML = lbEntries
-          .slice(0, 4)
-          .map(
-            (entry, i) =>
-              `<div class="lb-row"><span>#${i + 1} ${escapeHtml(entry.username || i18n.t('player'))}</span><span>${entry.score}</span></div>`
-          )
-          .join('');
+        renderLeaderboardRows(el.goLb, lbEntries, rank, 3, i18n);
         el.goLb.classList.remove('hidden');
       } else {
         el.goLb.classList.add('hidden');
@@ -795,10 +801,13 @@ async function run(mode = 'play') {
     refreshMeta();
 
     let lbEntries = [];
+    let userRank = null;
     if (typeof lib !== 'undefined' && lib.addPlayerScoreToLeaderboard) {
       try {
-        const res = await lib.addPlayerScoreToLeaderboard(finalScore, 5);
+        // Never let a slow leaderboard hold the game-over card back
+        const res = await withTimeout(lib.addPlayerScoreToLeaderboard(finalScore, 5), 4000, null);
         if (res && Array.isArray(res.entries)) lbEntries = res.entries;
+        if (res) userRank = res.userRank;
       } catch {
         // ignore if unauthenticated / offline
       }
@@ -808,6 +817,7 @@ async function run(mode = 'play') {
     ui.showGameOver(finalScore, bestScore, lbEntries, {
       coinsEarned: coinsCollected + bonusCoins,
       missionDone: missionDelta > 0,
+      userRank,
     });
   }
 
@@ -943,6 +953,44 @@ async function run(mode = 'play') {
     const text = i18n.t('share_text', { n: lastScore });
     Promise.resolve(lib.share({ title: 'Sky Wheels 3D', description: text, text })).catch(() => {});
   };
+
+  // ---- Leaderboard screen (menu): top 10, own row highlighted, own rank if outside the list ----
+  const LB_ROWS = 10;
+  async function openLeaderboard() {
+    const { lbFull, lbNote, lbMe, lbModal } = ui.el;
+    lbModal.classList.remove('hidden');
+    lbFull.textContent = '';
+    lbMe.classList.add('hidden');
+    lbNote.textContent = i18n.t('lb_loading');
+    lbNote.classList.remove('hidden');
+    let res = null;
+    let failed = false;
+    if (typeof lib !== 'undefined' && lib.getTopNEntriesFromLeaderboard) {
+      try {
+        res = await withTimeout(lib.getTopNEntriesFromLeaderboard(LB_ROWS), 6000, null);
+      } catch {
+        failed = true;
+      }
+      if (!res) failed = true;
+    } else {
+      failed = true;
+    }
+    if (lbModal.classList.contains('hidden')) return; // closed while loading
+    const rank = res ? cleanRank(res.userRank) : null;
+    const entries = res && Array.isArray(res.entries) ? res.entries : [];
+    if (entries.length === 0) {
+      lbNote.textContent = i18n.t(failed ? 'lb_error' : 'lb_empty');
+      return;
+    }
+    lbNote.classList.add('hidden');
+    renderLeaderboardRows(lbFull, entries, rank, LB_ROWS, i18n);
+    if (rank && rankOutsideList(rank, LB_ROWS)) {
+      lbMe.textContent = i18n.t('rank_you', { n: rank });
+      lbMe.classList.remove('hidden');
+    }
+  }
+  ui.el.btnLeaderboard.onclick = openLeaderboard;
+  ui.el.btnCloseLb.onclick = () => ui.el.lbModal.classList.add('hidden');
 
   // ---- Revive, pause ----
   ui.el.btnRevive.onclick = acceptRevive;
