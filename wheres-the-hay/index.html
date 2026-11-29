@@ -1179,6 +1179,45 @@
             display: flex;
         }
 
+        .chip-row {
+            flex-wrap: wrap;
+        }
+
+        .rule-chip {
+            display: none;
+            align-items: center;
+            padding: 8px 18px;
+            border: 2px solid rgba(255, 255, 255, 0.88);
+            border-radius: 999px;
+            background: rgba(255, 249, 235, 0.96);
+            box-shadow: var(--shadow);
+            color: #194e50;
+            font-size: 22px;
+            font-weight: 800;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        .rule-chip.is-visible {
+            display: flex;
+        }
+
+        .timer-chip.is-late {
+            color: #7b7b7b;
+            background: rgba(235, 232, 224, 0.96);
+        }
+
+        .combo-chip {
+            color: #fff;
+            background: linear-gradient(180deg, #f6a04b, #e8742f);
+            animation: combo-pop 0.22s ease-out;
+        }
+
+        @keyframes combo-pop {
+            from { transform: scale(0.7); }
+            to { transform: scale(1); }
+        }
+
         .layer-dot {
             width: 24px;
             height: 24px;
@@ -1330,6 +1369,8 @@
 
             <div class="chip-row">
                 <div class="layer-hint" id="layer-hint"><span class="layer-dot" aria-hidden="true"></span><span>Lapisan jerami</span></div>
+                <div class="rule-chip timer-chip" id="timer-chip"></div>
+                <div class="rule-chip combo-chip" id="combo-chip"></div>
                 <div class="ftue-progress" id="ftue-progress"></div>
             </div>
             <div class="ftue-pointer" id="ftue-pointer" aria-hidden="true">
@@ -1489,6 +1530,13 @@
                     </div>
                     <div class="upgrade-row">
                         <div class="upgrade-copy">
+                            <div class="upgrade-name">Pengatur waktu</div>
+                            <div class="upgrade-cost">Bonus koin bila selesai cepat</div>
+                        </div>
+                        <button class="soft-button buy-button sheet-toggle" id="timer-toggle" type="button">NYALA</button>
+                    </div>
+                    <div class="upgrade-row">
+                        <div class="upgrade-copy">
                             <div class="upgrade-name">Grafik</div>
                             <div class="upgrade-cost" id="quality-note">Aktif: SEDANG</div>
                         </div>
@@ -1611,6 +1659,11 @@
             "Bawa ke Silo": { en: "To the silo", ar: "إلى الصومعة" },
             "Tekan SIMPAN": { en: "Press STORE", ar: "اضغط «خزّن»" },
             "Lapisan jerami": { en: "Hay layer", ar: "طبقة القش" },
+            "Pengatur waktu": { en: "Timer", ar: "المؤقت" },
+            "Bonus koin bila selesai cepat": { en: "Bonus coins for finishing fast", ar: "عملات إضافية عند الإنجاز بسرعة" },
+            "Bonus waktu hilang": { en: "Time bonus missed", ar: "فاتت مكافأة الوقت" },
+            "Benang kusut! Tekan AMBIL sekali lagi.": { en: "Tangled thread! Press GRAB once more.", ar: "الخيط متشابك! اضغط «التقط» مرة أخرى." },
+            "Jarum berat! Gerakmu melambat.": { en: "Heavy needle! You move slower.", ar: "إبرة ثقيلة! تتحرك ببطء." },
             "Jerami pertama! Belanjakan koin di UPGRADE.": { en: "First hay! Spend your coins in UPGRADE.", ar: "أول قشة! أنفق عملاتك في «ترقية»." },
 
             "Jumlah koin": { en: "Coin count", ar: "عدد العملات" },
@@ -1660,6 +1713,9 @@
 
         // Strings that carry numbers: [regex over the Indonesian text, templates per language].
         const I18N_PATTERNS = [
+            [/^KOMBO ×([\d.]+)$/, { en: "COMBO ×$1", ar: "كومبو ×$1" }],
+            [/^Kombo ×([\d.]+)! \+(\d+) koin\.$/, { en: "Combo ×$1! +$2 coins.", ar: "كومبو ×$1! +$2 عملة." }],
+            [/^Jerami ditemukan! \+(\d+) koin · Bonus waktu \+(\d+)$/, { en: "Hay found! +$1 coins · Time bonus +$2", ar: "عثرت على القش! +$1 عملة · مكافأة الوقت +$2" }],
             [/^Jarum menuju jerami: (\d+)$/, { en: "Needles to the hay: $1", ar: "إبر قبل القش: $1" }],
             [/^Tumpukan (\d+) · (\d+) jarum$/, { en: "Pile $1 · $2 needles", ar: "الكومة $1 · $2 إبرة" }],
             [/^Sisa (\d+) · Jerami (\d+)\/(\d+) · Silo (\d+)\/(\d+)$/, { en: "Left $1 · Hay $2/$3 · Silo $4/$5", ar: "المتبقي $1 · القش $2/$3 · الصومعة $4/$5" }],
@@ -1849,6 +1905,8 @@
         /* Language state, DOM translation, loading screen and main menu helpers */
         let currentLang = "en";
         let soundEnabled = true;
+        // The pile timer is optional; the game scope below reads and writes it through this object.
+        const timerSetting = { enabled: true };
         let pendingIntroToast = false;
         const i18nNodeState = new WeakMap();
 
@@ -1966,6 +2024,11 @@
             if (sound && sound.dataset.state !== String(soundEnabled)) {
                 sound.dataset.state = String(soundEnabled);
                 sound.textContent = soundEnabled ? "NYALA" : "MATI";
+            }
+            const timerButton = document.getElementById("timer-toggle");
+            if (timerButton && timerButton.dataset.state !== String(timerSetting.enabled)) {
+                timerButton.dataset.state = String(timerSetting.enabled);
+                timerButton.textContent = timerSetting.enabled ? "NYALA" : "MATI";
             }
             const qualityButton = document.getElementById("quality-toggle");
             if (qualityButton && qualityButton.dataset.state !== qualityChoice) {
@@ -2296,6 +2359,71 @@
             return radii;
         }
         /* pile:end */
+
+        /* play:start */
+        // Optional pile timer, combo and the two awkward needles (tangled thread, heavy). All numbers live here.
+        const COMBO_WINDOW = 2;
+        const COMBO_MAX_MULTIPLIER = 2;
+        const HEAVY_SPEED_FACTOR = 0.7;
+        const TIME_BONUS_COINS = 10;
+        const TANGLED_THREAD_COLOR = "#e0352b";
+        const TRAIT_FIRST_PILE = 3;
+        const TRAIT_SHARE = 0.12;
+
+        // Seconds to finish a pile for the time bonus: 60 plus 1.25 per needle (30 needles: 98 s, 100 needles: 185 s).
+        function pileTimerTarget(needleCount) {
+            return Math.round(60 + Math.max(0, needleCount) * 1.25);
+        }
+
+        function comboMultiplier(count) {
+            return Math.min(COMBO_MAX_MULTIPLIER, 1 + 0.25 * Math.max(0, count - 1));
+        }
+
+        // Extra coins for one stored needle: none at x1, 1 at x1.25-x1.5, 2 from x1.75.
+        function comboBonusCoins(multiplier) {
+            return Math.round((multiplier - 1) * 2);
+        }
+
+        // A pickup within COMBO_WINDOW seconds of the previous drop continues the chain; a late one starts a new chain.
+        function comboOnPickup(state, clock) {
+            const continues = !!state && state.count > 0 && clock <= state.deadline;
+            const count = continues ? state.count + 1 : 1;
+            return { count, deadline: Infinity, multiplier: comboMultiplier(count) };
+        }
+
+        function comboOnStore(state, clock) {
+            if (!state || state.count <= 0) return state;
+            return { count: state.count, deadline: clock + COMBO_WINDOW, multiplier: state.multiplier };
+        }
+
+        function comboExpired(state, clock) {
+            return !!state && state.count > 0 && clock > state.deadline;
+        }
+
+        function formatClock(seconds) {
+            const whole = Math.max(0, Math.ceil(seconds));
+            return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+        }
+
+        function formatMultiplier(multiplier) {
+            return String(Number(multiplier.toFixed(2)));
+        }
+
+        // Piles from the third on may hold tangled (two grabs) and heavy (slows the carrier) needles.
+        function pileHasTraits(pilesCompleted) {
+            return pilesCompleted + 1 >= TRAIT_FIRST_PILE;
+        }
+
+        function assignNeedleTraits(items, seed, makeRandom) {
+            const random = makeRandom((seed ^ 0x9e3779b9) >>> 0);
+            for (const item of items) {
+                if (item.type !== "needle") continue;
+                const roll = random();
+                if (roll < TRAIT_SHARE) item.trait = "tangled";
+                else if (roll < TRAIT_SHARE * 2) item.trait = "heavy";
+            }
+        }
+        /* play:end */
 
         const PILE_LAYOUT_VERSION = 5;
         const SILO_BASE_CAPACITY = 25;
@@ -3007,6 +3135,8 @@
                     });
                 }
 
+                if (options.traits) assignNeedleTraits(items, seed, makeRng);
+
                 return {
                     layoutVersion: PILE_LAYOUT_VERSION,
                     seed: seed >>> 0,
@@ -3072,6 +3202,7 @@
                             rotation: Number.isFinite(Number(item.rotation)) ? Number(item.rotation) : 0,
                             length: clamp(Number(item.length) || 1.4, 0.8, 1.8),
                             color: typeof item.color === "string" ? item.color : "",
+                            ...(item.trait === "tangled" || item.trait === "heavy" ? { trait: item.trait } : {}),
                             coveringIds: Array.isArray(item.coveringIds) ? item.coveringIds.map(String) : []
                         }));
 
@@ -3101,7 +3232,8 @@
                         // Re-pack legacy saved piles once, preserving every collected item and score.
                         layoutMigrated = true;
                         activePile = makePileDefinition(needleCount, strawCount, seed, areaIndex, { x: centerX, z: centerZ }, {
-                            kind: pileKindFor(Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0)))
+                            kind: pileKindFor(Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0))),
+                            traits: pileHasTraits(Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0)))
                         });
                         const needleIds = new Set(activePile.items.filter(item => item.type === "needle").map(item => item.id));
                         const strawIds = new Set(activePile.items.filter(item => item.type === "straw").map(item => item.id));
@@ -3144,7 +3276,21 @@
                     siloCapacityLevel,
                     pilesCompleted: Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0)),
                     player: { x: playerX, z: playerZ },
+                    pileTimer: normalizePileTimer(raw.pileTimer),
                     activePile
+                };
+            }
+
+            function freshPileTimer() {
+                return { started: false, elapsed: 0, done: false };
+            }
+
+            function normalizePileTimer(raw) {
+                if (!raw || typeof raw !== "object") return freshPileTimer();
+                return {
+                    started: raw.started === true,
+                    elapsed: clamp(Number(raw.elapsed) || 0, 0, 36000),
+                    done: raw.done === true
                 };
             }
 
@@ -3174,6 +3320,7 @@
                     siloCapacityLevel: 0,
                     pilesCompleted: 0,
                     player: { x: activePile.centerX + 2.2, z: activePile.centerZ - 7 },
+                    pileTimer: freshPileTimer(),
                     activePile
                 };
             }
@@ -4541,13 +4688,15 @@
                 const existing = new Set(root.children);
                 const variant = hashString(String(definition.id));
                 const layerColor = definition.color || pileVisuals.threadColors[variant % pileVisuals.threadColors.length];
-                const bodyMaterial = makeSteelMaterial(needleBodyColor(layerColor, new THREE.Color()));
+                const trait = definition.trait;
+                const bodyMaterial = makeSteelMaterial(needleBodyColor(layerColor, new THREE.Color()).multiplyScalar(trait === "heavy" ? 0.62 : 1));
                 const eyeMaterial = makeSteelMaterial("#f0c04f", { roughness: 0.28, envMapIntensity: 1.3 });
-                const threadMaterial = makeTintableMaterial(layerColor, { roughness: 0.78 });
+                const threadMaterial = makeTintableMaterial(trait === "tangled" && !item.loosened ? TANGLED_THREAD_COLOR : layerColor, { roughness: 0.78 });
 
                 buildNeedleModel(root, definition.length, bodyMaterial, eyeMaterial, threadMaterial, variant >>> 3);
                 addContactShadow(root, definition.length * 1.12, 0.24, -0.052);
                 item.visualNodes = root.children.filter((child) => !existing.has(child));
+                if (trait === "heavy" && item.visualNodes[0]) item.visualNodes[0].scale.set(2.1, definition.length - 0.1, 2.1);
                 item.materials = [bodyMaterial, eyeMaterial, threadMaterial];
             }
 
@@ -4591,8 +4740,11 @@
 
             // Depth shading: open needles shine at full brightness, buried ones sink into shadow.
             function tintInstancedNeedle(item, tint) {
-                const layer = tintLayer.set(item.definition.color || "#ffffff");
-                pileInstancer.body.setColorAt(item.slot, needleBodyColor(item.definition.color, tintBody).multiplyScalar(tint));
+                const trait = item.definition.trait;
+                const heavy = trait === "heavy" ? 0.62 : 1;
+                needleBodyColor(item.definition.color, tintBody).multiplyScalar(tint * heavy);
+                const layer = tintLayer.set(trait === "tangled" && !item.loosened ? TANGLED_THREAD_COLOR : (item.definition.color || "#ffffff"));
+                pileInstancer.body.setColorAt(item.slot, tintBody);
                 pileInstancer.eye.setColorAt(item.slot, tintOther.copy(NEEDLE_GOLD).multiplyScalar(tint));
                 const thread = pileInstancer.threads[item.threadVariant];
                 if (thread) thread.setColorAt(item.threadSlot, tintOther.copy(layer).multiplyScalar(tint));
@@ -4671,7 +4823,7 @@
                     const root = item.mesh.matrix;
                     const length = item.definition.length;
                     item.instanceMatrices = {
-                        body: part(root, -0.05, 0, 0, 0, 0, Math.PI / 2, 1.5, length - 0.1, 1.5),
+                        body: part(root, -0.05, 0, 0, 0, 0, Math.PI / 2, item.definition.trait === "heavy" ? 2.1 : 1.5, length - 0.1, item.definition.trait === "heavy" ? 2.1 : 1.5),
                         eye: part(root, length * 0.5 - 0.05, 0, 0, Math.PI / 2, 0, 0, 1.45, 1, 1.9),
                         thread: part(root, length * 0.5 - 0.05, 0, 0, 0, 0, 0, 2, 2, item.flip ? -2 : 2),
                         shadow: part(root, 0, -0.052, 0, -Math.PI / 2, 0, 0, length * 1.12, 0.24, 1)
@@ -5415,8 +5567,10 @@
                     randomSeed(),
                     nextAreaIndex,
                     area,
-                    { kind: pileKindFor(progress.pilesCompleted) }
+                    { kind: pileKindFor(progress.pilesCompleted), traits: pileHasTraits(progress.pilesCompleted) }
                 );
+                progress.pileTimer = freshPileTimer();
+                comboState = null;
 
                 transitionPending = false;
                 transitionTimer = 0;
@@ -5459,6 +5613,7 @@
 
                 snapshot.lang = currentLang;
                 snapshot.sound = soundEnabled;
+                snapshot.timer = timerSetting.enabled;
                 snapshot.quality = qualityChoice;
                 snapshot.autoTier = autoTier;
                 snapshot.ftueDone = ftueDone;
@@ -5497,6 +5652,90 @@
                 return Math.max(0, Math.floor(base + step * Math.floor((Math.max(50, needleCount) - 50) / 10)));
             }
 
+            // ---- optional timer, combo and awkward needles ----
+            let comboState = null;
+            let gameClock = 0;
+            const wobbling = new Set();
+
+            function rulesActive() {
+                return !!progress && progress.activePile.needleCount > FTUE_PILE_NEEDLES;
+            }
+
+            function timerActive() {
+                return timerSetting.enabled && rulesActive();
+            }
+
+            // Coins for finishing before the target; 0 when the timer is off, never started or already late.
+            function timeBonusFor(pile) {
+                if (!timerActive() || !progress.pileTimer.started || progress.pileTimer.done) return 0;
+                return progress.pileTimer.elapsed <= pileTimerTarget(pile.needleCount) ? TIME_BONUS_COINS : 0;
+            }
+
+            function breakCombo() {
+                if (comboState && comboState.count > 0) comboState = null;
+            }
+
+            function onNeedlePickedUp(item) {
+                if (rulesActive() && !progress.pileTimer.started) progress.pileTimer.started = true;
+                comboState = rulesActive() ? comboOnPickup(comboState, gameClock) : null;
+                item.comboBonus = comboState ? comboBonusCoins(comboState.multiplier) : 0;
+                item.comboMultiplier = comboState ? comboState.multiplier : 1;
+                if (item.definition.trait === "heavy") showToast("Jarum berat! Gerakmu melambat.", 2);
+            }
+
+            function loosenTangledNeedle(item) {
+                item.loosened = true;
+                promoteNeedle(item);
+                wobbling.add(item);
+                item.wobble = 0.5;
+                playSound("claw_pickup_sfx");
+                playHaptic("tap");
+                showToast("Benang kusut! Tekan AMBIL sekali lagi.", 2);
+                refreshHighlights();
+            }
+
+            function updateWobble(dt) {
+                for (const item of wobbling) {
+                    if (!item.mesh || item.status !== "pile") {
+                        wobbling.delete(item);
+                        continue;
+                    }
+                    item.wobble -= dt;
+                    item.mesh.rotation.z = item.wobble > 0 ? Math.sin(item.wobble * 38) * 0.22 * (item.wobble / 0.5) : 0;
+                    if (item.wobble <= 0) wobbling.delete(item);
+                }
+            }
+
+            const rulesEls = {
+                timer: document.getElementById("timer-chip"),
+                combo: document.getElementById("combo-chip")
+            };
+
+            function setChip(el, visible, text) {
+                if (!el) return;
+                el.classList.toggle("is-visible", visible);
+                if (visible && el.dataset.text !== text) {
+                    el.dataset.text = text;
+                    el.textContent = text;
+                }
+            }
+
+            function updatePlayRules(dt) {
+                gameClock += dt;
+                if (!progress) return;
+                const running = timerActive() && progress.pileTimer.started && !progress.pileTimer.done;
+                if (running) progress.pileTimer.elapsed += dt;
+                if (comboExpired(comboState, gameClock)) comboState = null;
+                updateWobble(dt);
+
+                const target = pileTimerTarget(progress.activePile.needleCount);
+                const remaining = target - progress.pileTimer.elapsed;
+                const showTimer = timerActive() && !progress.pileTimer.done;
+                setChip(rulesEls.timer, showTimer, remaining > 0 ? "⏱ " + formatClock(remaining) : "Bonus waktu hilang");
+                if (rulesEls.timer) rulesEls.timer.classList.toggle("is-late", remaining <= 0);
+                setChip(rulesEls.combo, !!comboState && comboState.count >= 2, comboState ? "KOMBO ×" + formatMultiplier(comboState.multiplier) : "");
+            }
+
             function getPlayerClawReach() {
                 return getCurrentReach();
             }
@@ -5507,11 +5746,18 @@
 
             function beginPickup(item) {
                 if (!item || item.status !== "pile" || !isItemOpen(item) || !isItemInReach(item)) {
+                    breakCombo();
                     showToast("Pilih benda terbuka yang berada dalam jangkauan.", 2.2);
                     return;
                 }
 
                 if (!item.mesh) return;
+
+                // A tangled needle needs a second grab: the first one only works the thread loose.
+                if (item.definition.trait === "tangled" && !item.loosened) {
+                    loosenTangledNeedle(item);
+                    return;
+                }
 
                 // The needle leaves the instanced pile and flies to the claw as a full mesh.
                 if (item.definition.type === "needle") promoteNeedle(item);
@@ -5525,6 +5771,7 @@
                 if (item.mesh.userData.contactShadow) item.mesh.userData.contactShadow.visible = false;
                 item.status = "transit";
                 selectedItemId = null;
+                if (item.definition.type === "needle") onNeedlePickedUp(item);
 
                 currentAnimation = {
                     type: "pickup",
@@ -5615,13 +5862,22 @@
                     playSound("needle_cart_sfx");
                     playHaptic("tap");
                     spawnSparkles(getCartWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.5, 0)), 0xb9dce9, 5);
-                    showToast("Jarum tersimpan di Gerobak Arko.", 1.5);
+                    const comboCoins = item.comboBonus || 0;
+                    if (comboCoins > 0) {
+                        progress.coins += comboCoins;
+                        showToast("Kombo ×" + formatMultiplier(item.comboMultiplier) + "! +" + comboCoins + " koin.", 1.5);
+                    } else {
+                        showToast("Jarum tersimpan di Gerobak Arko.", 1.5);
+                    }
+                    if (comboState) comboState = comboOnStore(comboState, gameClock);
                 } else {
                     if (!progress.activePile.storedStrawIds.includes(item.id)) {
                         progress.activePile.storedStrawIds.push(item.id);
                         progress.totalStrawsFound++;
-                        const reward = rewardForPile(progress.activePile.needleCount);
-                        progress.coins += reward;
+                        let reward = rewardForPile(progress.activePile.needleCount);
+                        const timeBonus = timeBonusFor(progress.activePile);
+                        progress.pileTimer.done = true;
+                        progress.coins += reward + timeBonus;
 
                         playSound("straw_found_sfx");
                         playSound("coin_reward_sfx", 0.22);
@@ -5629,7 +5885,9 @@
                         addScoreToLeaderboard();
                         rebuildSiloVisuals(progress.totalStrawsFound);
                         spawnSparkles(getSiloWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.9, 0)), 0xffd05a, 12);
-                        showToast("Jerami ditemukan! +" + reward + " koin.", 2.8);
+                        showToast(timeBonus > 0
+                            ? "Jerami ditemukan! +" + reward + " koin · Bonus waktu +" + timeBonus
+                            : "Jerami ditemukan! +" + reward + " koin.", 2.8);
                     }
                 }
 
@@ -6277,7 +6535,8 @@
 
                     const directionX = rightX * input.x + forwardX * input.y;
                     const directionZ = rightZ * input.x + forwardZ * input.y;
-                    const speed = numberAt("settings.moveSpeed", 7.2, 2, 14);
+                    const speed = numberAt("settings.moveSpeed", 7.2, 2, 14) *
+                        (carriedItem && carriedItem.definition.trait === "heavy" ? HEAVY_SPEED_FACTOR : 1);
 
                     let nextX = clamp(
                         playerRoot.position.x + directionX * speed * dt * input.magnitude,
@@ -6599,6 +6858,7 @@
                 updateCart(dt);
                 updateCamera(dt);
                 updateFtue(dt);
+                if (gameReady && !isModalOpen() && !isMenuOpen()) updatePlayRules(dt);
                 if (windmillBlades) windmillBlades.rotation.z += dt * 0.5;
                 updateParticles(dt);
 
@@ -7259,6 +7519,10 @@
                     applySoundSetting();
                     refreshMenuLabels();
                     if (gameReady) saveProgress();
+                } else if (target.closest("#timer-toggle")) {
+                    timerSetting.enabled = !timerSetting.enabled;
+                    refreshMenuLabels();
+                    if (gameReady) saveProgress();
                 } else if (target.closest("#quality-toggle")) {
                     const nextChoice = QUALITY_CHOICES[(QUALITY_CHOICES.indexOf(qualityChoice) + 1) % QUALITY_CHOICES.length];
                     setQualityChoice(nextChoice);
@@ -7307,6 +7571,7 @@
                     if (typeof saved === "object") {
                         if (LANGUAGES[saved.lang]) applyLanguage(saved.lang);
                         if (saved.sound === false) soundEnabled = false;
+                        if (saved.timer === false) timerSetting.enabled = false;
                         // Players who already sorted needles or found hay before the guide existed skip it.
                         const playedBefore = Number(saved.pilesCompleted) > 0 || Number(saved.totalStrawsFound) > 0 || Number(saved.totalSortedNeedles) > 0;
                         ftueDone = saved.ftueDone === true || (saved.ftueDone === undefined && playedBefore);
