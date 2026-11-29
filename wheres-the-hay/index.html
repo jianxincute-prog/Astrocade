@@ -1147,11 +1147,48 @@
             animation: ftue-bob 0.9s ease-in-out infinite;
         }
 
-        .ftue-progress {
+        .chip-row {
             position: absolute;
-            left: 50%;
+            left: 0;
+            right: 0;
             top: 196px;
             z-index: 6;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .layer-hint {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 20px 8px 14px;
+            border: 2px solid rgba(255, 255, 255, 0.88);
+            border-radius: 999px;
+            background: rgba(255, 249, 235, 0.96);
+            box-shadow: var(--shadow);
+            color: #194e50;
+            font-size: 22px;
+            font-weight: 800;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+
+        .layer-hint.is-visible {
+            display: flex;
+        }
+
+        .layer-dot {
+            width: 24px;
+            height: 24px;
+            border: 3px solid #fff;
+            border-radius: 50%;
+            background: var(--layer-color, #4cb86a);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .ftue-progress {
             display: none;
             padding: 8px 20px;
             border: 2px solid rgba(255, 255, 255, 0.88);
@@ -1162,7 +1199,6 @@
             font-size: 22px;
             font-weight: 800;
             white-space: nowrap;
-            transform: translateX(-50%);
             pointer-events: none;
         }
 
@@ -1292,7 +1328,10 @@
 
             <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-            <div class="ftue-progress" id="ftue-progress"></div>
+            <div class="chip-row">
+                <div class="layer-hint" id="layer-hint"><span class="layer-dot" aria-hidden="true"></span><span>Lapisan jerami</span></div>
+                <div class="ftue-progress" id="ftue-progress"></div>
+            </div>
             <div class="ftue-pointer" id="ftue-pointer" aria-hidden="true">
                 <div class="ftue-label" id="ftue-label"></div>
                 <div class="ftue-arrow-wrap" id="ftue-arrow-wrap">
@@ -1571,6 +1610,7 @@
             "Tekan TARUH": { en: "Press DROP", ar: "اضغط «ضع»" },
             "Bawa ke Silo": { en: "To the silo", ar: "إلى الصومعة" },
             "Tekan SIMPAN": { en: "Press STORE", ar: "اضغط «خزّن»" },
+            "Lapisan jerami": { en: "Hay layer", ar: "طبقة القش" },
             "Jerami pertama! Belanjakan koin di UPGRADE.": { en: "First hay! Spend your coins in UPGRADE.", ar: "أول قشة! أنفق عملاتك في «ترقية»." },
 
             "Jumlah koin": { en: "Coin count", ar: "عدد العملات" },
@@ -1665,6 +1705,7 @@
         /* ftue:start */
         const FTUE_PILE_NEEDLES = 12;
         const FTUE_PILE_COVER = 4;
+        const FTUE_PILE_LAYERS = [4, 4, 4];
         const FTUE_CAPTIONS = {
             move: "Jalan ke sini",
             moveStraw: "Jerami ada di sini!",
@@ -2186,7 +2227,77 @@
         // Ground-hugging support height for each item on the low, flat-bottomed pile bed.
         // The bed is a shallow tapered oval: its base matches the ground and its top rises
         // only 0.1 units, so the lowest needles rest on it instead of hovering above it.
-        const PILE_LAYOUT_VERSION = 4;
+        /* pile:start */
+        // Three pile layouts, used in turn: a cone, two cones side by side (only the taller hides the hay) and a star of spokes.
+        const PILE_KINDS = ["cone", "twin", "star"];
+        // One colour per layer, listed from the top layer down.
+        const PILE_LAYER_PALETTES = {
+            3: ["#3d8fe8", "#4cb86a", "#e9d04a"],
+            4: ["#3d8fe8", "#2fb7c9", "#4cb86a", "#e9d04a"],
+            5: ["#3d8fe8", "#2fb7c9", "#4cb86a", "#e9d04a", "#ef9a3f"],
+            6: ["#3d8fe8", "#2fb7c9", "#4cb86a", "#e9d04a", "#ef9a3f", "#d8574f"]
+        };
+
+        function pileKindFor(pilesCompleted) {
+            return PILE_KINDS[Math.max(0, Math.floor(Number(pilesCompleted)) || 0) % PILE_KINDS.length];
+        }
+
+        function pileLayerCount(count) {
+            return Math.max(3, Math.min(6, 3 + Math.floor((count - 12) / 16)));
+        }
+
+        function pileLayerColor(layerCount, topIndex) {
+            const palette = PILE_LAYER_PALETTES[Math.max(3, Math.min(6, layerCount))];
+            return palette[Math.max(0, Math.min(palette.length - 1, topIndex))];
+        }
+
+        // Splits `total` needles over `layers` layers, top to bottom, each layer holding more than the one above (a cone).
+        function pileSplit(total, layers) {
+            const weightTotal = layers * (layers + 1) / 2;
+            const counts = [];
+            for (let i = 0; i < layers; i++) counts.push(Math.max(2, Math.round(total * (i + 1) / weightTotal)));
+            counts[layers - 1] = Math.max(2, counts[layers - 1] + total - counts.reduce((sum, value) => sum + value, 0));
+            return counts;
+        }
+
+        // Needles per layer (top to bottom) and the layer that hides the hay: the one whose cover (the needles above it)
+        // is closest to the target, ties going deeper. fixedCounts overrides the split (used by the tutorial pile).
+        function planPileLayers(count, coverTarget, fixedCounts) {
+            const counts = fixedCounts && fixedCounts.length >= 2
+                ? fixedCounts.map((n) => Math.max(1, Math.round(n)))
+                : pileSplit(count, pileLayerCount(count));
+            let strawLayer = 1;
+            let bestGap = Infinity;
+            let above = counts[0];
+            for (let i = 1; i < counts.length; i++) {
+                const gap = Math.abs(above - coverTarget);
+                if (gap <= bestGap) {
+                    bestGap = gap;
+                    strawLayer = i;
+                }
+                above += counts[i];
+            }
+            let cover = 0;
+            for (let i = 0; i < strawLayer; i++) cover += counts[i];
+            return { counts, strawLayer, cover };
+        }
+
+        // Ring radius of each layer: wide enough that needles in a ring do not overlap, and always wider than the ring above.
+        function pileRingRadii(counts, style) {
+            const radii = [];
+            let previous = 0;
+            for (let i = 0; i < counts.length; i++) {
+                const radius = style === "star"
+                    ? 0.5 + 0.45 * i
+                    : Math.max(counts[i] * 0.74 / (2 * Math.PI), previous + 0.32, 0.36);
+                radii.push(radius);
+                previous = radius;
+            }
+            return radii;
+        }
+        /* pile:end */
+
+        const PILE_LAYOUT_VERSION = 5;
         const SILO_BASE_CAPACITY = 25;
         const SILO_CAPACITY_STEP = 25;
         const SILO_MAX_CAPACITY_LEVEL = 9999;
@@ -2621,6 +2732,8 @@
             let staticCollisionLastFrame = false;
             let siloStoredStrawGroup = null;
             let cartNeedleMaterial = null;
+            let cartLoadBody = null;
+            let cartLoadEye = null;
             let siloStrawMaterial = null;
             let cartEyeMaterial = null;
             let siloStrawLightMaterial = null;
@@ -2788,91 +2901,106 @@
             function makePileDefinition(needleCount, strawCount, seed, areaIndex, center, options = {}) {
                 const count = clamp(Math.round(needleCount), 10, 100);
                 const strawTotal = clamp(Math.round(strawCount), 1, 3);
+                const kind = PILE_KINDS.includes(options.kind) && !(options.kind === "twin" && count < 20) ? options.kind : "cone";
                 const random = makeRng(seed);
-
-                const initialSize = numberAt("pile.baseSize", 6, 5, 8);
-                const maximumSize = Math.max(initialSize, numberAt("pile.maxSize", 8, 5, 8));
-                const initialDepth = numberAt("pile.baseDepth", 5, 4, 8);
-                const maximumDepth = Math.max(initialDepth, numberAt("pile.maxDepth", 8, 4, 9));
-                const growth = clamp((count - 50) / 50, 0, 1);
-                const width = lerp(initialSize, maximumSize, growth);
-                const depth = lerp(initialDepth, maximumDepth, growth);
-                const density = numberAt("pile.density", 0.86, 0.4, 1);
                 const requestedCover = clamp(Math.round(numberAt("pile.strawCover", 22, 15, 30)), 15, 30);
                 // Small early piles keep their hay shallow: never more than 60% of the needles cover it.
-                const coverCount = options.coverCount
+                const coverTarget = options.coverCount
                     ? clamp(Math.round(options.coverCount), 1, count - 1)
                     : Math.min(count, requestedCover, Math.ceil(count * 0.6));
+
+                // The tall stack hides the hay. A twin pile puts a lower decoy stack beside it.
+                const mainCount = kind === "twin" ? clamp(Math.round(count * 0.62), 8, count - 6) : count;
+                const plan = planPileLayers(mainCount, coverTarget, options.layerCounts);
+                const layerTotal = plan.counts.length;
+                const decoyCounts = kind === "twin" ? pileSplit(count - mainCount, Math.max(2, layerTotal - 1)) : null;
+                const arms = count < 20 ? 4 : 5;
                 const items = [];
                 const coveringIds = [];
-                // Keep every item in one small, shared footprint instead of spreading it over
-                // the configurable mound. It scales slightly with pile size, but never balloons.
-                const clusterRadius = clamp(Math.min(width, depth) * 0.19, 0.82, 1.08);
-                const needleFootprint = clusterRadius * 0.34;
+                let nextId = 0;
 
-                // Stack height grows with needle count. Place the lone straw on a random
-                // interior layer, then build exactly the configured cap above it.
-                const maxStackLayer = clamp(Math.ceil(count / 16), 3, 8);
-                const strawLayer = 1 + Math.floor(random() * (maxStackLayer - 1));
-                const strawAngle = random() * Math.PI * 2;
-                const strawRadius = clusterRadius * random() * 0.12;
-                const strawX = Math.cos(strawAngle) * strawRadius;
-                const strawZ = Math.sin(strawAngle) * strawRadius;
-                const strawRotation = random() * Math.PI;
-                const coverLayers = Math.max(1, Math.ceil(coverCount / (maxStackLayer - strawLayer)));
-
-                for (let i = 0; i < count; i++) {
-                    const id = "n" + i;
-                    let x;
-                    let z;
-                    let layer;
-
-                    if (i < coverCount) {
-                        // The upper cap is distributed through every layer above the straw.
-                        const angle = (Math.PI * 2 * i / coverCount) + (random() - 0.5) * 0.34;
-                        const radius = clusterRadius * (0.1 + random() * 0.22);
-                        x = Math.cos(angle) * radius;
-                        z = Math.sin(angle) * radius;
-                        layer = strawLayer + 1 + Math.floor(i / coverLayers);
-                        coveringIds.push(id);
-                    } else {
-                        // Pack the rest into a tight, gently tiered disk around the same center.
-                        const angle = random() * Math.PI * 2;
-                        const densityFactor = 1.06 - density * 0.16;
-                        const radial = Math.sqrt(random()) * needleFootprint * densityFactor;
-                        x = Math.cos(angle) * radial;
-                        z = Math.sin(angle) * radial;
-                        const normalizedRadius = radial / Math.max(0.01, needleFootprint);
-                        const localMaxLayer = normalizedRadius < 0.36
-                            ? strawLayer - 1
-                            : normalizedRadius < 0.69
-                                ? Math.max(0, strawLayer - 2)
-                                : Math.max(0, strawLayer - 3);
-                        layer = Math.floor(random() * (localMaxLayer + 1));
+                // One stack of layers around (cx, cz). Layer 0 is the top; its height counts up from the bottom layer (0).
+                const addStack = (counts, style, cx, cz, hidesHay) => {
+                    const radii = pileRingRadii(counts, style);
+                    const spin = random() * Math.PI * 2;
+                    for (let i = 0; i < counts.length; i++) {
+                        const n = counts[i];
+                        const height = counts.length - 1 - i;
+                        const color = pileLayerColor(layerTotal, layerTotal - counts.length + i);
+                        for (let k = 0; k < n; k++) {
+                            const radius = radii[i] + (random() - 0.5) * 0.1;
+                            let angle;
+                            let rotation;
+                            if (style === "star") {
+                                const arm = k % arms;
+                                const perArm = Math.ceil((n - arm) / arms);
+                                const spread = Math.min(0.7, 0.34 / radii[i]);
+                                angle = spin + arm * (Math.PI * 2 / arms) + (Math.floor(k / arms) - (perArm - 1) / 2) * spread + i * 0.05;
+                                rotation = -angle + (random() < 0.5 ? 0 : Math.PI) + (random() - 0.5) * 0.1;
+                            } else {
+                                const step = Math.PI * 2 / n;
+                                angle = spin + (i % 2) * step * 0.5 + k * step + (random() - 0.5) * step * 0.12;
+                                // Layers alternate: needles lie across the ring, then along the radius, like a log cabin.
+                                rotation = -angle - (i % 2 ? 0 : Math.PI / 2) + (random() < 0.5 ? 0 : Math.PI) + (random() - 0.5) * 0.12;
+                            }
+                            const id = "n" + nextId++;
+                            items.push({
+                                id,
+                                type: "needle",
+                                x: cx + Math.cos(angle) * radius,
+                                z: cz + Math.sin(angle) * radius,
+                                layer: height,
+                                color,
+                                restY: 0,
+                                rotation,
+                                length: 0.68 + random() * 0.22
+                            });
+                            if (hidesHay && i < plan.strawLayer) coveringIds.push(id);
+                        }
                     }
+                    return radii[radii.length - 1];
+                };
 
-                    items.push({
-                        id,
-                        type: "needle",
-                        x: clamp(x, -width * 0.43, width * 0.43),
-                        z: clamp(z, -depth * 0.43, depth * 0.43),
-                        layer,
-                        restY: getPileRestY(x, z, width, depth, "needle"),
-                        rotation: random() * Math.PI,
-                        length: 0.68 + random() * 0.22
-                    });
+                let mainX = 0;
+                let mainZ = 0;
+                if (kind === "twin") {
+                    const mainRadius = pileRingRadii(plan.counts, "cone").pop();
+                    const decoyRadius = pileRingRadii(decoyCounts, "cone").pop();
+                    const gap = mainRadius + decoyRadius + 0.6;
+                    const axis = random() * Math.PI * 2;
+                    mainX = -Math.cos(axis) * gap * 0.4;
+                    mainZ = -Math.sin(axis) * gap * 0.4;
+                    addStack(plan.counts, "cone", mainX, mainZ, true);
+                    addStack(decoyCounts, "cone", Math.cos(axis) * gap * 0.6, Math.sin(axis) * gap * 0.6, false);
+                } else {
+                    addStack(plan.counts, kind === "star" ? "star" : "cone", 0, 0, true);
                 }
 
+                // The bed (a shallow round mound) reaches 0.7 past the farthest needle; every item rests on its surface.
+                let reach = 0;
+                for (const item of items) reach = Math.max(reach, Math.hypot(item.x, item.z));
+                const bedRadius = reach + 0.7;
+                const flatEdge = 0.38 * bedRadius;
+                const bedSurface = (x, z) => {
+                    const r = Math.hypot(x, z);
+                    return Math.max(-0.035, r <= flatEdge ? 0.065 : 0.065 - 0.1 * (r - flatEdge) / (0.62 * bedRadius));
+                };
+                for (const item of items) item.restY = bedSurface(item.x, item.z) + 0.054;
+
+                // The hay lies at the middle of the tall stack, in the layer chosen above.
+                const strawHeight = layerTotal - 1 - plan.strawLayer;
+                const strawRotation = random() * Math.PI;
                 for (let i = 0; i < strawTotal; i++) {
-                    // For multiple straw items, keep each randomized near the pile's inner center.
                     const spread = (i - (strawTotal - 1) / 2) * 0.24;
+                    const x = mainX + Math.cos(strawRotation + Math.PI / 2) * spread;
+                    const z = mainZ + Math.sin(strawRotation + Math.PI / 2) * spread;
                     items.push({
                         id: "s" + i,
                         type: "straw",
-                        x: strawX - Math.sin(strawAngle) * spread,
-                        z: strawZ + Math.cos(strawAngle) * spread,
-                        layer: strawLayer,
-                        restY: getPileRestY(strawX, strawZ, width, depth, "straw"),
+                        x,
+                        z,
+                        layer: strawHeight,
+                        restY: bedSurface(x, z) + 0.064,
                         rotation: strawRotation,
                         length: 1.5 + random() * 0.22,
                         coveringIds: coveringIds.slice()
@@ -2887,8 +3015,12 @@
                     centerZ: clamp(Number(center.z) || 0, -69, 69),
                     needleCount: count,
                     strawCount: strawTotal,
-                    width,
-                    depth,
+                    kind,
+                    layerCount: layerTotal,
+                    strawLayer: plan.strawLayer,
+                    hintColor: pileLayerColor(layerTotal, plan.strawLayer),
+                    width: bedRadius / 0.3,
+                    depth: bedRadius / 0.3,
                     items,
                     removedNeedleIds: [],
                     storedStrawIds: []
@@ -2926,8 +3058,8 @@
                     const seed = Number.isFinite(Number(active.seed)) ? Number(active.seed) >>> 0 : randomSeed();
 
                     if (active.layoutVersion === PILE_LAYOUT_VERSION && validSavedLayout(active.items, needleCount, strawCount)) {
-                        const savedWidth = clamp(Number(active.width) || freshProgress.activePile.width, 4, 10);
-                        const savedDepth = clamp(Number(active.depth) || freshProgress.activePile.depth, 4, 10);
+                        const savedWidth = clamp(Number(active.width) || freshProgress.activePile.width, 4, 40);
+                        const savedDepth = clamp(Number(active.depth) || freshProgress.activePile.depth, 4, 40);
                         const items = active.items.map((item) => ({ 
                             id: String(item.id),
                             type: item.type === "straw" ? "straw" : "needle",
@@ -2939,6 +3071,7 @@
                                 : getPileRestY(Number(item.x) || 0, Number(item.z) || 0, savedWidth, savedDepth, item.type === "straw" ? "straw" : "needle"),
                             rotation: Number.isFinite(Number(item.rotation)) ? Number(item.rotation) : 0,
                             length: clamp(Number(item.length) || 1.4, 0.8, 1.8),
+                            color: typeof item.color === "string" ? item.color : "",
                             coveringIds: Array.isArray(item.coveringIds) ? item.coveringIds.map(String) : []
                         }));
 
@@ -2950,6 +3083,10 @@
                             centerZ,
                             needleCount,
                             strawCount,
+                            kind: PILE_KINDS.includes(active.kind) ? active.kind : "cone",
+                            layerCount: clamp(Math.round(Number(active.layerCount) || 3), 3, 6),
+                            strawLayer: clamp(Math.round(Number(active.strawLayer) || 1), 1, 5),
+                            hintColor: typeof active.hintColor === "string" ? active.hintColor : "",
                             width: savedWidth,
                             depth: savedDepth,
                             items,
@@ -2963,7 +3100,9 @@
                     } else {
                         // Re-pack legacy saved piles once, preserving every collected item and score.
                         layoutMigrated = true;
-                        activePile = makePileDefinition(needleCount, strawCount, seed, areaIndex, { x: centerX, z: centerZ });
+                        activePile = makePileDefinition(needleCount, strawCount, seed, areaIndex, { x: centerX, z: centerZ }, {
+                            kind: pileKindFor(Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0)))
+                        });
                         const needleIds = new Set(activePile.items.filter(item => item.type === "needle").map(item => item.id));
                         const strawIds = new Set(activePile.items.filter(item => item.type === "straw").map(item => item.id));
                         activePile.removedNeedleIds = Array.isArray(active.removedNeedleIds)
@@ -3019,7 +3158,7 @@
                     randomSeed(),
                     0,
                     areas[0] || { x: 0, z: 0 },
-                    { coverCount: FTUE_PILE_COVER }
+                    { coverCount: FTUE_PILE_COVER, layerCounts: FTUE_PILE_LAYERS, kind: "cone" }
                 );
 
                 return {
@@ -4059,6 +4198,15 @@
                 cartRoot.add(cartLoadGroup);
                 cartNeedleMaterial = makeSteelMaterial("#e4ebf0");
                 cartEyeMaterial = makeSteelMaterial("#f0c04f", { roughness: 0.28 });
+                // Up to 32 needles ride in the cart: two instanced meshes (bodies, eyes) instead of 64 small ones.
+                cartLoadBody = new THREE.InstancedMesh(pileVisuals.needleShaft, cartNeedleMaterial, 32);
+                cartLoadEye = new THREE.InstancedMesh(pileVisuals.needleEye, cartEyeMaterial, 32);
+                for (const mesh of [cartLoadBody, cartLoadEye]) {
+                    mesh.count = 0;
+                    mesh.castShadow = true;
+                    mesh.frustumCulled = false;
+                    cartLoadGroup.add(mesh);
+                }
 
                 // A roomy, permanent grain silo sits in the open yard off the main paths.
                 siloRoot = new THREE.Group();
@@ -4328,7 +4476,7 @@
             function buildNeedleModel(parent, length, bodyMaterial, eyeMaterial, threadMaterial, variant) {
                 const body = new THREE.Mesh(pileVisuals.needleShaft, bodyMaterial);
                 body.rotation.z = Math.PI / 2;
-                body.scale.y = length - 0.1;
+                body.scale.set(1.5, length - 0.1, 1.5);
                 body.position.x = -0.05;
                 body.castShadow = true;
                 body.receiveShadow = true;
@@ -4344,27 +4492,37 @@
                 if (threadMaterial) {
                     const thread = new THREE.Mesh(pileVisuals.threads[variant % pileVisuals.threads.length], threadMaterial);
                     thread.position.x = length * 0.5 - 0.05;
-                    if (variant % 2 === 1) thread.scale.z = -1;
+                    // A larger thread tail keeps the layer colour readable from the game camera.
+                    thread.scale.setScalar(2);
+                    if (variant % 2 === 1) thread.scale.z = -2;
                     parent.add(thread);
                 }
                 return body;
             }
 
-            function createNeedleMesh(definition) {
+            // Needles in the pile are drawn as instances: the whole pile costs a handful of draw calls. A needle is
+            // "promoted" to a full mesh of its own while it is selected, lit by the scanner, or on its way to the cart.
+            const NEEDLE_STEEL = new THREE.Color("#e4ebf0");
+            const NEEDLE_GOLD = new THREE.Color("#f0c04f");
+            const tintLayer = new THREE.Color();
+            const tintBody = new THREE.Color();
+            const tintOther = new THREE.Color();
+            const pileInstancer = { body: null, eye: null, shadow: null, threads: [], materials: [], dirty: false };
+            const instanceHidden = new THREE.Matrix4().makeScale(0, 0, 0);
+
+            // Steel needles carry a light tint of their layer colour so the layers read at a glance.
+            function needleBodyColor(layerColor, target) {
+                return target.set("#ffffff").lerp(tintLayer.set(layerColor || "#ffffff"), 0.85).multiply(NEEDLE_STEEL);
+            }
+
+            // The tappable proxy of a needle: a group at the needle's place with an invisible, slightly fat hit capsule.
+            function createNeedleProxy(definition) {
                 const root = new THREE.Group();
-                root.position.set(definition.x, (Number.isFinite(Number(definition.restY)) ? definition.restY : 0.019) + definition.layer * 0.12, definition.z);
+                root.position.set(definition.x, (Number.isFinite(Number(definition.restY)) ? definition.restY : 0.019) + definition.layer * 0.16, definition.z);
                 root.rotation.y = definition.rotation;
                 root.userData.itemId = definition.id;
+                root.updateMatrix();
 
-                const variant = hashString(String(definition.id));
-                const bodyMaterial = makeSteelMaterial("#e4ebf0");
-                const eyeMaterial = makeSteelMaterial("#f0c04f", { roughness: 0.28, envMapIntensity: 1.3 });
-                const threadMaterial = makeTintableMaterial(pileVisuals.threadColors[variant % pileVisuals.threadColors.length], { roughness: 0.78 });
-
-                buildNeedleModel(root, definition.length, bodyMaterial, eyeMaterial, threadMaterial, variant >>> 3);
-                addContactShadow(root, definition.length * 1.12, 0.24, -0.052);
-
-                // Invisible, slightly fatter capsule makes thin needles easy to tap.
                 const hit = new THREE.Mesh(pileVisuals.needleHit, pileVisuals.hitMaterial);
                 hit.rotation.z = Math.PI / 2;
                 hit.scale.y = definition.length;
@@ -4373,8 +4531,156 @@
 
                 return {
                     mesh: root,
-                    materials: [bodyMaterial, eyeMaterial, threadMaterial]
+                    materials: []
                 };
+            }
+
+            function attachNeedleVisuals(item) {
+                const definition = item.definition;
+                const root = item.mesh;
+                const existing = new Set(root.children);
+                const variant = hashString(String(definition.id));
+                const layerColor = definition.color || pileVisuals.threadColors[variant % pileVisuals.threadColors.length];
+                const bodyMaterial = makeSteelMaterial(needleBodyColor(layerColor, new THREE.Color()));
+                const eyeMaterial = makeSteelMaterial("#f0c04f", { roughness: 0.28, envMapIntensity: 1.3 });
+                const threadMaterial = makeTintableMaterial(layerColor, { roughness: 0.78 });
+
+                buildNeedleModel(root, definition.length, bodyMaterial, eyeMaterial, threadMaterial, variant >>> 3);
+                addContactShadow(root, definition.length * 1.12, 0.24, -0.052);
+                item.visualNodes = root.children.filter((child) => !existing.has(child));
+                item.materials = [bodyMaterial, eyeMaterial, threadMaterial];
+            }
+
+            function detachNeedleVisuals(item) {
+                for (const node of item.visualNodes || []) {
+                    if (node.parent) node.parent.remove(node);
+                }
+                for (const material of item.materials) material.dispose();
+                item.visualNodes = [];
+                item.materials = [];
+                if (item.mesh) item.mesh.userData.contactShadow = null;
+            }
+
+            function setInstanceMatrices(item, visible) {
+                if (!pileInstancer.body || item.slot === undefined) return;
+                const matrices = item.instanceMatrices;
+                pileInstancer.body.setMatrixAt(item.slot, visible ? matrices.body : instanceHidden);
+                pileInstancer.eye.setMatrixAt(item.slot, visible ? matrices.eye : instanceHidden);
+                pileInstancer.shadow.setMatrixAt(item.slot, visible ? matrices.shadow : instanceHidden);
+                const thread = pileInstancer.threads[item.threadVariant];
+                if (thread) thread.setMatrixAt(item.threadSlot, visible ? matrices.thread : instanceHidden);
+                pileInstancer.body.instanceMatrix.needsUpdate = true;
+                pileInstancer.eye.instanceMatrix.needsUpdate = true;
+                pileInstancer.shadow.instanceMatrix.needsUpdate = true;
+                if (thread) thread.instanceMatrix.needsUpdate = true;
+            }
+
+            function promoteNeedle(item) {
+                if (!item.instanced) return;
+                item.instanced = false;
+                setInstanceMatrices(item, false);
+                attachNeedleVisuals(item);
+            }
+
+            function demoteNeedle(item) {
+                if (item.instanced || !item.mesh || item.status !== "pile" || item.definition.type !== "needle" || !pileInstancer.body) return;
+                detachNeedleVisuals(item);
+                item.instanced = true;
+                setInstanceMatrices(item, true);
+            }
+
+            // Depth shading: open needles shine at full brightness, buried ones sink into shadow.
+            function tintInstancedNeedle(item, tint) {
+                const layer = tintLayer.set(item.definition.color || "#ffffff");
+                pileInstancer.body.setColorAt(item.slot, needleBodyColor(item.definition.color, tintBody).multiplyScalar(tint));
+                pileInstancer.eye.setColorAt(item.slot, tintOther.copy(NEEDLE_GOLD).multiplyScalar(tint));
+                const thread = pileInstancer.threads[item.threadVariant];
+                if (thread) thread.setColorAt(item.threadSlot, tintOther.copy(layer).multiplyScalar(tint));
+                pileInstancer.dirty = true;
+            }
+
+            function commitInstancedNeedles() {
+                if (!pileInstancer.dirty || !pileInstancer.body) return;
+                for (const mesh of [pileInstancer.body, pileInstancer.eye, ...pileInstancer.threads]) {
+                    if (mesh && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+                }
+                pileInstancer.dirty = false;
+            }
+
+            function disposeInstancedNeedles() {
+                for (const mesh of [pileInstancer.body, pileInstancer.eye, pileInstancer.shadow, ...pileInstancer.threads]) {
+                    if (!mesh) continue;
+                    if (mesh.parent) mesh.parent.remove(mesh);
+                    mesh.dispose();
+                }
+                for (const material of pileInstancer.materials) material.dispose();
+                pileInstancer.body = null;
+                pileInstancer.eye = null;
+                pileInstancer.shadow = null;
+                pileInstancer.threads = [];
+                pileInstancer.materials = [];
+                pileInstancer.dirty = false;
+            }
+
+            function buildInstancedNeedles() {
+                disposeInstancedNeedles();
+                const needles = [];
+                for (const item of runtimeItems.values()) {
+                    if (item.definition.type === "needle" && item.status === "pile" && item.mesh) needles.push(item);
+                }
+                if (!needles.length) return;
+
+                const variantCount = pileVisuals.threads.length;
+                const threadTotals = new Array(variantCount).fill(0);
+                needles.forEach((item, slot) => {
+                    const variant = hashString(String(item.id)) >>> 3;
+                    item.slot = slot;
+                    item.flip = variant % 2 === 1;
+                    item.threadVariant = variant % variantCount;
+                    item.threadSlot = threadTotals[item.threadVariant]++;
+                });
+
+                const bodyMaterial = makeSteelMaterial("#ffffff");
+                const eyeMaterial = makeSteelMaterial("#ffffff", { roughness: 0.28, envMapIntensity: 1.3 });
+                const threadMaterial = makeMaterial("#ffffff", { roughness: 0.78 });
+                pileInstancer.materials = [bodyMaterial, eyeMaterial, threadMaterial];
+                const make = (geometry, material, total, castShadow, order) => {
+                    const mesh = new THREE.InstancedMesh(geometry, material, total);
+                    mesh.castShadow = castShadow;
+                    mesh.renderOrder = order;
+                    mesh.frustumCulled = false;
+                    pileGroup.add(mesh);
+                    return mesh;
+                };
+                pileInstancer.body = make(pileVisuals.needleShaft, bodyMaterial, needles.length, true, 0);
+                pileInstancer.body.receiveShadow = true;
+                pileInstancer.eye = make(pileVisuals.needleEye, eyeMaterial, needles.length, true, 0);
+                pileInstancer.shadow = make(pileVisuals.shadowPlane, pileVisuals.shadowMaterial, needles.length, false, 1);
+                pileInstancer.threads = threadTotals.map((total, v) => (total ? make(pileVisuals.threads[v], threadMaterial, total, false, 0) : null));
+
+                const local = new THREE.Matrix4();
+                const quaternion = new THREE.Quaternion();
+                const euler = new THREE.Euler();
+                const position = new THREE.Vector3();
+                const scale = new THREE.Vector3();
+                const part = (root, x, y, z, rx, ry, rz, sx, sy, sz) => new THREE.Matrix4().multiplyMatrices(
+                    root,
+                    local.compose(position.set(x, y, z), quaternion.setFromEuler(euler.set(rx, ry, rz)), scale.set(sx, sy, sz))
+                );
+                for (const item of needles) {
+                    const root = item.mesh.matrix;
+                    const length = item.definition.length;
+                    item.instanceMatrices = {
+                        body: part(root, -0.05, 0, 0, 0, 0, Math.PI / 2, 1.5, length - 0.1, 1.5),
+                        eye: part(root, length * 0.5 - 0.05, 0, 0, Math.PI / 2, 0, 0, 1.45, 1, 1.9),
+                        thread: part(root, length * 0.5 - 0.05, 0, 0, 0, 0, 0, 2, 2, item.flip ? -2 : 2),
+                        shadow: part(root, 0, -0.052, 0, -Math.PI / 2, 0, 0, length * 1.12, 0.24, 1)
+                    };
+                    item.instanced = true;
+                    setInstanceMatrices(item, true);
+                    tintInstancedNeedle(item, 1);
+                }
+                commitInstancedNeedles();
             }
 
             // A single stalk along local X: one continuous stem, a solitary seed head and fine awns.
@@ -4412,7 +4718,7 @@
 
             function createStrawMesh(definition) {
                 const root = new THREE.Group();
-                root.position.set(definition.x, (Number.isFinite(Number(definition.restY)) ? definition.restY : 0.029) + definition.layer * 0.12, definition.z);
+                root.position.set(definition.x, (Number.isFinite(Number(definition.restY)) ? definition.restY : 0.029) + definition.layer * 0.16, definition.z);
                 root.rotation.y = definition.rotation;
                 // One small stem stays shorter than a needle and is hidden within its generated layer.
                 root.scale.set(0.3, 0.72, 0.72);
@@ -4458,6 +4764,7 @@
             }
 
             function clearPileMeshes() {
+                disposeInstancedNeedles();
                 for (const item of runtimeItems.values()) {
                     if (item.mesh) {
                         if (item.mesh.parent) item.mesh.parent.remove(item.mesh);
@@ -4482,27 +4789,38 @@
             }
 
             function clearCartVisuals() {
-                if (!cartLoadGroup) return;
-                while (cartLoadGroup.children.length) {
-                    const child = cartLoadGroup.children[0];
-                    cartLoadGroup.remove(child);
-                    if (child.material && child.material !== cartNeedleMaterial) child.material.dispose();
-                }
+                if (!cartLoadBody) return;
+                cartLoadBody.count = 0;
+                cartLoadEye.count = 0;
                 cartVisualCount = 0;
             }
 
             function addCartNeedleVisual(index) {
-                if (index >= 32) return;
+                if (index >= 32 || !cartLoadBody) return;
 
                 const column = index % 4;
                 const row = Math.floor(index / 4) % 3;
                 const layer = Math.floor(index / 12);
-                const mesh = new THREE.Group();
-                buildNeedleModel(mesh, 0.62, cartNeedleMaterial, cartEyeMaterial, null, 0);
-                mesh.scale.setScalar(1.25);
-                mesh.position.set(-0.72 + column * 0.48, 1.31 + layer * 0.11, -0.36 + row * 0.34);
-                mesh.rotation.y = (index % 3) * 0.2 + (layer % 2) * 0.5;
-                cartLoadGroup.add(mesh);
+                const length = 0.62;
+                const placement = new THREE.Matrix4().compose(
+                    new THREE.Vector3(-0.72 + column * 0.48, 1.31 + layer * 0.11, -0.36 + row * 0.34),
+                    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, (index % 3) * 0.2 + (layer % 2) * 0.5, 0)),
+                    new THREE.Vector3(1.25, 1.25, 1.25)
+                );
+                const part = (x, rx, rz, sx, sy, sz) => new THREE.Matrix4().multiplyMatrices(
+                    placement,
+                    new THREE.Matrix4().compose(
+                        new THREE.Vector3(x, 0, 0),
+                        new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)),
+                        new THREE.Vector3(sx, sy, sz)
+                    )
+                );
+                cartLoadBody.setMatrixAt(index, part(-0.05, 0, Math.PI / 2, 1.5, length - 0.1, 1.5));
+                cartLoadEye.setMatrixAt(index, part(length * 0.5 - 0.05, Math.PI / 2, 0, 1.45, 1, 1.9));
+                cartLoadBody.count = index + 1;
+                cartLoadEye.count = index + 1;
+                cartLoadBody.instanceMatrix.needsUpdate = true;
+                cartLoadEye.instanceMatrix.needsUpdate = true;
                 cartVisualCount++;
             }
 
@@ -4578,12 +4896,13 @@
                         definition: itemDefinition,
                         status: stored ? "stored" : "pile",
                         mesh: null,
-                        materials: []
+                        materials: [],
+                        instanced: false
                     };
 
                     if (!stored) {
                         const made = itemDefinition.type === "needle"
-                            ? createNeedleMesh(itemDefinition)
+                            ? createNeedleProxy(itemDefinition)
                             : createStrawMesh(itemDefinition);
 
                         runtimeItem.mesh = made.mesh;
@@ -4596,6 +4915,7 @@
                     runtimeItems.set(itemDefinition.id, runtimeItem);
                 }
 
+                buildInstancedNeedles();
                 rebuildCartVisuals(definition.removedNeedleIds.length);
                 rebuildSiloVisuals(progress ? progress.totalStrawsFound : 0);
                 refreshHighlights();
@@ -4706,6 +5026,18 @@
 
             function refreshHighlights() {
                 for (const item of runtimeItems.values()) {
+                    if (item.definition.type === "needle" && item.status === "pile" && item.mesh && pileInstancer.body) {
+                        // Only a selected or scanner-lit needle gets its own mesh and glow; the rest stay instances.
+                        const lit = item.id === selectedItemId ||
+                            (progress && progress.upgrades.scanner && isItemOpen(item) && isItemInReach(item));
+                        if (lit) promoteNeedle(item);
+                        else demoteNeedle(item);
+                    }
+                    if (item.instanced) {
+                        const depthLayer = Math.max(0, Number(item.definition.layer) || 0);
+                        tintInstancedNeedle(item, isItemOpen(item) ? 1 : Math.min(0.72, 0.4 + depthLayer * 0.065));
+                        continue;
+                    }
                     if (!item.materials || item.materials.length === 0) continue;
 
                     let color = 0x000000;
@@ -4742,6 +5074,8 @@
                         if (material.envMap) material.envMapIntensity = open ? 1.25 : 0.55;
                     }
                 }
+
+                commitInstancedNeedles();
 
                 const selected = selectedItemId ? runtimeItems.get(selectedItemId) : null;
                 if (selected && selected.mesh && selected.status === "pile") {
@@ -5080,7 +5414,8 @@
                     clamp(Math.round(numberAt("pile.strawCount", current.strawCount, 1, 3)), 1, 3),
                     randomSeed(),
                     nextAreaIndex,
-                    area
+                    area,
+                    { kind: pileKindFor(progress.pilesCompleted) }
                 );
 
                 transitionPending = false;
@@ -5177,6 +5512,9 @@
                 }
 
                 if (!item.mesh) return;
+
+                // The needle leaves the instanced pile and flies to the claw as a full mesh.
+                if (item.definition.type === "needle") promoteNeedle(item);
 
                 item.mesh.updateMatrixWorld(true);
                 const startPosition = item.mesh.getWorldPosition(new THREE.Vector3());
@@ -5644,6 +5982,14 @@
                     " · Jerami " + straws + "/" + pile.strawCount +
                     " · Silo " + progress.totalStrawsFound + "/" + getSiloCapacity();
                 gameUI.progressFill.style.transform = "scaleX(" + clamp(fraction, 0, 1) + ")";
+
+                // The dot shows the colour of the layer that hides the hay.
+                const layerHint = document.getElementById("layer-hint");
+                if (layerHint) {
+                    const showHint = !!pile.hintColor && pile.storedStrawIds.length < pile.strawCount;
+                    layerHint.classList.toggle("is-visible", showHint);
+                    if (showHint) layerHint.style.setProperty("--layer-color", pile.hintColor);
+                }
 
                 if (!gameReady || currentAnimation || transitionPending) {
                     gameUI.actionButton.disabled = true;
