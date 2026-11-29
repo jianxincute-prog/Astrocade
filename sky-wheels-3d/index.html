@@ -101,6 +101,50 @@
       font-size: 26px; font-weight: 700; margin: 20px 0 28px; text-align: left;
     }
 
+    /* Loading screen */
+    #loading-screen {
+      z-index: 50; pointer-events: auto; gap: 30px;
+      background: linear-gradient(180deg, #4cc9f0 0%, #90e0ef 60%, #caf0f8 100%);
+      transition: opacity 0.35s ease;
+    }
+    #loading-screen.fade { opacity: 0; pointer-events: none; }
+    .load-title {
+      font-size: 64px; font-weight: 900; color: #fff; letter-spacing: 2px; text-align: center;
+      text-shadow: 0 6px 0 #0096c7, 0 12px 24px rgba(0,0,0,0.25);
+    }
+    .load-cloud { position: absolute; font-size: 90px; opacity: 0.9; animation: drift 9s linear infinite; }
+    @keyframes drift { from { transform: translateX(-140px); } to { transform: translateX(860px); } }
+    .load-track {
+      position: relative; width: 480px; max-width: 80%; height: 26px; border-radius: 999px;
+      background: rgba(255,255,255,0.45); border: 3px solid #fff; overflow: visible;
+    }
+    .load-fill {
+      position: absolute; inset: 0; border-radius: 999px; transform-origin: left center;
+      transform: scaleX(0); background: linear-gradient(90deg, #ffd32a, #ff9f1a);
+    }
+    .load-chair {
+      position: absolute; top: -44px; left: -22px; font-size: 52px; transform: translateX(0);
+    }
+
+    /* Main menu */
+    #start-screen { justify-content: space-between; padding: 110px 0 170px; }
+    .menu-bottom { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+    #title-img { animation: float 3.2s ease-in-out infinite; margin-bottom: 0; }
+    @keyframes float { 50% { transform: translateY(-14px); } }
+    #btn-play { animation: play-pulse 1.4s ease-in-out infinite; }
+    @keyframes play-pulse { 50% { transform: scale(1.06); } }
+    .menu-row { display: flex; gap: 22px; pointer-events: auto; }
+    .icon-btn.big { width: 96px; height: 96px; font-size: 42px; }
+    .card-row { display: flex; gap: 18px; justify-content: center; align-items: center; }
+    .set-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 18px 0 26px; font-size: 40px; }
+    .seg { display: flex; gap: 10px; }
+    .seg-btn {
+      min-width: 96px; height: 96px; border-radius: 22px; border: 3px solid rgba(255,255,255,0.35);
+      background: rgba(255,255,255,0.08); color: #fff; font-size: 22px; font-weight: 800; cursor: pointer;
+    }
+    .seg-btn.on { background: linear-gradient(135deg, #ffd32a, #ff9f1a); color: #1e272e; border-color: #fff; }
+    #settings-modal { background: rgba(10, 18, 36, 0.72); z-index: 30; }
+
     /* FTUE hint */
     #ftue-hint {
       position: absolute; top: 120px; left: 50%; transform: translateX(-50%);
@@ -127,6 +171,16 @@
 </head>
 <body>
   <div id="game-container">
+    <div id="loading-screen" class="overlay">
+      <div class="load-cloud" style="top: 14%; animation-delay: -2s">☁️</div>
+      <div class="load-cloud" style="top: 70%; animation-delay: -6s; font-size: 130px">☁️</div>
+      <div class="load-title">SKY<br>WHEELS 3D</div>
+      <div class="load-track" id="load-track">
+        <div class="load-fill" id="load-fill"></div>
+        <div class="load-chair" id="load-chair">♿</div>
+      </div>
+    </div>
+
     <div id="hud" class="hidden">
       <div class="hud-pill"><span id="hud-score">0</span>m</div>
       <div class="hud-pill">🪙 <span id="hud-coins">0</span></div>
@@ -145,8 +199,15 @@
 
     <div id="start-screen" class="overlay">
       <img id="title-img" alt="Sky Wheels 3D" />
-      <div id="start-best" class="best-line hidden"></div>
-      <button id="btn-play" class="big-btn">PLAY</button>
+      <div class="menu-bottom">
+        <div id="start-best" class="best-line hidden"></div>
+        <button id="btn-play" class="big-btn">PLAY</button>
+        <div class="menu-row">
+          <button id="btn-settings" class="icon-btn big" aria-label="Settings">⚙️</button>
+          <button id="btn-menu-help" class="icon-btn big" aria-label="Help">?</button>
+          <button id="btn-menu-mute" class="icon-btn big" aria-label="Sound">🔊</button>
+        </div>
+      </div>
     </div>
 
     <div id="gameover-screen" class="overlay hidden">
@@ -154,7 +215,10 @@
         <div class="score-big" id="go-score">0</div>
         <div class="best-line" id="go-best">BEST: 0</div>
         <div class="lb-list hidden" id="go-lb"></div>
-        <button id="btn-restart" class="big-btn">AGAIN</button>
+        <div class="card-row">
+          <button id="btn-home" class="icon-btn big" aria-label="Menu">🏠</button>
+          <button id="btn-restart" class="big-btn">AGAIN</button>
+        </div>
       </div>
     </div>
 
@@ -166,6 +230,25 @@
           <div>🔥 BOOST / W : Turbo</div>
         </div>
         <button id="btn-close-help" class="big-btn">OK</button>
+      </div>
+    </div>
+
+    <div id="settings-modal" class="overlay hidden">
+      <div class="card">
+        <div class="set-row">
+          <span>🖼️</span>
+          <div class="seg" id="seg-quality">
+            <button class="seg-btn" data-q="auto">AUTO</button>
+            <button class="seg-btn" data-q="low">LOW</button>
+            <button class="seg-btn" data-q="mid">MID</button>
+            <button class="seg-btn" data-q="high">HIGH</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <span>🔊</span>
+          <button id="btn-set-mute" class="seg-btn on">ON</button>
+        </div>
+        <button id="btn-close-settings" class="big-btn">OK</button>
       </div>
     </div>
 

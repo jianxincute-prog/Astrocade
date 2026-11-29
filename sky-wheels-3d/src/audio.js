@@ -7,6 +7,7 @@ export function createAudioManager() {
   let bgm = null;
   let muted = false;
   let bgmStarted = false;
+  const loadables = [];
 
   function loadAudio(id, loop = false, volume = 0.7) {
     const asset = typeof lib !== 'undefined' && lib.getAsset ? lib.getAsset(id) : null;
@@ -15,6 +16,7 @@ export function createAudioManager() {
     audio.loop = loop;
     audio.volume = volume;
     audio.preload = 'auto';
+    loadables.push(audio);
     return audio;
   }
 
@@ -23,6 +25,44 @@ export function createAudioManager() {
     ['sfx_jump', 'sfx_coin', 'sfx_hit', 'sfx_fall', 'sfx_boost'].forEach((id) => {
       const a = loadAudio(id, false, id === 'sfx_coin' ? 0.55 : 0.75);
       if (a) sfxCache.set(id, a);
+    });
+  }
+
+  /**
+   * Resolves when every audio element can play, or after timeoutMs (some mobile
+   * browsers will not buffer before a user gesture, so never wait forever).
+   */
+  function preload(onProgress, timeoutMs = 2500) {
+    const items = loadables.slice();
+    if (items.length === 0) return Promise.resolve();
+    return new Promise((resolve) => {
+      let done = 0;
+      const tick = () => {
+        done++;
+        if (onProgress) onProgress(done / items.length);
+        if (done >= items.length) resolve();
+      };
+      items.forEach((a) => {
+        if (a.readyState >= 3) {
+          tick();
+          return;
+        }
+        let fired = false;
+        const once = () => {
+          if (fired) return;
+          fired = true;
+          tick();
+        };
+        a.addEventListener('canplaythrough', once, { once: true });
+        a.addEventListener('loadeddata', once, { once: true });
+        a.addEventListener('error', once, { once: true });
+        try {
+          a.load();
+        } catch {
+          once();
+        }
+      });
+      setTimeout(resolve, timeoutMs);
     });
   }
 
@@ -69,6 +109,7 @@ export function createAudioManager() {
 
   return {
     init,
+    preload,
     unlockAndPlayBgm,
     pauseBgm,
     playSfx,

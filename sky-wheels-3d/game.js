@@ -18,6 +18,15 @@ import { createAudioManager } from './src/audio.js';
 import { createWheelchairRig } from './src/wheelchairRig.js';
 import { createWorld3D } from './src/world3d.js';
 import { startEditMode } from './src/editMode.js';
+import {
+  QUALITY_SETTINGS,
+  AUTO_DOWNGRADE_FPS,
+  createFpsMonitor,
+  detectInitialTier,
+  isValidSetting,
+  isValidTier,
+  stepDown,
+} from './src/quality.js';
 
 let cleanupCurrentRun = null;
 
@@ -46,6 +55,14 @@ function createUI() {
     btnEditChair: document.getElementById('btn-edit-chair'),
     btnEditShirt: document.getElementById('btn-edit-shirt'),
     ftueHint: document.getElementById('ftue-hint'),
+    btnSettings: document.getElementById('btn-settings'),
+    btnMenuHelp: document.getElementById('btn-menu-help'),
+    btnMenuMute: document.getElementById('btn-menu-mute'),
+    btnHome: document.getElementById('btn-home'),
+    settingsModal: document.getElementById('settings-modal'),
+    segQuality: document.getElementById('seg-quality'),
+    btnSetMute: document.getElementById('btn-set-mute'),
+    btnCloseSettings: document.getElementById('btn-close-settings'),
   };
 
   const titleAsset = typeof lib !== 'undefined' && lib.getAsset ? lib.getAsset('title_art') : null;
@@ -97,6 +114,17 @@ function createUI() {
         el.goLb.classList.add('hidden');
       }
     },
+    setQualityButtons(setting) {
+      el.segQuality.querySelectorAll('.seg-btn').forEach((b) => {
+        b.classList.toggle('on', b.dataset.q === setting);
+      });
+    },
+    setMuteIcons(muted) {
+      el.btnMute.textContent = muted ? '🔇' : '🔊';
+      el.btnMenuMute.textContent = muted ? '🔇' : '🔊';
+      el.btnSetMute.textContent = muted ? 'OFF' : 'ON';
+      el.btnSetMute.classList.toggle('on', !muted);
+    },
     setHint(text) {
       el.ftueHint.textContent = text || '';
       el.ftueHint.classList.toggle('hidden', !text);
@@ -133,6 +161,76 @@ const FTUE_TEXT = {
   boost: IS_TOUCH ? '🔥 Hold BOOST to go faster!' : '🔥 Hold W to go faster!',
 };
 
+function createLoading() {
+  const root = document.getElementById('loading-screen');
+  const fill = document.getElementById('load-fill');
+  const chair = document.getElementById('load-chair');
+  const track = document.getElementById('load-track');
+  let shownAt = performance.now();
+  return {
+    show() {
+      shownAt = performance.now();
+      root.classList.remove('hidden', 'fade');
+      this.set(0);
+    },
+    set(p) {
+      const v = clamp(p, 0, 1);
+      fill.style.transform = `scaleX(${v})`;
+      chair.style.transform = `translateX(${v * (track.clientWidth || 480)}px)`;
+    },
+    // Keeps the screen up for at least 0.8s so it never flashes.
+    async hide() {
+      this.set(1);
+      const wait = Math.max(0, 800 - (performance.now() - shownAt));
+      await new Promise((r) => setTimeout(r, wait));
+      root.classList.add('fade');
+      setTimeout(() => root.classList.add('hidden'), 400);
+    },
+  };
+}
+
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(fallback), ms))]);
+}
+
+// Saved player state; empty object when offline or slow so the game still boots.
+async function loadSavedState() {
+  if (typeof lib === 'undefined' || !lib.getUserGameState) return {};
+  try {
+    const res = await withTimeout(lib.getUserGameState(), 4000, null);
+    return (res && res.state) || {};
+  } catch {
+    return {};
+  }
+}
+
+// Preloads images and audio; progress 0..1. Hard cap 8s so a bad network never hangs the boot.
+async function preloadAssets(audio, onProgress) {
+  const imageIds = ['title_art', 'wood_plank_tex'];
+  const total = imageIds.length + 1;
+  let done = 0;
+  const bump = () => onProgress(Math.min(1, ++done / total));
+  const images = imageIds.map(
+    (id) =>
+      new Promise((resolve) => {
+        const asset = typeof lib !== 'undefined' && lib.getAsset ? lib.getAsset(id) : null;
+        if (!asset || !asset.url) {
+          bump();
+          return resolve();
+        }
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = img.onerror = () => {
+          bump();
+          resolve();
+        };
+        img.src = asset.url;
+      })
+  );
+  const sounds = audio.preload().then(bump);
+  await withTimeout(Promise.all([...images, sounds]), 8000, null);
+}
+
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -141,9 +239,12 @@ function escapeHtml(str) {
 }
 
 async function run(mode = 'play') {
+  const loading = createLoading();
+  loading.show();
   if (window.__libsReady) {
     await window.__libsReady;
   }
+  loading.set(0.2);
   if (cleanupCurrentRun) {
     cleanupCurrentRun();
     cleanupCurrentRun = null;
@@ -170,7 +271,25 @@ async function run(mode = 'play') {
   const oldCanvas = container.querySelector('canvas');
   if (oldCanvas) oldCanvas.remove();
 
-  const world = createWorld3D(container);
+  const saved = await loadSavedState();
+  loading.set(0.3);
+  const audio = createAudioManager();
+  audio.init();
+  await preloadAssets(audio, (p) => loading.set(0.3 + 0.6 * p));
+
+  // Graphics quality: player setting ('auto' | 'low' | 'mid' | 'high'); auto starts from a
+  // device guess (or last session's result) and steps down if the first seconds run below 40 FPS.
+  let qualitySetting = isValidSetting(saved.quality) ? saved.quality : 'auto';
+  let autoTier = isValidTier(saved.autoTier)
+    ? saved.autoTier
+    : detectInitialTier({
+        isTouch: typeof lib !== 'undefined' && lib.shouldUseTouchControls ? lib.shouldUseTouchControls() : IS_TOUCH,
+        cores: navigator.hardwareConcurrency,
+        memory: navigator.deviceMemory,
+      });
+  const effectiveTier = () => (qualitySetting === 'auto' ? autoTier : qualitySetting);
+
+  const world = createWorld3D(container, effectiveTier());
   world.setTheme(cfg.settings.skyTheme);
 
   const rig = createWheelchairRig(world.scene, {
@@ -179,8 +298,6 @@ async function run(mode = 'play') {
   });
 
   const ui = createUI();
-  const audio = createAudioManager();
-  audio.init();
 
   if (typeof lib !== 'undefined' && lib.showGameParameters) {
     lib.showGameParameters({
@@ -209,13 +326,14 @@ async function run(mode = 'play') {
   }
 
   if (mode === 'edit') {
+    loading.hide();
     cleanupCurrentRun = startEditMode({ world, rig, ui });
     return;
   }
 
   // Play Mode State
   let gameState = 'start'; // 'start' | 'playing' | 'wipeout' | 'gameover'
-  let bestScore = 0;
+  let bestScore = typeof saved.bestScore === 'number' ? saved.bestScore : 0;
   let bundles = [];
   let nextSegIndex = 0;
   let nextZ = 8;
@@ -235,7 +353,7 @@ async function run(mode = 'play') {
   let wasBoosting = false;
 
   // FTUE: first-run tutorial (steer -> jump -> boost). Persisted once finished.
-  let ftueDone = false;
+  let ftueDone = saved.ftueDone === true;
   let ftueStage = 'done'; // 'steer' | 'jump' | 'boost' | 'done'
   let ftueStageTime = 0;
   let ftueJumpedInStage = false;
@@ -252,7 +370,7 @@ async function run(mode = 'play') {
 
   function saveState() {
     if (typeof lib !== 'undefined' && lib.saveUserGameState) {
-      lib.saveUserGameState({ bestScore, ftueDone }).catch(() => {});
+      lib.saveUserGameState({ bestScore, ftueDone, quality: qualitySetting, autoTier }).catch(() => {});
     }
   }
 
@@ -289,20 +407,6 @@ async function run(mode = 'play') {
   let touchBoosting = false;
   let dragPointerId = null;
   let dragLastX = 0;
-
-  // Load saved best score
-  if (typeof lib !== 'undefined' && lib.getUserGameState) {
-    lib
-      .getUserGameState()
-      .then((res) => {
-        if (res && res.state) {
-          if (typeof res.state.bestScore === 'number') bestScore = res.state.bestScore;
-          if (res.state.ftueDone === true) ftueDone = true;
-          if (gameState === 'start') ui.showStart(bestScore);
-        }
-      })
-      .catch(() => {});
-  }
 
   function clearCourse() {
     for (const b of bundles) world.removeSegmentBundle(b);
@@ -415,12 +519,35 @@ async function run(mode = 'play') {
   // UI Event Bindings
   ui.el.btnPlay.onclick = startGame;
   ui.el.btnRestart.onclick = startGame;
-  ui.el.btnMute.onclick = () => {
-    const m = audio.toggleMute();
-    ui.el.btnMute.textContent = m ? '🔇' : '🔊';
-  };
-  ui.el.btnHelp.onclick = () => ui.el.helpModal.classList.remove('hidden');
+  const toggleMute = () => ui.setMuteIcons(audio.toggleMute());
+  ui.el.btnMute.onclick = toggleMute;
+  ui.el.btnMenuMute.onclick = toggleMute;
+  ui.el.btnSetMute.onclick = toggleMute;
+  const openHelp = () => ui.el.helpModal.classList.remove('hidden');
+  ui.el.btnHelp.onclick = openHelp;
+  ui.el.btnMenuHelp.onclick = openHelp;
   ui.el.btnCloseHelp.onclick = () => ui.el.helpModal.classList.add('hidden');
+  ui.el.btnHome.onclick = () => {
+    resetRun();
+    gameState = 'start';
+    ui.showStart(bestScore);
+  };
+
+  // Graphics quality (settings panel + automatic FPS-based downgrade)
+  const perf = createFpsMonitor({ warmupSec: 0.6, windowSec: 2 });
+  ui.setQualityButtons(qualitySetting);
+  ui.setMuteIcons(audio.isMuted());
+  ui.el.btnSettings.onclick = () => ui.el.settingsModal.classList.remove('hidden');
+  ui.el.btnCloseSettings.onclick = () => ui.el.settingsModal.classList.add('hidden');
+  ui.el.segQuality.addEventListener('click', (e) => {
+    const q = e.target && e.target.dataset ? e.target.dataset.q : null;
+    if (!q || !QUALITY_SETTINGS.includes(q)) return;
+    qualitySetting = q;
+    world.setQuality(effectiveTier());
+    ui.setQualityButtons(qualitySetting);
+    perf.reset();
+    saveState();
+  });
 
   // Touch buttons
   ui.el.btnJump.addEventListener('pointerdown', (e) => {
@@ -528,6 +655,19 @@ async function run(mode = 'play') {
     }
 
     // --- PLAYING STATE ---
+    if (qualitySetting === 'auto' && !perf.isDone) {
+      const fps = perf.push(dt);
+      if (fps !== null) {
+        if (fps < AUTO_DOWNGRADE_FPS && autoTier !== 'low') {
+          autoTier = stepDown(autoTier);
+          world.setQuality(autoTier);
+          saveState();
+          perf.reset(); // measure again at the lower tier
+        } else {
+          perf.finish();
+        }
+      }
+    }
     const isBoosting = keys.boost || touchBoosting;
     if (speedPadTimer > 0) speedPadTimer = Math.max(0, speedPadTimer - dt);
 
@@ -701,6 +841,7 @@ async function run(mode = 'play') {
     world.render();
   }
 
+  loading.hide();
   animId = requestAnimationFrame(tick);
 
   cleanupCurrentRun = () => {

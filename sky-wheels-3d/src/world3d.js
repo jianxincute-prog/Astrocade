@@ -1,3 +1,5 @@
+import { QUALITY_PRESETS } from './quality.js';
+
 const THEMES = {
   sunny: {
     sky: 0x4cc9f0,
@@ -19,11 +21,13 @@ const THEMES = {
   },
 };
 
-export function createWorld3D(container) {
+export function createWorld3D(container, tier = 'high') {
   const THREE = window.THREE;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setSize(720, 1280, false);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Antialiasing can only be chosen at context creation, so it follows the starting tier.
+  const renderer = new THREE.WebGLRenderer({
+    antialias: (QUALITY_PRESETS[tier] || QUALITY_PRESETS.high).antialias,
+    powerPreference: 'high-performance',
+  });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.domElement.style.width = '100%';
@@ -119,13 +123,35 @@ export function createWorld3D(container) {
     clouds.push(cg);
   }
 
+  // Quality tiers: pixel ratio, shadows, cloud count and particle volume.
+  let particleScale = 1;
+  function setQuality(nextTier) {
+    const q = QUALITY_PRESETS[nextTier] || QUALITY_PRESETS.high;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+    renderer.setSize(720, 1280, false);
+    dirLight.castShadow = q.shadows;
+    if (q.shadows && dirLight.shadow.mapSize.x !== q.shadowMapSize) {
+      dirLight.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
+      if (dirLight.shadow.map) {
+        dirLight.shadow.map.dispose();
+        dirLight.shadow.map = null;
+      }
+    }
+    clouds.forEach((c, i) => {
+      c.visible = i < q.clouds;
+    });
+    particleScale = q.particleScale;
+  }
+  setQuality(tier);
+
   // Particles
   const particles = [];
   const particleGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
 
   function spawnBurst(x, y, z, colorHex, count = 10) {
     const mat = new THREE.MeshBasicMaterial({ color: colorHex });
-    for (let i = 0; i < count; i++) {
+    const n = Math.max(1, Math.round(count * particleScale));
+    for (let i = 0; i < n; i++) {
       const m = new THREE.Mesh(particleGeo, mat);
       m.position.set(x, y, z);
       scene.add(m);
@@ -313,6 +339,7 @@ export function createWorld3D(container) {
     spawnBurst,
     updateParticles,
     setTheme,
+    setQuality,
     updateClouds,
     render,
   };

@@ -10,6 +10,15 @@ import {
   WHEELCHAIR_WIDTH,
 } from '../src/courseGenerator.js';
 import {
+  AUTO_DOWNGRADE_FPS,
+  QUALITY_PRESETS,
+  TIERS,
+  createFpsMonitor,
+  detectInitialTier,
+  isValidSetting,
+  stepDown,
+} from '../src/quality.js';
+import {
   computeTargetSpeed,
   computeSteering,
   computeScore,
@@ -116,4 +125,42 @@ test('FTUE segments are wide, obstacle-free, and the single gap needs a jump but
 test('ftue=false keeps the original index<2 straight behaviour', () => {
   const { segment } = generateNextSegment({ index: 0, zStart: 8, xCursor: 0, rng: createRng(3) });
   assert.equal(segment.type, 'straight');
+});
+
+test('Quality presets get strictly cheaper from high to low', () => {
+  const [low, mid, high] = TIERS.map((t) => QUALITY_PRESETS[t]);
+  assert.ok(low.pixelRatio <= mid.pixelRatio && mid.pixelRatio <= high.pixelRatio);
+  assert.ok(low.clouds < mid.clouds && mid.clouds < high.clouds);
+  assert.equal(low.shadows, false);
+  assert.ok(mid.shadowMapSize < high.shadowMapSize);
+  assert.ok(low.particleScale < high.particleScale);
+});
+
+test('stepDown walks high -> mid -> low and stops at low', () => {
+  assert.equal(stepDown('high'), 'mid');
+  assert.equal(stepDown('mid'), 'low');
+  assert.equal(stepDown('low'), 'low');
+  assert.ok(isValidSetting('auto') && isValidSetting('mid') && !isValidSetting('ultra'));
+});
+
+test('detectInitialTier maps device hints to a tier', () => {
+  assert.equal(detectInitialTier({ isTouch: false, cores: 12, memory: 8 }), 'high');
+  assert.equal(detectInitialTier({ isTouch: true, cores: 8, memory: 6 }), 'mid');
+  assert.equal(detectInitialTier({ isTouch: true, cores: 4, memory: 4 }), 'low');
+  assert.equal(detectInitialTier({ isTouch: false, cores: 8, memory: 2 }), 'low');
+  assert.equal(detectInitialTier({}), 'high');
+});
+
+test('FPS monitor ignores warm-up, reports average once, and can be reset', () => {
+  const m = createFpsMonitor({ warmupSec: 0.5, windowSec: 1 });
+  let result = null;
+  // Hitches inside the 0.5s warm-up must not count.
+  for (let i = 0; i < 2; i++) assert.equal(m.push(0.2), null);
+  for (let i = 0; i < 200 && result === null; i++) result = m.push(1 / 30);
+  assert.ok(result !== null);
+  assert.ok(Math.abs(result - 30) < 0.5, `expected ~30fps, got ${result}`);
+  assert.ok(result < AUTO_DOWNGRADE_FPS);
+  assert.equal(m.push(1 / 30), null, 'reports only once');
+  m.reset();
+  assert.equal(m.isDone, false);
 });
