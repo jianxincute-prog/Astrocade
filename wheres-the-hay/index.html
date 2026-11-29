@@ -1994,6 +1994,56 @@
         }
         /* map:end */
 
+        /* collide:start */
+        // Pushes a point out of static props. Obstacles: { type: "circle", x, z, r } or { type: "box", x, z, hw, hd }.
+        function resolveStaticObstacles(x, z, obstacles, clearance) {
+            let collided = false;
+            for (let pass = 0; pass < 2; pass++) {
+                for (const o of obstacles) {
+                    if (o.type === "box") {
+                        const nearestX = Math.max(o.x - o.hw, Math.min(o.x + o.hw, x));
+                        const nearestZ = Math.max(o.z - o.hd, Math.min(o.z + o.hd, z));
+                        const dx = x - nearestX;
+                        const dz = z - nearestZ;
+                        const inside = dx === 0 && dz === 0;
+                        const distance = Math.hypot(dx, dz);
+                        if (!inside && distance >= clearance) continue;
+                        collided = true;
+                        if (inside) {
+                            // Inside the box: leave through the nearest side.
+                            const toLeft = x - (o.x - o.hw);
+                            const toRight = o.x + o.hw - x;
+                            const toBack = z - (o.z - o.hd);
+                            const toFront = o.z + o.hd - z;
+                            const shortest = Math.min(toLeft, toRight, toBack, toFront);
+                            if (shortest === toLeft) x = o.x - o.hw - clearance;
+                            else if (shortest === toRight) x = o.x + o.hw + clearance;
+                            else if (shortest === toBack) z = o.z - o.hd - clearance;
+                            else z = o.z + o.hd + clearance;
+                        } else {
+                            x = nearestX + dx / distance * clearance;
+                            z = nearestZ + dz / distance * clearance;
+                        }
+                    } else {
+                        const dx = x - o.x;
+                        const dz = z - o.z;
+                        const minimum = o.r + clearance;
+                        const distance = Math.hypot(dx, dz);
+                        if (distance >= minimum) continue;
+                        collided = true;
+                        if (distance < 1e-6) {
+                            x = o.x + minimum;
+                        } else {
+                            x = o.x + dx / distance * minimum;
+                            z = o.z + dz / distance * minimum;
+                        }
+                    }
+                }
+            }
+            return { x, z, collided };
+        }
+        /* collide:end */
+
         const DEFAULT_GAME_CONFIG = {
             map: {
                 size: MAP_HALF_WORLD * 2,
@@ -2380,8 +2430,11 @@
                     }
                 }
 
-                const visibleCount = Math.ceil(decorationObjects.length * preset.decor);
-                decorationObjects.forEach((object, index) => { object.visible = index < visibleCount; });
+                // Each decoration batch knows the lowest tier that shows it (low 40%, mid +35%, high +25%).
+                const tierIndex = QUALITY_ORDER.indexOf(activeQualityTier);
+                decorationObjects.forEach((object) => {
+                    object.visible = tierIndex >= QUALITY_ORDER.indexOf(object.userData.minTier || "low");
+                });
                 refreshMenuLabels();
             }
 
@@ -2502,6 +2555,8 @@
             let cartLoadGroup = null;
             let siloRoot = null;
             let windmillBlades = null;
+            const staticObstacles = [];
+            let staticCollisionLastFrame = false;
             let siloStoredStrawGroup = null;
             let cartNeedleMaterial = null;
             let siloStrawMaterial = null;
@@ -2943,6 +2998,116 @@
                 return mesh;
             }
 
+            // Static scenery is baked into a few vertex-coloured meshes: many props, very few draw calls.
+            // A colour is a hex string, or { bottom, top } for a gradient along the part's local height (-1..1).
+            function createStaticBatch() {
+                const parts = [];
+                const composeMatrix = new THREE.Matrix4();
+                const composeQuaternion = new THREE.Quaternion();
+                const composeEuler = new THREE.Euler();
+                const composePosition = new THREE.Vector3();
+                const composeScale = new THREE.Vector3();
+
+                function add(geometry, x, y, z, sx, sy, sz, rx, ry, rz, color) {
+                    composeEuler.set(rx || 0, ry || 0, rz || 0);
+                    composeQuaternion.setFromEuler(composeEuler);
+                    composeMatrix.compose(composePosition.set(x, y, z), composeQuaternion, composeScale.set(sx, sy, sz));
+                    const tint = color && color.bottom
+                        ? { bottom: new THREE.Color(color.bottom), top: new THREE.Color(color.top) }
+                        : { flat: new THREE.Color(color) };
+                    parts.push({ geometry, matrix: composeMatrix.clone(), tint });
+                }
+
+                function build(material, castShadow, receiveShadow) {
+                    if (!parts.length) return null;
+                    let vertexTotal = 0;
+                    let indexTotal = 0;
+                    for (const part of parts) {
+                        const count = part.geometry.attributes.position.count;
+                        vertexTotal += count;
+                        indexTotal += part.geometry.index ? part.geometry.index.count : count;
+                    }
+
+                    const positions = new Float32Array(vertexTotal * 3);
+                    const normals = new Float32Array(vertexTotal * 3);
+                    const colors = new Float32Array(vertexTotal * 3);
+                    const indices = new Uint32Array(indexTotal);
+                    const vector = new THREE.Vector3();
+                    const mixed = new THREE.Color();
+                    const normalMatrix = new THREE.Matrix3();
+                    let vertexOffset = 0;
+                    let indexOffset = 0;
+
+                    for (const part of parts) {
+                        const source = part.geometry.attributes;
+                        const count = source.position.count;
+                        normalMatrix.getNormalMatrix(part.matrix);
+                        for (let i = 0; i < count; i++) {
+                            vector.fromBufferAttribute(source.position, i);
+                            const localY = vector.y;
+                            vector.applyMatrix4(part.matrix);
+                            const o = (vertexOffset + i) * 3;
+                            positions[o] = vector.x;
+                            positions[o + 1] = vector.y;
+                            positions[o + 2] = vector.z;
+                            vector.fromBufferAttribute(source.normal, i).applyMatrix3(normalMatrix).normalize();
+                            normals[o] = vector.x;
+                            normals[o + 1] = vector.y;
+                            normals[o + 2] = vector.z;
+                            if (part.tint.flat) {
+                                mixed.copy(part.tint.flat);
+                            } else {
+                                mixed.copy(part.tint.bottom).lerp(part.tint.top, Math.min(1, Math.max(0, (localY + 1) * 0.5)));
+                            }
+                            colors[o] = mixed.r;
+                            colors[o + 1] = mixed.g;
+                            colors[o + 2] = mixed.b;
+                        }
+                        if (part.geometry.index) {
+                            const sourceIndex = part.geometry.index;
+                            for (let i = 0; i < sourceIndex.count; i++) indices[indexOffset + i] = sourceIndex.getX(i) + vertexOffset;
+                            indexOffset += sourceIndex.count;
+                        } else {
+                            for (let i = 0; i < count; i++) indices[indexOffset + i] = vertexOffset + i;
+                            indexOffset += count;
+                        }
+                        vertexOffset += count;
+                    }
+
+                    const merged = new THREE.BufferGeometry();
+                    merged.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+                    merged.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+                    merged.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+                    merged.setIndex(new THREE.BufferAttribute(indices, 1));
+                    merged.computeBoundingSphere();
+
+                    const mesh = new THREE.Mesh(merged, material);
+                    mesh.castShadow = !!castShadow;
+                    mesh.receiveShadow = !!receiveShadow;
+                    return mesh;
+                }
+
+                return {
+                    add,
+                    box(w, h, d, x, y, z, color, rx, ry, rz) { add(unitBoxGeometry, x, y, z, w, h, d, rx, ry, rz, color); },
+                    shape(geometry, x, y, z, color, sx = 1, sy = 1, sz = 1, rx, ry, rz) { add(geometry, x, y, z, sx, sy, sz, rx, ry, rz, color); },
+                    build
+                };
+            }
+
+            // Builds a batch into the scene. minTier ("low" | "mid" | "high") marks a decoration batch that the
+            // graphics presets can hide: low shows only "low" batches, mid adds "mid", high adds "high".
+            function addStaticBatch(batch, material, castShadow, receiveShadow, minTier) {
+                const mesh = batch.build(material, castShadow, receiveShadow);
+                if (!mesh) return null;
+                scene.add(mesh);
+                if (minTier) {
+                    mesh.userData.minTier = minTier;
+                    decorationObjects.push(mesh);
+                }
+                return mesh;
+            }
+
             function getSafeAreaArray() {
                 return getSpawnAreas();
             }
@@ -2955,11 +3120,13 @@
                 ground.receiveShadow = true;
                 scene.add(ground);
 
-                const roadMaterial = makeMaterial("#d6b688", { roughness: 1 });
+                // Static yard geometry is batched: roads, pads, fence and props become a handful of meshes.
+                const roadColor = "#d6b688";
                 const roadLines = [-20, 0, 20];
+                const flat = createStaticBatch();
                 for (const line of roadLines) {
-                    makeBox(scene, MAP_HALF_WORLD * 2, 0.045, 2.5, roadMaterial, 0, 0.005, line, { castShadow: false });
-                    makeBox(scene, 2.5, 0.045, MAP_HALF_WORLD * 2, roadMaterial, line, 0.006, 0, { castShadow: false });
+                    flat.box(MAP_HALF_WORLD * 2, 0.045, 2.5, 0, 0.005, line, roadColor);
+                    flat.box(2.5, 0.045, MAP_HALF_WORLD * 2, line, 0.006, 0, roadColor);
                 }
 
                 const padMaterial = new THREE.MeshStandardMaterial({
@@ -2970,42 +3137,35 @@
                     depthWrite: false
                 });
                 const areaDiscGeometry = new THREE.CircleGeometry(6.2, 18);
+                const pads = createStaticBatch();
                 for (const area of getSafeAreaArray()) {
-                    const disc = new THREE.Mesh(areaDiscGeometry, padMaterial);
-                    disc.rotation.x = -Math.PI / 2;
-                    disc.position.set(area.x, 0.018, area.z);
-                    disc.receiveShadow = true;
-                    scene.add(disc);
+                    pads.shape(areaDiscGeometry, area.x, 0.018, area.z, "#ffffff", 1, 1, 1, -Math.PI / 2, 0, 0);
                 }
 
-                const fenceMaterial = makeMaterial("#835b3e", { roughness: 0.9 });
-                const fenceCapMaterial = makeMaterial("#b98758", { roughness: 0.9 });
+                const yard = createStaticBatch();
+                const fenceColor = "#835b3e";
+                const fenceCapColor = "#b98758";
                 const fenceLine = MAP_HALF_WORLD;
 
                 for (let coordinate = -MAP_HALF_WORLD; coordinate <= MAP_HALF_WORLD; coordinate += 6) {
                     for (const sign of [-1, 1]) {
-                        const z = sign * fenceLine;
-                        makeBox(scene, 0.28, 1.18, 0.28, fenceMaterial, coordinate, 0.58, z);
-                        makeBox(scene, 0.38, 0.14, 0.38, fenceCapMaterial, coordinate, 1.22, z);
-                        const x = sign * fenceLine;
-                        makeBox(scene, 0.28, 1.18, 0.28, fenceMaterial, x, 0.58, coordinate);
-                        makeBox(scene, 0.38, 0.14, 0.38, fenceCapMaterial, x, 1.22, coordinate);
+                        yard.box(0.28, 1.18, 0.28, coordinate, 0.58, sign * fenceLine, fenceColor);
+                        yard.box(0.38, 0.14, 0.38, coordinate, 1.22, sign * fenceLine, fenceCapColor);
+                        yard.box(0.28, 1.18, 0.28, sign * fenceLine, 0.58, coordinate, fenceColor);
+                        yard.box(0.38, 0.14, 0.38, sign * fenceLine, 1.22, coordinate, fenceCapColor);
                     }
                 }
 
                 for (const sign of [-1, 1]) {
-                    const z = sign * fenceLine;
-                    makeBox(scene, MAP_HALF_WORLD * 2, 0.14, 0.18, fenceMaterial, 0, 0.42, z);
-                    makeBox(scene, MAP_HALF_WORLD * 2, 0.14, 0.18, fenceMaterial, 0, 0.88, z);
-                    const x = sign * fenceLine;
-                    makeBox(scene, 0.18, 0.14, MAP_HALF_WORLD * 2, fenceMaterial, x, 0.42, 0);
-                    makeBox(scene, 0.18, 0.14, MAP_HALF_WORLD * 2, fenceMaterial, x, 0.88, 0);
+                    for (const y of [0.42, 0.88]) {
+                        yard.box(MAP_HALF_WORLD * 2, 0.14, 0.18, 0, y, sign * fenceLine, fenceColor);
+                        yard.box(0.18, 0.14, MAP_HALF_WORLD * 2, sign * fenceLine, y, 0, fenceColor);
+                    }
                 }
 
-                const grassMaterial = makeMaterial("#57915a", { roughness: 1 });
-                const grassLightMaterial = makeMaterial("#79a95f", { roughness: 1 });
-                const stoneMaterial = makeMaterial("#887b67", { roughness: 1 });
-                const stoneLightMaterial = makeMaterial("#a38e70", { roughness: 1 });
+                // Grass tufts and stones go into three batches (40% / 35% / 25%) so a preset can drop whole batches.
+                const decorTiers = ["low", "mid", "high"];
+                const decor = { low: createStaticBatch(), mid: createStaticBatch(), high: createStaticBatch() };
                 const decoRandom = makeRng(735091);
 
                 function clearOfWorkAndPath(x, z) {
@@ -3026,142 +3186,181 @@
                     const z = (decoRandom() * 2 - 1) * (MAP_HALF_WORLD - 3);
                     if (!clearOfWorkAndPath(x, z)) continue;
 
+                    const slot = placed % 20;
+                    const batch = decor[decorTiers[slot < 8 ? 0 : slot < 15 ? 1 : 2]];
                     if (placed % 4 === 0) {
-                        const stone = new THREE.Mesh(pebbleGeometry, placed % 8 === 0 ? stoneLightMaterial : stoneMaterial);
                         const scale = 0.36 + decoRandom() * 0.56;
-                        stone.scale.set(scale * 1.3, scale * 0.72, scale);
-                        stone.position.set(x, scale * 0.42, z);
-                        stone.rotation.set(decoRandom() * 0.2, decoRandom() * Math.PI, decoRandom() * 0.2);
-                        stone.castShadow = true;
-                        stone.receiveShadow = true;
-                        decorationObjects.push(stone);
-                        scene.add(stone);
+                        batch.shape(
+                            pebbleGeometry, x, scale * 0.42, z, placed % 8 === 0 ? "#a38e70" : "#887b67",
+                            scale * 1.3, scale * 0.72, scale,
+                            decoRandom() * 0.2, decoRandom() * Math.PI, decoRandom() * 0.2
+                        );
                     } else {
-                        const tuft = new THREE.Group();
-                        tuft.position.set(x, 0, z);
                         for (let leaf = 0; leaf < 3; leaf++) {
-                            const blade = new THREE.Mesh(smallConeGeometry, leaf % 2 ? grassMaterial : grassLightMaterial);
-                            blade.position.set((decoRandom() - 0.5) * 0.26, 0.34, (decoRandom() - 0.5) * 0.26);
-                            blade.rotation.z = (decoRandom() - 0.5) * 0.68;
-                            blade.rotation.x = (decoRandom() - 0.5) * 0.48;
-                            blade.castShadow = false;
-                            tuft.add(blade);
+                            batch.shape(
+                                smallConeGeometry,
+                                x + (decoRandom() - 0.5) * 0.26, 0.34, z + (decoRandom() - 0.5) * 0.26,
+                                leaf % 2 ? "#57915a" : "#79a95f", 1, 1, 1,
+                                (decoRandom() - 0.5) * 0.48, 0, (decoRandom() - 0.5) * 0.68
+                            );
                         }
-                        decorationObjects.push(tuft);
-                        scene.add(tuft);
                     }
                     placed++;
                 }
 
-                buildScenery();
+                const sceneryMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 });
+                buildScenery(yard, sceneryMaterial);
+
+                addStaticBatch(flat, sceneryMaterial, false, true);
+                addStaticBatch(pads, padMaterial, false, true);
+                addStaticBatch(yard, sceneryMaterial, true, true);
+                for (const tier of decorTiers) addStaticBatch(decor[tier], sceneryMaterial, false, true, tier);
             }
 
-            // Lumbung Arko: three landmarks you can see from anywhere in the yard (barn north, windmill west,
-            // oak east), a ring of trees and hills behind the fence, and a few props inside it.
-            function buildScenery() {
+            // Lumbung Arko. The barn (north), windmill (north-west) and oak (north-east) stand inside the fence and block
+            // movement like the bench, bales and barrels, so players can walk up to them. Hills and trees ring the fence.
+            function buildScenery(yard, material) {
                 const random = makeRng(918273);
-                const matte = (color) => makeMaterial(color, { roughness: 0.9 });
-                const far = { castShadow: false };
-                const wood = matte("#835b3e");
-                const darkWood = matte("#4b2f22");
-                const barnRed = matte("#a8382a");
-                const trim = matte("#f6efe0");
-                const roofMaterial = matte("#58464a");
-                const cream = matte("#efe3c8");
-                const hayMaterial = matte("#d9b256");
-                const amber = matte("#f4c86a");
-                const leafDark = matte("#3f7a46");
-                const leafLight = matte("#5a9a4d");
-                const trunkMaterial = matte("#6b4a33");
+                const blockCircle = (x, z, r) => staticObstacles.push({ type: "circle", x, z, r });
+                const crownGeometry = new THREE.SphereGeometry(1, 16, 12);
 
-                // Landmark 1: the red barn, north of the yard. Long side faces the field.
-                const barn = new THREE.Group();
-                barn.position.set(-8, 0, 47);
-                scene.add(barn);
-                makeBox(barn, 15, 7, 10, barnRed, 0, 3.5, 0, far);
+                // The barn, scaled to 82% so it never fills the narrow portrait screen. Long side faces the yard and the
+                // back wall sits against the north edge. The south wall faces away from the sun, so the red is lightened.
+                const k = 0.82;
+                const barnX = 0;
+                const barnZ = 30.4;
+                const wall = "#c8513a";
+                const trimColor = "#f6efe0";
+                yard.box(9 * k, 4.4 * k, 6 * k, barnX, 2.2 * k, barnZ, wall);
                 const gableShape = new THREE.Shape();
-                gableShape.moveTo(-5.05, 0);
-                gableShape.lineTo(5.05, 0);
-                gableShape.lineTo(0, 3.15);
+                gableShape.moveTo(-3 * k, 0);
+                gableShape.lineTo(3 * k, 0);
+                gableShape.lineTo(0, 2.1 * k);
                 gableShape.closePath();
-                const gableGeometry = new THREE.ExtrudeGeometry(gableShape, { depth: 14.8, bevelEnabled: false });
-                gableGeometry.translate(0, 0, -7.4);
-                const gable = new THREE.Mesh(gableGeometry, barnRed);
-                gable.rotation.y = Math.PI / 2;
-                gable.position.y = 7;
-                barn.add(gable);
+                const gableGeometry = new THREE.ExtrudeGeometry(gableShape, { depth: 8.8 * k, bevelEnabled: false });
+                gableGeometry.translate(0, 0, -4.4 * k);
+                yard.shape(gableGeometry, barnX, 4.4 * k, barnZ, wall, 1, 1, 1, 0, Math.PI / 2, 0);
                 for (const side of [-1, 1]) {
-                    const slab = makeBox(barn, 15.8, 0.5, 6.2, roofMaterial, 0, 8.55, side * 2.5, far);
-                    slab.rotation.x = side * 0.56;
+                    yard.box(9.6 * k, 0.4 * k, 4.1 * k, barnX, 5.65 * k, barnZ + side * 1.5 * k, "#6a5358", side * 0.61, 0, 0);
                 }
-                makeBox(barn, 4.6, 5, 0.2, darkWood, 0, 2.5, -5.08, far);
-                makeBox(barn, 5, 0.3, 0.3, trim, 0, 5.15, -5.1, far);
-                for (const x of [-2.45, 2.45]) makeBox(barn, 0.3, 5.3, 0.3, trim, x, 2.65, -5.1, far);
-                for (const angle of [0.74, -0.74]) {
-                    const brace = makeBox(barn, 0.26, 6.2, 0.12, trim, 0, 2.5, -5.2, far);
-                    brace.rotation.z = angle;
+                const doorZ = barnZ - 3.05 * k;
+                yard.box(2.6 * k, 3.2 * k, 0.2, barnX, 1.6 * k, doorZ, "#4b2f22");
+                yard.box(3.0 * k, 0.25, 0.25, barnX, 3.3 * k, doorZ - 0.05, trimColor);
+                for (const x of [-1.4, 1.4]) yard.box(0.25, 3.4 * k, 0.25, barnX + x * k, 1.7 * k, doorZ - 0.05, trimColor);
+                for (const angle of [0.68, -0.68]) yard.box(0.2, 4.1 * k, 0.1, barnX, 1.6 * k, doorZ - 0.1, trimColor, 0, 0, angle);
+                yard.box(1.2 * k, 0.7 * k, 0.15, barnX, 4.0 * k, doorZ, "#f4c86a");
+                for (const x of [-4.5, 4.5]) {
+                    for (const z of [-3, 3]) yard.box(0.3, 4.4 * k, 0.3, barnX + x * k, 2.2 * k, barnZ + z * k, trimColor);
                 }
-                makeBox(barn, 2.2, 1.5, 0.2, amber, 0, 6.1, -5.08, far);
-                for (const x of [-7.5, 7.5]) {
-                    for (const z of [-5, 5]) makeBox(barn, 0.35, 7, 0.35, trim, x, 3.5, z, far);
+                staticObstacles.push({ type: "box", x: barnX, z: barnZ, hw: 4.6 * k, hd: 3.1 * k });
+
+                // Hay bales beside the barn.
+                const baleGeometry = new THREE.CylinderGeometry(0.85, 0.85, 1.3, 12);
+                for (const [x, z] of [[5.9, 28.9], [5.9, 31.1], [7.4, 30.0]]) {
+                    yard.shape(baleGeometry, x, 0.85, z, "#d9b256", 1, 1, 1, 0, 0, Math.PI / 2);
+                    blockCircle(x, z, 0.95);
                 }
 
-                // Landmark 2: the windmill, west of the yard. Its sails turn slowly (see updatePlay).
-                const windmill = new THREE.Group();
-                windmill.position.set(-44, 0, 4);
-                scene.add(windmill);
-                const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.3, 11, 14), cream);
-                tower.position.y = 5.5;
-                windmill.add(tower);
-                const cap = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.8, 14), roofMaterial);
-                cap.position.y = 12.4;
-                windmill.add(cap);
-                makeBox(windmill, 0.25, 2.2, 1.1, darkWood, 2.1, 1.1, 0, far);
-                windmillBlades = new THREE.Group();
-                windmillBlades.position.set(1.9, 10.4, 0);
-                windmill.add(windmillBlades);
-                const hub = new THREE.Mesh(sphereGeometry, darkWood);
-                hub.scale.setScalar(0.55);
-                windmillBlades.add(hub);
+                // The windmill, north-west corner. Its sails face the camera and turn slowly (see updatePlay).
+                const windX = -29.5;
+                const windZ = 29.5;
+                yard.shape(new THREE.CylinderGeometry(1.5, 2.3, 11, 14), windX, 5.5, windZ, "#fbf3df");
+                yard.shape(new THREE.ConeGeometry(2.1, 2.8, 14), windX, 12.4, windZ, "#58464a");
+                yard.box(1.1, 2.2, 0.25, windX, 1.1, windZ - 2.4, "#4b2f22");
+                blockCircle(windX, windZ, 2.5);
+                const sails = createStaticBatch();
+                sails.shape(sphereGeometry, 0, 0, 0, "#4b2f22", 0.55, 0.55, 0.55);
                 for (let k = 0; k < 4; k++) {
-                    const arm = new THREE.Group();
-                    arm.rotation.x = k * Math.PI / 2;
-                    makeBox(arm, 0.14, 4.6, 0.16, darkWood, 0, 2.7, 0, far);
-                    makeBox(arm, 0.06, 3.4, 1.1, trim, 0, 3.1, 0.62, far);
-                    windmillBlades.add(arm);
+                    const angle = k * Math.PI / 2;
+                    const sin = Math.sin(angle);
+                    const cos = Math.cos(angle);
+                    sails.box(0.14, 4.6, 0.16, -sin * 2.7, cos * 2.7, 0, "#4b2f22", 0, 0, angle);
+                    sails.box(1.1, 3.4, 0.06, 0.62 * cos - 3.1 * sin, 0.62 * sin + 3.1 * cos, 0, "#f6efe0", 0, 0, angle);
+                }
+                windmillBlades = addStaticBatch(sails, material, true, false);
+                if (windmillBlades) windmillBlades.position.set(windX, 10.4, windZ - 1.95);
+
+                // The big oak, north-east corner.
+                const oakX = 29.5;
+                const oakZ = 29.5;
+                yard.shape(new THREE.CylinderGeometry(0.8, 1.1, 5, 10), oakX, 2.5, oakZ, "#6b4a33");
+                for (const [x, y, z, size, color] of [[0, 7, 0, 3.6, "#5a9a4d"], [-2.2, 6, 1, 2.8, "#4f8f48"], [2.1, 6.2, -0.8, 2.9, "#66a455"]]) {
+                    yard.shape(crownGeometry, oakX + x, y, oakZ + z, color, size, size, size);
+                }
+                blockCircle(oakX, oakZ, 1.3);
+
+                // Arko's sewing bench near the starting pad (turned 0.25 rad) and barrels by the west fence.
+                const benchX = -5.5;
+                const benchZ = -8.5;
+                const benchTurn = 0.25;
+                const benchPart = (w, h, d, lx, ly, lz, color) => yard.box(
+                    w, h, d,
+                    benchX + lx * Math.cos(benchTurn) + lz * Math.sin(benchTurn), ly,
+                    benchZ - lx * Math.sin(benchTurn) + lz * Math.cos(benchTurn),
+                    color, 0, benchTurn, 0
+                );
+                benchPart(2.6, 0.14, 1.1, 0, 0.9, 0, "#835b3e");
+                for (const x of [-1.15, 1.15]) {
+                    for (const z of [-0.4, 0.4]) benchPart(0.12, 0.9, 0.12, x, 0.45, z, "#4b2f22");
+                }
+                benchPart(0.05, 0.05, 1.3, 0.5, 1.0, 0.1, "#cfdde2");
+                yard.shape(
+                    new THREE.CylinderGeometry(0.28, 0.28, 0.5, 12),
+                    benchX - 0.7 * Math.cos(benchTurn), 1.22, benchZ + 0.7 * Math.sin(benchTurn), "#c8473b"
+                );
+                for (const lx of [-0.9, 0, 0.9]) {
+                    blockCircle(benchX + lx * Math.cos(benchTurn), benchZ - lx * Math.sin(benchTurn), 0.8);
                 }
 
-                // Landmark 3: a big oak, east of the yard.
-                const oak = new THREE.Group();
-                oak.position.set(44, 0, -8);
-                scene.add(oak);
-                const oakTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.1, 5, 10), trunkMaterial);
-                oakTrunk.position.y = 2.5;
-                oak.add(oakTrunk);
-                for (const [x, y, z, size] of [[0, 7, 0, 3.6], [-2.2, 6, 1, 2.8], [2.1, 6.2, -0.8, 2.9]]) {
-                    const crown = new THREE.Mesh(sphereGeometry, leafLight);
-                    crown.position.set(x, y, z);
-                    crown.scale.setScalar(size);
-                    oak.add(crown);
+                const barrelGeometry = new THREE.CylinderGeometry(0.55, 0.5, 1.1, 10);
+                const hoopGeometry = new THREE.CylinderGeometry(0.58, 0.58, 0.08, 10);
+                for (const [x, z] of [[-31, -3.5], [-31.6, -1.6], [-30.2, -2.4]]) {
+                    yard.shape(barrelGeometry, x, 0.55, z, "#835b3e");
+                    for (const y of [0.27, 0.83]) yard.shape(hoopGeometry, x, y, z, "#4b2f22");
+                    blockCircle(x, z, 0.6);
                 }
 
-                // Hills behind everything, tinted by the fog.
-                const hillMaterials = [matte("#9cc29a"), matte("#a9c58a"), matte("#8fb890")];
-                for (let i = 0; i < 8; i++) {
-                    const angle = (i / 8) * Math.PI * 2 + 0.2;
-                    const c = Math.cos(angle);
-                    const sn = Math.sin(angle);
-                    const m = Math.max(Math.abs(c), Math.abs(sn));
-                    const hill = new THREE.Mesh(sphereGeometry, hillMaterials[i % 3]);
-                    hill.position.set(c / m * 82, -1.5, sn / m * 82);
-                    hill.scale.set(30 + random() * 8, 7 + random() * 4, 22 + random() * 6);
-                    scene.add(hill);
+                // Lamp posts at the four fence corners.
+                const lamps = createStaticBatch();
+                for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+                    yard.shape(new THREE.CylinderGeometry(0.12, 0.16, 4.2, 8), x * MAP_HALF_WORLD, 2.1, z * MAP_HALF_WORLD, "#4b2f22");
+                    lamps.shape(sphereGeometry, x * MAP_HALF_WORLD, 4.5, z * MAP_HALF_WORLD, "#ffe9a8", 0.45, 0.45, 0.45);
                 }
+                const lampMaterial = new THREE.MeshStandardMaterial({ color: "#ffe9a8", emissive: "#ffd470", emissiveIntensity: 1.2, roughness: 0.4 });
+                addStaticBatch(lamps, lampMaterial, false, false);
 
-                // A ring of trees outside the fence; the quality presets thin these out first.
+                // Rolling hills in two layers behind everything; the far layer fades into the fog.
+                const hills = { near: createStaticBatch(), far: createStaticBatch() };
+                const hillGeometry = new THREE.SphereGeometry(1, 20, 12);
+                const hillLayers = [
+                    { batch: hills.near, count: 10, ring: 70, width: [24, 34], height: [6, 9], colors: { bottom: "#78a574", top: "#a6c98d" } },
+                    { batch: hills.far, count: 8, ring: 94, width: [34, 46], height: [14, 20], colors: { bottom: "#9dbf9a", top: "#c3dcc0" } }
+                ];
+                for (const layer of hillLayers) {
+                    for (let i = 0; i < layer.count; i++) {
+                        const angle = (i / layer.count) * Math.PI * 2 + random() * 0.25;
+                        const c = Math.cos(angle);
+                        const sn = Math.sin(angle);
+                        const m = Math.max(Math.abs(c), Math.abs(sn));
+                        const height = layer.height[0] + random() * (layer.height[1] - layer.height[0]);
+                        const width = layer.width[0] + random() * (layer.width[1] - layer.width[0]);
+                        layer.batch.shape(
+                            hillGeometry,
+                            c / m * (layer.ring + random() * 5), -height * 0.3, sn / m * (layer.ring + random() * 5),
+                            layer.colors, width, height, width * (0.65 + random() * 0.2),
+                            0, random() * Math.PI, 0
+                        );
+                    }
+                }
+                addStaticBatch(hills.near, material, false, false);
+                addStaticBatch(hills.far, material, false, false, "mid");
+
+                // A ring of trees outside the fence, in three batches so the presets thin them out.
                 const trunkGeometry = new THREE.CylinderGeometry(0.35, 0.45, 2.6, 7);
                 const lowerCone = new THREE.ConeGeometry(2.4, 3.6, 8);
                 const upperCone = new THREE.ConeGeometry(1.8, 3.0, 8);
+                const treeTiers = ["low", "mid", "high"];
+                const trees = { low: createStaticBatch(), mid: createStaticBatch(), high: createStaticBatch() };
                 let treeCount = 0;
                 for (let i = 0; i < 30 && treeCount < 24; i++) {
                     const angle = (i / 30) * Math.PI * 2 + (random() - 0.5) * 0.16;
@@ -3169,81 +3368,18 @@
                     const sn = Math.sin(angle);
                     const m = Math.max(Math.abs(c), Math.abs(sn));
                     const ring = 41 + random() * 13;
+                    const scale = 0.85 + random() * 0.5;
+                    const leaf = random() > 0.5 ? "#5a9a4d" : "#3f7a46";
+                    const slot = treeCount % 20;
+                    const batch = trees[treeTiers[slot < 8 ? 0 : slot < 15 ? 1 : 2]];
                     const x = c / m * ring;
                     const z = sn / m * ring;
-                    const scale = 0.85 + random() * 0.5;
-                    const lightTree = random() > 0.5;
-                    if (Math.hypot(x + 8, z - 47) < 14 || Math.hypot(x + 44, z - 4) < 9 || Math.hypot(x - 44, z + 8) < 8) continue;
-                    const tree = new THREE.Group();
-                    tree.position.set(x, 0, z);
-                    tree.scale.setScalar(scale);
-                    const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
-                    trunk.position.y = 1.3;
-                    tree.add(trunk);
-                    const lower = new THREE.Mesh(lowerCone, lightTree ? leafLight : leafDark);
-                    lower.position.y = 3.8;
-                    tree.add(lower);
-                    const upper = new THREE.Mesh(upperCone, lightTree ? leafLight : leafDark);
-                    upper.position.y = 5.9;
-                    tree.add(upper);
-                    scene.add(tree);
-                    decorationObjects.push(tree);
+                    batch.shape(trunkGeometry, x, 1.3 * scale, z, "#6b4a33", scale, scale, scale);
+                    batch.shape(lowerCone, x, 3.8 * scale, z, leaf, scale, scale, scale);
+                    batch.shape(upperCone, x, 5.9 * scale, z, leaf, scale, scale, scale);
                     treeCount++;
                 }
-
-                // Hay bales in front of the barn.
-                const baleGeometry = new THREE.CylinderGeometry(0.85, 0.85, 1.3, 12);
-                for (let i = 0; i < 7; i++) {
-                    const bale = new THREE.Mesh(baleGeometry, hayMaterial);
-                    bale.rotation.z = Math.PI / 2;
-                    bale.position.set(-15 + i * 1.9 + random() * 0.4, 0.85, 39.2 + random() * 0.8);
-                    bale.rotation.y = (random() - 0.5) * 0.5;
-                    scene.add(bale);
-                    decorationObjects.push(bale);
-                }
-
-                // Lamp posts at the four fence corners: a glowing top that is easy to spot.
-                const lampMaterial = new THREE.MeshStandardMaterial({ color: "#ffe9a8", emissive: "#ffd470", emissiveIntensity: 1.2, roughness: 0.4 });
-                for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-                    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 4.2, 8), darkWood);
-                    pole.position.set(x * MAP_HALF_WORLD, 2.1, z * MAP_HALF_WORLD);
-                    scene.add(pole);
-                    const head = new THREE.Mesh(sphereGeometry, lampMaterial);
-                    head.position.set(x * MAP_HALF_WORLD, 4.5, z * MAP_HALF_WORLD);
-                    head.scale.setScalar(0.45);
-                    scene.add(head);
-                }
-
-                // Inside the yard: Arko's sewing bench near the starting pad, and barrels by the west fence.
-                const bench = new THREE.Group();
-                bench.position.set(-5.5, 0, -8.5);
-                bench.rotation.y = 0.25;
-                scene.add(bench);
-                makeBox(bench, 2.6, 0.14, 1.1, wood, 0, 0.9, 0);
-                for (const x of [-1.15, 1.15]) {
-                    for (const z of [-0.4, 0.4]) makeBox(bench, 0.12, 0.9, 0.12, darkWood, x, 0.45, z);
-                }
-                const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.5, 12), matte("#c8473b"));
-                spool.position.set(-0.7, 1.22, 0);
-                bench.add(spool);
-                const needleProp = makeBox(bench, 0.05, 0.05, 1.3, matte("#cfdde2"), 0.5, 1.0, 0.1, far);
-                needleProp.rotation.y = 0.4;
-
-                const barrelGeometry = new THREE.CylinderGeometry(0.55, 0.5, 1.1, 10);
-                const hoopGeometry = new THREE.CylinderGeometry(0.58, 0.58, 0.08, 10);
-                for (const [x, z] of [[-31, -3.5], [-31.6, -1.6], [-30.2, -2.4]]) {
-                    const barrel = new THREE.Group();
-                    barrel.position.set(x, 0.55, z);
-                    const body = new THREE.Mesh(barrelGeometry, wood);
-                    barrel.add(body);
-                    for (const y of [-0.28, 0.28]) {
-                        const hoop = new THREE.Mesh(hoopGeometry, darkWood);
-                        hoop.position.y = y;
-                        barrel.add(hoop);
-                    }
-                    scene.add(barrel);
-                    decorationObjects.push(barrel);
-                }
+                for (const tier of treeTiers) addStaticBatch(trees[tier], material, false, false, tier);
             }
 
             function createCharacter() {
@@ -5608,6 +5744,13 @@
                         cartCollisionLastFrame = false;
                     }
 
+                    // Barn, windmill, oak, bench, bales and barrels are solid.
+                    const blocked = resolveStaticObstacles(nextX, nextZ, staticObstacles, 0.45);
+                    nextX = clamp(blocked.x, -PLAYER_LIMIT, PLAYER_LIMIT);
+                    nextZ = clamp(blocked.z, -PLAYER_LIMIT, PLAYER_LIMIT);
+                    if (blocked.collided && !staticCollisionLastFrame) playHaptic("tap");
+                    staticCollisionLastFrame = blocked.collided;
+
                     playerRoot.position.x = nextX;
                     playerRoot.position.z = nextZ;
 
@@ -5877,7 +6020,7 @@
                 updateCart(dt);
                 updateCamera(dt);
                 updateFtue(dt);
-                if (windmillBlades) windmillBlades.rotation.x += dt * 0.5;
+                if (windmillBlades) windmillBlades.rotation.z += dt * 0.5;
                 updateParticles(dt);
 
                 if (progress && progress.upgrades.scanner) {
