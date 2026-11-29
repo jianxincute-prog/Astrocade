@@ -9,7 +9,7 @@
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
       overflow: hidden; background: #1e272e;
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-family: 'Segoe UI', system-ui, -apple-system, 'Noto Sans Arabic', Tahoma, sans-serif;
     }
     #game-container {
       position: relative; width: 100%; height: 100%; overflow: hidden;
@@ -101,6 +101,12 @@
       font-size: 26px; font-weight: 700; margin: 20px 0 28px; text-align: left;
     }
 
+    /* Arabic: letter-spacing would break the joined letterforms */
+    html[lang='ar'] * { letter-spacing: 0 !important; }
+    .stack { display: flex; flex-direction: column; gap: 16px; margin-bottom: 26px; }
+    .stack .seg-btn { width: 100%; font-size: 30px; }
+    #lang-modal { background: rgba(10, 18, 36, 0.72); z-index: 30; }
+
     /* Loading screen */
     #loading-screen {
       z-index: 50; pointer-events: auto; gap: 30px;
@@ -190,51 +196,52 @@
       </div>
     </div>
 
-    <div id="ftue-hint" class="hidden"></div>
+    <div id="ftue-hint" class="hidden rtl-aware"></div>
 
     <div id="touch-controls" class="hidden">
-      <button id="btn-jump" class="action-btn">JUMP</button>
-      <button id="btn-boost" class="action-btn">BOOST</button>
+      <button id="btn-jump" class="action-btn" data-i18n="jump">JUMP</button>
+      <button id="btn-boost" class="action-btn" data-i18n="boost">BOOST</button>
     </div>
 
     <div id="start-screen" class="overlay">
       <img id="title-img" alt="Sky Wheels 3D" />
       <div class="menu-bottom">
-        <div id="start-best" class="best-line hidden"></div>
-        <button id="btn-play" class="big-btn">PLAY</button>
+        <div id="start-best" class="best-line hidden rtl-aware"></div>
+        <button id="btn-play" class="big-btn" data-i18n="play">PLAY</button>
         <div class="menu-row">
           <button id="btn-settings" class="icon-btn big" aria-label="Settings">⚙️</button>
           <button id="btn-menu-help" class="icon-btn big" aria-label="Help">?</button>
+          <button id="btn-lang" class="icon-btn big" aria-label="Language">🌐</button>
           <button id="btn-menu-mute" class="icon-btn big" aria-label="Sound">🔊</button>
         </div>
       </div>
     </div>
 
     <div id="gameover-screen" class="overlay hidden">
-      <div class="card">
+      <div class="card rtl-aware">
         <div class="score-big" id="go-score">0</div>
-        <div class="best-line" id="go-best">BEST: 0</div>
+        <div class="best-line rtl-aware" id="go-best">BEST: 0</div>
         <div class="lb-list hidden" id="go-lb"></div>
         <div class="card-row">
           <button id="btn-home" class="icon-btn big" aria-label="Menu">🏠</button>
-          <button id="btn-restart" class="big-btn">AGAIN</button>
+          <button id="btn-restart" class="big-btn" data-i18n="again">AGAIN</button>
         </div>
       </div>
     </div>
 
     <div id="help-modal" class="overlay hidden">
-      <div class="card">
+      <div class="card rtl-aware">
         <div class="help-grid">
-          <div>👈👉 Drag / A D : Steer</div>
-          <div>⬆️ JUMP / Space : Hop</div>
-          <div>🔥 BOOST / W : Turbo</div>
+          <div data-i18n="help_steer">👈👉 Drag / A D : Steer</div>
+          <div data-i18n="help_jump">⬆️ JUMP / Space : Hop</div>
+          <div data-i18n="help_boost">🔥 BOOST / W : Turbo</div>
         </div>
-        <button id="btn-close-help" class="big-btn">OK</button>
+        <button id="btn-close-help" class="big-btn" data-i18n="ok">OK</button>
       </div>
     </div>
 
     <div id="settings-modal" class="overlay hidden">
-      <div class="card">
+      <div class="card rtl-aware">
         <div class="set-row">
           <span>🖼️</span>
           <div class="seg" id="seg-quality">
@@ -248,13 +255,24 @@
           <span>🔊</span>
           <button id="btn-set-mute" class="seg-btn on">ON</button>
         </div>
-        <button id="btn-close-settings" class="big-btn">OK</button>
+        <button id="btn-close-settings" class="big-btn" data-i18n="ok">OK</button>
+      </div>
+    </div>
+
+    <div id="lang-modal" class="overlay hidden">
+      <div class="card rtl-aware">
+        <div class="stack" id="lang-list">
+          <button class="seg-btn" data-lang="en">English</button>
+          <button class="seg-btn" data-lang="id">Indonesia</button>
+          <button class="seg-btn" data-lang="ar">العربية</button>
+        </div>
+        <button id="btn-close-lang" class="big-btn" data-i18n="ok">OK</button>
       </div>
     </div>
 
     <div id="edit-bar" class="hidden">
-      <button id="btn-edit-chair" class="edit-btn">CHAIR</button>
-      <button id="btn-edit-shirt" class="edit-btn">SHIRT</button>
+      <button id="btn-edit-chair" class="edit-btn" data-i18n="edit_chair">CHAIR</button>
+      <button id="btn-edit-shirt" class="edit-btn" data-i18n="edit_shirt">SHIRT</button>
     </div>
   </div>
   <script type="module">

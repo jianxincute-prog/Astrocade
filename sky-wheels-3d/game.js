@@ -18,6 +18,7 @@ import { createAudioManager } from './src/audio.js';
 import { createWheelchairRig } from './src/wheelchairRig.js';
 import { createWorld3D } from './src/world3d.js';
 import { startEditMode } from './src/editMode.js';
+import { LANGS, createI18n } from './src/i18n.js';
 import {
   QUALITY_SETTINGS,
   AUTO_DOWNGRADE_FPS,
@@ -29,6 +30,7 @@ import {
 } from './src/quality.js';
 
 let cleanupCurrentRun = null;
+const i18n = createI18n('en');
 
 function createUI() {
   const el = {
@@ -56,6 +58,10 @@ function createUI() {
     btnEditShirt: document.getElementById('btn-edit-shirt'),
     ftueHint: document.getElementById('ftue-hint'),
     btnSettings: document.getElementById('btn-settings'),
+    btnLang: document.getElementById('btn-lang'),
+    langModal: document.getElementById('lang-modal'),
+    langList: document.getElementById('lang-list'),
+    btnCloseLang: document.getElementById('btn-close-lang'),
     btnMenuHelp: document.getElementById('btn-menu-help'),
     btnMenuMute: document.getElementById('btn-menu-mute'),
     btnHome: document.getElementById('btn-home'),
@@ -80,7 +86,7 @@ function createUI() {
       el.editBar.classList.add('hidden');
       el.ftueHint.classList.add('hidden');
       if (bestScore > 0) {
-        el.startBest.textContent = `BEST: ${bestScore}`;
+        el.startBest.textContent = i18n.t('best', { n: bestScore });
         el.startBest.classList.remove('hidden');
       } else {
         el.startBest.classList.add('hidden');
@@ -100,19 +106,24 @@ function createUI() {
       el.btnJump.classList.remove('pulse');
       el.gameoverScreen.classList.remove('hidden');
       el.goScore.textContent = String(score);
-      el.goBest.textContent = `BEST: ${bestScore}`;
+      el.goBest.textContent = i18n.t('best', { n: bestScore });
       if (lbEntries && lbEntries.length > 0) {
         el.goLb.innerHTML = lbEntries
           .slice(0, 4)
           .map(
             (entry, i) =>
-              `<div class="lb-row"><span>#${i + 1} ${escapeHtml(entry.username || 'Player')}</span><span>${entry.score}</span></div>`
+              `<div class="lb-row"><span>#${i + 1} ${escapeHtml(entry.username || i18n.t('player'))}</span><span>${entry.score}</span></div>`
           )
           .join('');
         el.goLb.classList.remove('hidden');
       } else {
         el.goLb.classList.add('hidden');
       }
+    },
+    setLangButtons(lang) {
+      el.langList.querySelectorAll('.seg-btn').forEach((b) => {
+        b.classList.toggle('on', b.dataset.lang === lang);
+      });
     },
     setQualityButtons(setting) {
       el.segQuality.querySelectorAll('.seg-btn').forEach((b) => {
@@ -122,7 +133,7 @@ function createUI() {
     setMuteIcons(muted) {
       el.btnMute.textContent = muted ? '🔇' : '🔊';
       el.btnMenuMute.textContent = muted ? '🔇' : '🔊';
-      el.btnSetMute.textContent = muted ? 'OFF' : 'ON';
+      el.btnSetMute.textContent = i18n.t(muted ? 'off' : 'on');
       el.btnSetMute.classList.toggle('on', !muted);
     },
     setHint(text) {
@@ -155,11 +166,19 @@ const IS_TOUCH =
   typeof lib !== 'undefined' && lib.shouldUseTouchControls
     ? lib.shouldUseTouchControls()
     : 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-const FTUE_TEXT = {
-  steer: IS_TOUCH ? '👈 Drag to steer 👉' : '👈 Press A / D to steer 👉',
-  jump: IS_TOUCH ? '⬇️ Tap JUMP before the gap!' : '⬆️ Press SPACE before the gap!',
-  boost: IS_TOUCH ? '🔥 Hold BOOST to go faster!' : '🔥 Hold W to go faster!',
-};
+const ftueText = (stage) => i18n.t(`ftue_${stage}_${IS_TOUCH ? 'touch' : 'key'}`);
+
+// Applies the current language to all static text; RTL only mirrors text panels, never the
+// HUD or the touch buttons, so thumb positions stay the same in every language.
+function applyLanguage() {
+  document.documentElement.lang = i18n.lang;
+  document.querySelectorAll('[data-i18n]').forEach((node) => {
+    node.textContent = i18n.t(node.dataset.i18n);
+  });
+  document.querySelectorAll('.rtl-aware').forEach((node) => {
+    node.dir = i18n.rtl ? 'rtl' : 'ltr';
+  });
+}
 
 function createLoading() {
   const root = document.getElementById('loading-screen');
@@ -273,6 +292,7 @@ async function run(mode = 'play') {
 
   const saved = await loadSavedState();
   loading.set(0.3);
+  i18n.set(saved.lang);
   const audio = createAudioManager();
   audio.init();
   await preloadAssets(audio, (p) => loading.set(0.3 + 0.6 * p));
@@ -298,6 +318,7 @@ async function run(mode = 'play') {
   });
 
   const ui = createUI();
+  applyLanguage();
 
   if (typeof lib !== 'undefined' && lib.showGameParameters) {
     lib.showGameParameters({
@@ -363,14 +384,14 @@ async function run(mode = 'play') {
   function setFtueStage(stage) {
     ftueStage = stage;
     ftueStageTime = 0;
-    ui.setHint(FTUE_TEXT[stage] || '');
+    ui.setHint(stage === 'done' ? '' : ftueText(stage));
     ui.pulseButton(ui.el.btnJump, stage === 'jump' && IS_TOUCH);
     ui.pulseButton(ui.el.btnBoost, stage === 'boost' && IS_TOUCH);
   }
 
   function saveState() {
     if (typeof lib !== 'undefined' && lib.saveUserGameState) {
-      lib.saveUserGameState({ bestScore, ftueDone, quality: qualitySetting, autoTier }).catch(() => {});
+      lib.saveUserGameState({ bestScore, ftueDone, quality: qualitySetting, autoTier, lang: i18n.lang }).catch(() => {});
     }
   }
 
@@ -537,6 +558,19 @@ async function run(mode = 'play') {
   const perf = createFpsMonitor({ warmupSec: 0.6, windowSec: 2 });
   ui.setQualityButtons(qualitySetting);
   ui.setMuteIcons(audio.isMuted());
+  ui.setLangButtons(i18n.lang);
+  ui.el.btnLang.onclick = () => ui.el.langModal.classList.remove('hidden');
+  ui.el.btnCloseLang.onclick = () => ui.el.langModal.classList.add('hidden');
+  ui.el.langList.addEventListener('click', (e) => {
+    const l = e.target && e.target.dataset ? e.target.dataset.lang : null;
+    if (!l || !LANGS.includes(l)) return;
+    i18n.set(l);
+    applyLanguage();
+    ui.setLangButtons(l);
+    ui.setMuteIcons(audio.isMuted());
+    if (gameState === 'start') ui.showStart(bestScore);
+    saveState();
+  });
   ui.el.btnSettings.onclick = () => ui.el.settingsModal.classList.remove('hidden');
   ui.el.btnCloseSettings.onclick = () => ui.el.settingsModal.classList.add('hidden');
   ui.el.segQuality.addEventListener('click', (e) => {

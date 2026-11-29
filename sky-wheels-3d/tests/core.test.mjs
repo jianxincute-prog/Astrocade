@@ -10,6 +10,15 @@ import {
   WHEELCHAIR_WIDTH,
 } from '../src/courseGenerator.js';
 import {
+  DEFAULT_LANG,
+  LANGS,
+  LANG_NAMES,
+  STRINGS,
+  createI18n,
+  isRtl,
+  translate,
+} from '../src/i18n.js';
+import {
   AUTO_DOWNGRADE_FPS,
   QUALITY_PRESETS,
   TIERS,
@@ -163,4 +172,39 @@ test('FPS monitor ignores warm-up, reports average once, and can be reset', () =
   assert.equal(m.push(1 / 30), null, 'reports only once');
   m.reset();
   assert.equal(m.isDone, false);
+});
+
+test('i18n: English, Indonesian and Arabic are supported, English is the default', () => {
+  assert.deepEqual([...LANGS].sort(), ['ar', 'en', 'id']);
+  assert.equal(DEFAULT_LANG, 'en');
+  assert.equal(createI18n().lang, 'en');
+  assert.equal(createI18n('xx').lang, 'en');
+  for (const l of LANGS) assert.ok(LANG_NAMES[l]);
+});
+
+test('i18n: every language defines exactly the same keys, with the same placeholders', () => {
+  const enKeys = Object.keys(STRINGS.en).sort();
+  for (const l of LANGS) {
+    assert.deepEqual(Object.keys(STRINGS[l]).sort(), enKeys, `${l} keys differ from en`);
+    for (const k of enKeys) {
+      assert.ok(STRINGS[l][k].trim().length > 0, `${l}.${k} is empty`);
+      const ph = (str) => (str.match(/\{\w+\}/g) || []).sort().join();
+      assert.equal(ph(STRINGS[l][k]), ph(STRINGS.en[k]), `${l}.${k} placeholders differ`);
+    }
+  }
+});
+
+test('i18n: translate fills placeholders, falls back to English, then to the key; only Arabic is RTL', () => {
+  assert.equal(translate('en', 'best', { n: 120 }), 'BEST: 120');
+  assert.equal(translate('id', 'best', { n: 5 }), 'TERBAIK: 5');
+  assert.ok(translate('ar', 'best', { n: 7 }).endsWith('7'));
+  assert.equal(translate('en', 'no_such_key'), 'no_such_key');
+  assert.equal(translate('xx', 'play'), 'PLAY');
+  assert.equal(translate('en', 'best'), 'BEST: {n}');
+  assert.ok(isRtl('ar') && !isRtl('en') && !isRtl('id'));
+  const i = createI18n('ar');
+  assert.equal(i.rtl, true);
+  i.set('id');
+  assert.equal(i.t('play'), 'MAIN');
+  assert.equal(i.rtl, false);
 });

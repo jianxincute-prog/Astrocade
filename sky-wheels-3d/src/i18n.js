@@ -1,0 +1,114 @@
+/**
+ * Player-facing text in English (default), Indonesian and Arabic.
+ * Pure module (no DOM) so completeness can be unit-tested.
+ * Placeholders use {name}, e.g. t('best', { n: 120 }).
+ */
+
+export const LANGS = ['en', 'id', 'ar'];
+export const DEFAULT_LANG = 'en';
+export const RTL_LANGS = ['ar'];
+
+// Each language is named in its own script so players can always find theirs.
+export const LANG_NAMES = { en: 'English', id: 'Indonesia', ar: 'العربية' };
+
+export const STRINGS = {
+  en: {
+    play: 'PLAY',
+    again: 'AGAIN',
+    best: 'BEST: {n}',
+    jump: 'JUMP',
+    boost: 'BOOST',
+    ok: 'OK',
+    on: 'ON',
+    off: 'OFF',
+    player: 'Player',
+    edit_chair: 'CHAIR',
+    edit_shirt: 'SHIRT',
+    help_steer: '👈👉 Drag / A D : Steer',
+    help_jump: '⬆️ JUMP / Space : Hop',
+    help_boost: '🔥 BOOST / W : Turbo',
+    ftue_steer_touch: '👈 Drag to steer 👉',
+    ftue_steer_key: '👈 Press A / D to steer 👉',
+    ftue_jump_touch: '⬇️ Tap JUMP before the gap!',
+    ftue_jump_key: '⬆️ Press SPACE before the gap!',
+    ftue_boost_touch: '🔥 Hold BOOST to go faster!',
+    ftue_boost_key: '🔥 Hold W to go faster!',
+  },
+  id: {
+    play: 'MAIN',
+    again: 'ULANGI',
+    best: 'TERBAIK: {n}',
+    jump: 'LOMPAT',
+    boost: 'TURBO',
+    ok: 'OKE',
+    on: 'NYALA',
+    off: 'MATI',
+    player: 'Pemain',
+    edit_chair: 'KURSI',
+    edit_shirt: 'BAJU',
+    help_steer: '👈👉 Geser / A D : Belok',
+    help_jump: '⬆️ LOMPAT / Spasi : Loncat',
+    help_boost: '🔥 TURBO / W : Ngebut',
+    ftue_steer_touch: '👈 Geser untuk belok 👉',
+    ftue_steer_key: '👈 Tekan A / D untuk belok 👉',
+    ftue_jump_touch: '⬇️ Tekan LOMPAT sebelum celah!',
+    ftue_jump_key: '⬆️ Tekan SPASI sebelum celah!',
+    ftue_boost_touch: '🔥 Tahan TURBO biar lebih cepat!',
+    ftue_boost_key: '🔥 Tahan W biar lebih cepat!',
+  },
+  ar: {
+    play: 'ابدأ',
+    again: 'مرة أخرى',
+    best: 'الأفضل: {n}',
+    jump: 'قفز',
+    boost: 'تسريع',
+    ok: 'حسنًا',
+    on: 'تشغيل',
+    off: 'إيقاف',
+    player: 'لاعب',
+    edit_chair: 'الكرسي',
+    edit_shirt: 'القميص',
+    help_steer: '👈👉 اسحب / A D : توجيه',
+    help_jump: '⬆️ قفز / Space : قفزة',
+    help_boost: '🔥 تسريع / W : توربو',
+    ftue_steer_touch: '👈 اسحب للتوجيه 👉',
+    ftue_steer_key: '👈 اضغط A / D للتوجيه 👉',
+    ftue_jump_touch: '⬇️ اضغط قفز قبل الفجوة!',
+    ftue_jump_key: '⬆️ اضغط Space قبل الفجوة!',
+    ftue_boost_touch: '🔥 اضغط مطولًا على تسريع لتنطلق أسرع!',
+    ftue_boost_key: '🔥 اضغط مطولًا على W لتنطلق أسرع!',
+  },
+};
+
+export function isValidLang(lang) {
+  return LANGS.includes(lang);
+}
+
+export function isRtl(lang) {
+  return RTL_LANGS.includes(lang);
+}
+
+/** Looks up a string (falls back to English, then to the key) and fills {placeholders}. */
+export function translate(lang, key, params = {}) {
+  const table = STRINGS[lang] || STRINGS[DEFAULT_LANG];
+  const raw = table[key] ?? STRINGS[DEFAULT_LANG][key] ?? key;
+  return raw.replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m));
+}
+
+export function createI18n(initial = DEFAULT_LANG) {
+  let lang = isValidLang(initial) ? initial : DEFAULT_LANG;
+  return {
+    get lang() {
+      return lang;
+    },
+    get rtl() {
+      return isRtl(lang);
+    },
+    set(next) {
+      lang = isValidLang(next) ? next : DEFAULT_LANG;
+    },
+    t(key, params) {
+      return translate(lang, key, params);
+    },
+  };
+}
