@@ -1101,6 +1101,89 @@
             line-height: 1.3;
         }
 
+        /* First-time guidance */
+        .ftue-pointer {
+            position: absolute;
+            left: 0;
+            top: 0;
+            z-index: 12;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            width: 260px;
+            margin-left: -130px;
+            pointer-events: none;
+            will-change: transform;
+        }
+
+        .ftue-pointer.is-visible {
+            display: flex;
+        }
+
+        .ftue-label {
+            padding: 8px 20px;
+            border: 2px solid rgba(255, 255, 255, 0.9);
+            border-radius: 999px;
+            background: rgba(25, 78, 80, 0.94);
+            box-shadow: 0 8px 18px rgba(13, 35, 37, 0.28);
+            color: #fff8e9;
+            font-size: 24px;
+            font-weight: 800;
+            line-height: 1.1;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .ftue-arrow-wrap {
+            width: 72px;
+            height: 72px;
+            transform: rotate(var(--ftue-rot, 0deg));
+        }
+
+        .ftue-arrow {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+            animation: ftue-bob 0.9s ease-in-out infinite;
+        }
+
+        .ftue-progress {
+            position: absolute;
+            left: 50%;
+            top: 196px;
+            z-index: 6;
+            display: none;
+            padding: 8px 20px;
+            border: 2px solid rgba(255, 255, 255, 0.88);
+            border-radius: 999px;
+            background: rgba(255, 249, 235, 0.96);
+            box-shadow: var(--shadow);
+            color: #194e50;
+            font-size: 22px;
+            font-weight: 800;
+            white-space: nowrap;
+            transform: translateX(-50%);
+            pointer-events: none;
+        }
+
+        .ftue-progress.is-visible {
+            display: block;
+        }
+
+        .ftue-pulse {
+            animation: ftue-pulse 1s ease-in-out infinite;
+        }
+
+        @keyframes ftue-bob {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(14px); }
+        }
+
+        @keyframes ftue-pulse {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 214, 102, 0.85); }
+            50% { transform: scale(1.08); box-shadow: 0 0 0 16px rgba(255, 214, 102, 0); }
+        }
+
         @keyframes needle-bob {
             0%, 100% { transform: translateY(0) rotate(-4deg); }
             50% { transform: translateY(-14px) rotate(4deg); }
@@ -1208,6 +1291,16 @@
             </div>
 
             <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+            <div class="ftue-progress" id="ftue-progress"></div>
+            <div class="ftue-pointer" id="ftue-pointer" aria-hidden="true">
+                <div class="ftue-label" id="ftue-label"></div>
+                <div class="ftue-arrow-wrap" id="ftue-arrow-wrap">
+                    <svg class="ftue-arrow" viewBox="0 0 64 64" focusable="false">
+                        <path d="M32 60 L6 26 H22 V6 H42 V26 H58 Z" fill="#ffd166" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+            </div>
 
             <div class="edit-panel">
                 <div class="edit-panel-header">
@@ -1470,6 +1563,15 @@
             "Aktif: RENDAH": { en: "Active: LOW", ar: "الحالي: منخفض" },
             "Aktif: SEDANG": { en: "Active: MID", ar: "الحالي: متوسط" },
             "Aktif: TINGGI": { en: "Active: HIGH", ar: "الحالي: عالٍ" },
+            "Jalan ke sini": { en: "Walk here", ar: "امشِ إلى هنا" },
+            "Jerami ada di sini!": { en: "The hay is here!", ar: "القش هنا!" },
+            "Tekan AMBIL": { en: "Press GRAB", ar: "اضغط «التقط»" },
+            "Jerami! Tekan AMBIL": { en: "Hay! Press GRAB", ar: "القش! اضغط «التقط»" },
+            "Bawa ke Gerobak": { en: "To the cart", ar: "إلى العربة" },
+            "Tekan TARUH": { en: "Press DROP", ar: "اضغط «ضع»" },
+            "Bawa ke Silo": { en: "To the silo", ar: "إلى الصومعة" },
+            "Tekan SIMPAN": { en: "Press STORE", ar: "اضغط «خزّن»" },
+            "Jerami pertama! Belanjakan koin di UPGRADE.": { en: "First hay! Spend your coins in UPGRADE.", ar: "أول قشة! أنفق عملاتك في «ترقية»." },
 
             "Jumlah koin": { en: "Coin count", ar: "عدد العملات" },
             "Buka papan peringkat": { en: "Open leaderboard", ar: "افتح لوحة المتصدرين" },
@@ -1518,6 +1620,7 @@
 
         // Strings that carry numbers: [regex over the Indonesian text, templates per language].
         const I18N_PATTERNS = [
+            [/^Jarum menuju jerami: (\d+)$/, { en: "Needles to the hay: $1", ar: "إبر قبل القش: $1" }],
             [/^Tumpukan (\d+) · (\d+) jarum$/, { en: "Pile $1 · $2 needles", ar: "الكومة $1 · $2 إبرة" }],
             [/^Sisa (\d+) · Jerami (\d+)\/(\d+) · Silo (\d+)\/(\d+)$/, { en: "Left $1 · Hay $2/$3 · Silo $4/$5", ar: "المتبقي $1 · القش $2/$3 · الصومعة $4/$5" }],
             [/^Jarum (\d+)\/(\d+) · Jerami (\d+)\/(\d+)$/, { en: "Needles $1/$2 · Hay $3/$4", ar: "الإبر $1/$2 · القش $3/$4" }],
@@ -1558,6 +1661,56 @@
             return parts[1] + out + parts[3];
         }
         /* i18n:end */
+
+        /* ftue:start */
+        const FTUE_PILE_NEEDLES = 12;
+        const FTUE_PILE_COVER = 4;
+        const FTUE_CAPTIONS = {
+            move: "Jalan ke sini",
+            moveStraw: "Jerami ada di sini!",
+            grab: "Tekan AMBIL",
+            grabStraw: "Jerami! Tekan AMBIL",
+            drop: "Bawa ke Gerobak",
+            dropNear: "Tekan TARUH",
+            store: "Bawa ke Silo",
+            storeNear: "Tekan SIMPAN"
+        };
+
+        // What the guide arrow points at: an open straw first, then the item the player chose, then the nearest open needle.
+        function ftueChooseTarget(items, player, preferId) {
+            const open = items.filter((item) => item.open);
+            const straw = open.find((item) => item.type === "straw");
+            if (straw) return straw;
+            const preferred = open.find((item) => item.id === preferId);
+            if (preferred) return preferred;
+            let best = null;
+            let bestDistance = Infinity;
+            for (const item of open) {
+                const distance = Math.hypot(item.x - player.x, item.z - player.z);
+                if (distance < bestDistance - 1e-9 || (Math.abs(distance - bestDistance) <= 1e-9 && best && item.id < best.id)) {
+                    best = item;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+
+        function ftueStageFor(state) {
+            if (state.carried === "needle") return state.nearCart ? "dropNear" : "drop";
+            if (state.carried === "straw") return state.nearSilo ? "storeNear" : "store";
+            if (!state.target) return "none";
+            const straw = state.target.type === "straw";
+            if (!state.inReach) return straw ? "moveStraw" : "move";
+            return straw ? "grabStraw" : "grab";
+        }
+
+        function ftuePulsesAction(stage) {
+            return stage === "grab" || stage === "grabStraw" || stage === "dropNear" || stage === "storeNear";
+        }
+        /* ftue:end */
+
+        let ftueDone = false;
+        let ftueUpgradeSeen = false;
 
         /* quality:start */
         const QUALITY_ORDER = ["low", "mid", "high"];
@@ -1812,6 +1965,8 @@
         }
 
         function beginLoadingUI() {
+            ftueDone = false;
+            ftueUpgradeSeen = false;
             hideMenuUI();
             setLoadProgress(0.1);
             startLoadingTips();
@@ -2504,7 +2659,7 @@
                 };
             }
 
-            function makePileDefinition(needleCount, strawCount, seed, areaIndex, center) {
+            function makePileDefinition(needleCount, strawCount, seed, areaIndex, center, options = {}) {
                 const count = clamp(Math.round(needleCount), 10, 100);
                 const strawTotal = clamp(Math.round(strawCount), 1, 3);
                 const random = makeRng(seed);
@@ -2518,7 +2673,10 @@
                 const depth = lerp(initialDepth, maximumDepth, growth);
                 const density = numberAt("pile.density", 0.86, 0.4, 1);
                 const requestedCover = clamp(Math.round(numberAt("pile.strawCover", 22, 15, 30)), 15, 30);
-                const coverCount = Math.min(count, requestedCover);
+                // Small early piles keep their hay shallow: never more than 60% of the needles cover it.
+                const coverCount = options.coverCount
+                    ? clamp(Math.round(options.coverCount), 1, count - 1)
+                    : Math.min(count, requestedCover, Math.ceil(count * 0.6));
                 const items = [];
                 const coveringIds = [];
                 // Keep every item in one small, shared footprint instead of spreading it over
@@ -2727,15 +2885,15 @@
 
             function makeFreshProgress() {
                 const areas = getSpawnAreas();
-                // A new sandbox session always begins with exactly 50 needles.
-                const initialNeedles = 50;
-                const initialStraws = clamp(Math.round(numberAt("pile.strawCount", 1, 1, 3)), 1, 3);
+                // A new player starts on a short tutorial pile: 12 needles, hay under only 4 of them,
+                // so the first hay is found well inside a minute. Later piles grow from there.
                 const activePile = makePileDefinition(
-                    initialNeedles,
-                    initialStraws,
+                    FTUE_PILE_NEEDLES,
+                    1,
                     randomSeed(),
                     0,
-                    areas[0] || { x: 0, z: 0 }
+                    areas[0] || { x: 0, z: 0 },
+                    { coverCount: FTUE_PILE_COVER }
                 );
 
                 return {
@@ -4351,9 +4509,15 @@
                     ? choices[Math.floor(Math.random() * choices.length)]
                     : current.areaIndex;
 
+                // The tutorial pile (12) steps up to 30, then 50, then grows by the configured increment.
+                const stepCount = current.needleCount < 30
+                    ? 30
+                    : current.needleCount < 50
+                        ? 50
+                        : current.needleCount + clamp(Math.round(numberAt("progression.increment", 10, 1, 50)), 1, 50);
                 const nextCount = Math.min(
                     clamp(Math.round(numberAt("progression.maxNeedles", 100, 10, 100)), 10, 100),
-                    current.needleCount + clamp(Math.round(numberAt("progression.increment", 10, 1, 50)), 1, 50)
+                    stepCount
                 );
 
                 const area = areas[nextAreaIndex] || { x: 0, z: 0 };
@@ -4409,6 +4573,8 @@
                 snapshot.sound = soundEnabled;
                 snapshot.quality = qualityChoice;
                 snapshot.autoTier = autoTier;
+                snapshot.ftueDone = ftueDone;
+                snapshot.ftueUpgradeSeen = ftueUpgradeSeen;
 
                 saveChain = saveChain
                     .catch(() => {})
@@ -4440,7 +4606,7 @@
             function rewardForPile(needleCount) {
                 const base = numberAt("progression.baseReward", 25, 0, 10000);
                 const step = numberAt("progression.rewardStep", 5, 0, 1000);
-                return Math.max(0, Math.floor(base + step * Math.floor((needleCount - 50) / 10)));
+                return Math.max(0, Math.floor(base + step * Math.floor((Math.max(50, needleCount) - 50) / 10)));
             }
 
             function getPlayerClawReach() {
@@ -4690,6 +4856,7 @@
 
             function openUpgradePanel() {
                 if (isEditMode) return;
+                ftueUpgradeSeen = true;
                 gameUI.upgradeOverlay.classList.add("is-open");
                 updateUpgradePanel();
             }
@@ -5332,6 +5499,168 @@
                 camera.lookAt(target);
             }
 
+            // First-time guidance: one arrow and one short caption, driven by the game state (no timers).
+            const ftueEls = {
+                pointer: document.getElementById("ftue-pointer"),
+                label: document.getElementById("ftue-label"),
+                wrap: document.getElementById("ftue-arrow-wrap"),
+                progress: document.getElementById("ftue-progress"),
+                joystick: document.getElementById("joystick-base"),
+                upgrade: document.getElementById("upgrade-button")
+            };
+            const ftueState = { stage: "none", startX: null, startZ: null, moved: false, postTimer: -1, label: "", chip: "" };
+
+            function ftueHide() {
+                ftueEls.pointer.classList.remove("is-visible");
+                ftueEls.progress.classList.remove("is-visible");
+                ftueEls.joystick.classList.remove("ftue-pulse");
+                gameUI.actionButton.classList.remove("ftue-pulse");
+                ftueState.stage = "none";
+            }
+
+            function finishFtue() {
+                ftueDone = true;
+                ftueHide();
+                ftueState.postTimer = 3.2;
+                saveProgress();
+            }
+
+            function updateFtue(dt) {
+                if (isEditMode || !progress || !gameReady) return;
+
+                if (ftueDone) {
+                    const price = numberAt("upgrades.prices.telescope", 20, 5, 200);
+                    const anyUpgrade = progress.upgrades.telescope || progress.upgrades.servo || progress.upgrades.scanner;
+                    if (anyUpgrade) ftueUpgradeSeen = true;
+                    const nudge = !ftueUpgradeSeen && progress.coins >= price;
+                    ftueEls.upgrade.classList.toggle("ftue-pulse", nudge && !isModalOpen());
+                    if (ftueState.postTimer > 0) {
+                        ftueState.postTimer -= dt;
+                        if (ftueState.postTimer <= 0 && nudge) showToast("Jerami pertama! Belanjakan koin di UPGRADE.", 3.6);
+                    }
+                    return;
+                }
+
+                if (progress.activePile.storedStrawIds.length > 0 || progress.totalStrawsFound > 0) {
+                    finishFtue();
+                    return;
+                }
+
+                if (isMenuOpen() || isModalOpen() || transitionPending || currentAnimation) {
+                    ftueEls.pointer.classList.remove("is-visible");
+                    gameUI.actionButton.classList.remove("ftue-pulse");
+                    return;
+                }
+
+                if (ftueState.startX === null) {
+                    ftueState.startX = playerRoot.position.x;
+                    ftueState.startZ = playerRoot.position.z;
+                }
+                if (!ftueState.moved && Math.hypot(playerRoot.position.x - ftueState.startX, playerRoot.position.z - ftueState.startZ) > 1.5) {
+                    ftueState.moved = true;
+                }
+
+                const radius = numberAt("settings.deliveryRadius", 3, 2, 5);
+                let target = null;
+                let coverLeft = 0;
+                if (!carriedItem) {
+                    const list = [];
+                    for (const item of runtimeItems.values()) {
+                        if (item.status !== "pile" || !item.mesh) continue;
+                        if (item.definition.type === "straw") {
+                            for (const id of item.definition.coveringIds || []) {
+                                const cover = runtimeItems.get(id);
+                                if (cover && cover.status === "pile") coverLeft++;
+                            }
+                        }
+                        if (!isItemOpen(item)) continue;
+                        getItemWorldPosition(item, tempVectorA);
+                        list.push({ id: item.id, type: item.definition.type, open: true, x: tempVectorA.x, z: tempVectorA.z, item });
+                    }
+                    target = ftueChooseTarget(list, playerRoot.position, selectedItemId);
+                }
+
+                const nearCart = distanceXZ(playerRoot.position, getCartWorldPosition(tempVectorB)) <= radius;
+                const nearSilo = distanceXZ(playerRoot.position, getSiloWorldPosition(tempVectorC)) <= radius;
+                const stage = ftueStageFor({
+                    carried: carriedItem ? carriedItem.definition.type : null,
+                    nearCart,
+                    nearSilo,
+                    target,
+                    inReach: !!target && isItemInReach(target.item)
+                });
+                ftueState.stage = stage;
+
+                if (stage === "none") {
+                    ftueEls.pointer.classList.remove("is-visible");
+                    return;
+                }
+
+                // In reach: choose the guided item for the player so one tap on the action button is enough.
+                if ((stage === "grab" || stage === "grabStraw") && selectedItemId !== target.id) {
+                    setSelectedItem(target.item);
+                }
+
+                if (stage === "drop" || stage === "dropNear") {
+                    getCartWorldPosition(tempVectorB).y += 2.6;
+                    tempVectorA.copy(tempVectorB);
+                } else if (stage === "store" || stage === "storeNear") {
+                    getSiloWorldPosition(tempVectorC).y += 4.6;
+                    tempVectorA.copy(tempVectorC);
+                } else {
+                    getItemWorldPosition(target.item, tempVectorA);
+                    tempVectorA.y += 0.9;
+                }
+
+                // Project to the screen; off-screen targets pin the arrow to the edge and point it that way.
+                const width = canvas.clientWidth || 720;
+                const height = canvas.clientHeight || 1280;
+                camera.updateMatrixWorld();
+                tempVectorA.project(camera);
+                const behind = tempVectorA.z > 1;
+                let sx = (tempVectorA.x * 0.5 + 0.5) * width;
+                let sy = (-tempVectorA.y * 0.5 + 0.5) * height;
+                if (behind) {
+                    sx = width - sx;
+                    sy = height - sy;
+                }
+                const left = 110;
+                const right = width - 110;
+                const top = 250;
+                const bottom = height - 340;
+                let rotation = 0;
+                if (behind || sx < left || sx > right || sy < top || sy > bottom) {
+                    const cx = width / 2;
+                    const cy = (top + bottom) / 2;
+                    const dx = sx - cx;
+                    const dy = sy - cy;
+                    const scale = Math.min((right - cx) / Math.max(1, Math.abs(dx)), (bottom - cy) / Math.max(1, Math.abs(dy)));
+                    sx = cx + dx * scale;
+                    sy = cy + dy * scale;
+                    rotation = Math.atan2(dy, dx) * 180 / Math.PI - 90;
+                }
+                ftueEls.pointer.style.transform = "translate(" + sx.toFixed(1) + "px," + (sy - 120).toFixed(1) + "px)";
+                ftueEls.wrap.style.setProperty("--ftue-rot", rotation.toFixed(1) + "deg");
+
+                const caption = FTUE_CAPTIONS[stage];
+                if (ftueState.label !== caption) {
+                    ftueState.label = caption;
+                    ftueEls.label.textContent = caption;
+                }
+                ftueEls.pointer.classList.add("is-visible");
+
+                const showChip = coverLeft > 0 && !carriedItem;
+                const chipText = "Jarum menuju jerami: " + coverLeft;
+                if (showChip && ftueState.chip !== chipText) {
+                    ftueState.chip = chipText;
+                    ftueEls.progress.textContent = chipText;
+                }
+                ftueEls.progress.classList.toggle("is-visible", showChip);
+
+                ftueEls.joystick.classList.toggle("ftue-pulse", stage === "move" && !ftueState.moved);
+                gameUI.actionButton.classList.toggle("ftue-pulse", ftuePulsesAction(stage) && !gameUI.actionButton.disabled);
+            }
+
             function updatePlay(dt) {
                 let moving = false;
 
@@ -5346,6 +5675,7 @@
                 updateCharacter(dt, moving);
                 updateCart(dt);
                 updateCamera(dt);
+                updateFtue(dt);
                 updateParticles(dt);
 
                 if (progress && progress.upgrades.scanner) {
@@ -6053,6 +6383,10 @@
                     if (typeof saved === "object") {
                         if (LANGUAGES[saved.lang]) applyLanguage(saved.lang);
                         if (saved.sound === false) soundEnabled = false;
+                        // Players who already sorted needles or found hay before the guide existed skip it.
+                        const playedBefore = Number(saved.pilesCompleted) > 0 || Number(saved.totalStrawsFound) > 0 || Number(saved.totalSortedNeedles) > 0;
+                        ftueDone = saved.ftueDone === true || (saved.ftueDone === undefined && playedBefore);
+                        ftueUpgradeSeen = saved.ftueUpgradeSeen === true || (saved.ftueUpgradeSeen === undefined && playedBefore);
                         if (QUALITY_CHOICES.includes(saved.quality)) qualityChoice = saved.quality;
                         if (QUALITY_TIERS[saved.autoTier]) autoTier = saved.autoTier;
                         applyQuality(resolveQualityTier(qualityChoice, autoTier, deviceInfo));
@@ -6101,7 +6435,7 @@
                 }
 
                 if (!saved) {
-                    pendingIntroToast = true;
+                    // The first-time guide (arrow and captions) replaces the old intro toast.
                     saveProgress();
                 }
             } else {
