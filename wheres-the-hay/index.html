@@ -1996,10 +1996,12 @@
 
         /* collide:start */
         // Pushes a point out of static props. Obstacles: { type: "circle", x, z, r } or { type: "box", x, z, hw, hd }.
-        function resolveStaticObstacles(x, z, obstacles, clearance) {
+        function resolveStaticObstacles(x, z, obstacles, clearance, y) {
             let collided = false;
             for (let pass = 0; pass < 2; pass++) {
                 for (const o of obstacles) {
+                    // A camera above an obstacle's top is not blocked by it.
+                    if (y !== undefined && o.top !== undefined && y > o.top) continue;
                     if (o.type === "box") {
                         const nearestX = Math.max(o.x - o.hw, Math.min(o.x + o.hw, x));
                         const nearestZ = Math.max(o.z - o.hd, Math.min(o.z + o.hd, z));
@@ -2041,6 +2043,65 @@
                 }
             }
             return { x, z, collided };
+        }
+
+        // First obstacle hit by the segment a -> b, grown by `margin`. Returns { t, obstacle } with t in (0, 1], or
+        // { t: 1, obstacle: null } when the way is free. A segment that starts inside an obstacle is not blocked by it.
+        function clipSegmentToObstacles(ax, az, bx, bz, obstacles, margin) {
+            const dx = bx - ax;
+            const dz = bz - az;
+            let best = 1;
+            let hit = null;
+            for (const o of obstacles) {
+                let t = Infinity;
+                if (o.type === "box") {
+                    // A segment that starts inside the margin (hugging the wall) is tested against the bare box instead.
+                    let grow = margin;
+                    if (ax > o.x - o.hw - grow && ax < o.x + o.hw + grow && az > o.z - o.hd - grow && az < o.z + o.hd + grow) grow = 0;
+                    const minX = o.x - o.hw - grow;
+                    const maxX = o.x + o.hw + grow;
+                    const minZ = o.z - o.hd - grow;
+                    const maxZ = o.z + o.hd + grow;
+                    if (ax > minX && ax < maxX && az > minZ && az < maxZ) continue;
+                    let near = 0;
+                    let far = 1;
+                    let missed = false;
+                    for (const [start, delta, low, high] of [[ax, dx, minX, maxX], [az, dz, minZ, maxZ]]) {
+                        if (Math.abs(delta) < 1e-9) {
+                            if (start < low || start > high) missed = true;
+                        } else {
+                            let t1 = (low - start) / delta;
+                            let t2 = (high - start) / delta;
+                            if (t1 > t2) [t1, t2] = [t2, t1];
+                            near = Math.max(near, t1);
+                            far = Math.min(far, t2);
+                        }
+                    }
+                    if (!missed && near <= far && near > 0) t = near;
+                } else {
+                    const fx = ax - o.x;
+                    const fz = az - o.z;
+                    let radius = o.r + margin;
+                    let c = fx * fx + fz * fz - radius * radius;
+                    if (c <= 0) {
+                        // Hugging the obstacle: test against its bare surface instead of the margin.
+                        radius = o.r;
+                        c = fx * fx + fz * fz - radius * radius;
+                    }
+                    const a = dx * dx + dz * dz;
+                    if (c <= 0 || a < 1e-12) continue;
+                    const b = 2 * (fx * dx + fz * dz);
+                    const discriminant = b * b - 4 * a * c;
+                    if (discriminant < 0) continue;
+                    const t1 = (-b - Math.sqrt(discriminant)) / (2 * a);
+                    if (t1 > 0) t = t1;
+                }
+                if (t < best) {
+                    best = t;
+                    hit = o;
+                }
+            }
+            return { t: best, obstacle: hit };
         }
         /* collide:end */
 
@@ -2556,6 +2617,7 @@
             let siloRoot = null;
             let windmillBlades = null;
             const staticObstacles = [];
+            const cameraBlockers = [];
             let staticCollisionLastFrame = false;
             let siloStoredStrawGroup = null;
             let cartNeedleMaterial = null;
@@ -2998,6 +3060,122 @@
                 return mesh;
             }
 
+            // Merges the static meshes under `root` into one mesh per material (and render order and shadow flags), so a model made of many
+            // small parts costs a few draw calls. Nodes in `keep` (moving pivots, load groups) are left alone: merge those
+            // on their own. `unify` maps a source material to a shared vertex-coloured one (each part's own colour is baked
+            // in); every other material keeps its own mesh, so textures, UVs and normals stay exactly as they were.
+            function mergeStaticMeshes(root, keep, unify) {
+                root.updateMatrixWorld(true);
+                const inverseRoot = root.matrixWorld.clone().invert();
+                const groups = new Map();
+                const sources = [];
+
+                const collect = (node) => {
+                    for (const child of node.children) {
+                        if (keep.has(child)) continue;
+                        if (!child.isMesh) {
+                            collect(child);
+                            continue;
+                        }
+                        if (Array.isArray(child.material) || !child.geometry.attributes.normal) continue;
+                        const unified = unify ? unify.get(child.material) : undefined;
+                        const material = unified || child.material;
+                        // Parts only share a mesh when material, render order and both shadow flags match, so shading is unchanged.
+                        const key = material.uuid + "|" + child.renderOrder + "|" + (child.castShadow ? 1 : 0) + (child.receiveShadow ? 1 : 0);
+                        let group = groups.get(key);
+                        if (!group) {
+                            group = { material, baked: !!unified, renderOrder: child.renderOrder, meshes: [], cast: child.castShadow, receive: child.receiveShadow };
+                            groups.set(key, group);
+                        }
+                        group.meshes.push(child);
+                        sources.push(child);
+                    }
+                };
+                collect(root);
+
+                const vector = new THREE.Vector3();
+                const matrix = new THREE.Matrix4();
+                const normalMatrix = new THREE.Matrix3();
+                const merged = [];
+
+                for (const group of groups.values()) {
+                    let vertexTotal = 0;
+                    let indexTotal = 0;
+                    let hasUv = true;
+                    for (const mesh of group.meshes) {
+                        const attributes = mesh.geometry.attributes;
+                        vertexTotal += attributes.position.count;
+                        indexTotal += mesh.geometry.index ? mesh.geometry.index.count : attributes.position.count;
+                        if (!attributes.uv) hasUv = false;
+                    }
+
+                    const positions = new Float32Array(vertexTotal * 3);
+                    const normals = new Float32Array(vertexTotal * 3);
+                    const uvs = hasUv ? new Float32Array(vertexTotal * 2) : null;
+                    const colors = group.baked ? new Float32Array(vertexTotal * 3) : null;
+                    const indices = new Uint32Array(indexTotal);
+                    let vertexOffset = 0;
+                    let indexOffset = 0;
+
+                    for (const mesh of group.meshes) {
+                        const geometry = mesh.geometry;
+                        const attributes = geometry.attributes;
+                        const count = attributes.position.count;
+                        matrix.multiplyMatrices(inverseRoot, mesh.matrixWorld);
+                        normalMatrix.getNormalMatrix(matrix);
+                        const color = group.baked ? mesh.material.color : null;
+                        for (let i = 0; i < count; i++) {
+                            const o = (vertexOffset + i) * 3;
+                            vector.fromBufferAttribute(attributes.position, i).applyMatrix4(matrix);
+                            positions[o] = vector.x;
+                            positions[o + 1] = vector.y;
+                            positions[o + 2] = vector.z;
+                            vector.fromBufferAttribute(attributes.normal, i).applyMatrix3(normalMatrix).normalize();
+                            normals[o] = vector.x;
+                            normals[o + 1] = vector.y;
+                            normals[o + 2] = vector.z;
+                            if (uvs) {
+                                uvs[(vertexOffset + i) * 2] = attributes.uv.getX(i);
+                                uvs[(vertexOffset + i) * 2 + 1] = attributes.uv.getY(i);
+                            }
+                            if (colors) {
+                                colors[o] = color.r;
+                                colors[o + 1] = color.g;
+                                colors[o + 2] = color.b;
+                            }
+                        }
+                        if (geometry.index) {
+                            for (let i = 0; i < geometry.index.count; i++) indices[indexOffset + i] = geometry.index.getX(i) + vertexOffset;
+                            indexOffset += geometry.index.count;
+                        } else {
+                            for (let i = 0; i < count; i++) indices[indexOffset + i] = vertexOffset + i;
+                            indexOffset += count;
+                        }
+                        vertexOffset += count;
+                    }
+
+                    const mergedGeometry = new THREE.BufferGeometry();
+                    mergedGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+                    mergedGeometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+                    if (uvs) mergedGeometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+                    if (colors) mergedGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+                    mergedGeometry.setIndex(new THREE.BufferAttribute(indices, 1));
+                    mergedGeometry.computeBoundingSphere();
+
+                    const mergedMesh = new THREE.Mesh(mergedGeometry, group.material);
+                    mergedMesh.castShadow = group.cast;
+                    mergedMesh.receiveShadow = group.receive;
+                    mergedMesh.renderOrder = group.renderOrder;
+                    root.add(mergedMesh);
+                    merged.push(mergedMesh);
+                }
+
+                for (const source of sources) {
+                    if (source.parent) source.parent.remove(source);
+                }
+                return merged;
+            }
+
             // Static scenery is baked into a few vertex-coloured meshes: many props, very few draw calls.
             // A colour is a hex string, or { bottom, top } for a gradient along the part's local height (-1..1).
             function createStaticBatch() {
@@ -3253,6 +3431,7 @@
                     for (const z of [-3, 3]) yard.box(0.3, 4.4 * k, 0.3, barnX + x * k, 2.2 * k, barnZ + z * k, trimColor);
                 }
                 staticObstacles.push({ type: "box", x: barnX, z: barnZ, hw: 4.6 * k, hd: 3.1 * k });
+                cameraBlockers.push({ type: "box", x: barnX, z: barnZ, hw: 4.6 * k, hd: 3.1 * k, top: 5.9 });
 
                 // Hay bales beside the barn.
                 const baleGeometry = new THREE.CylinderGeometry(0.85, 0.85, 1.3, 12);
@@ -3268,6 +3447,7 @@
                 yard.shape(new THREE.ConeGeometry(2.1, 2.8, 14), windX, 12.4, windZ, "#58464a");
                 yard.box(1.1, 2.2, 0.25, windX, 1.1, windZ - 2.4, "#4b2f22");
                 blockCircle(windX, windZ, 2.5);
+                cameraBlockers.push({ type: "circle", x: windX, z: windZ, r: 2.7, top: 12.4 });
                 const sails = createStaticBatch();
                 sails.shape(sphereGeometry, 0, 0, 0, "#4b2f22", 0.55, 0.55, 0.55);
                 for (let k = 0; k < 4; k++) {
@@ -3288,6 +3468,7 @@
                     yard.shape(crownGeometry, oakX + x, y, oakZ + z, color, size, size, size);
                 }
                 blockCircle(oakX, oakZ, 1.3);
+                cameraBlockers.push({ type: "circle", x: oakX, z: oakZ, r: 4.8, top: 9.8 });
 
                 // Arko's sewing bench near the starting pad (turned 0.25 rad) and barrels by the west fence.
                 const benchX = -5.5;
@@ -3590,6 +3771,35 @@
                 carryMount = new THREE.Group();
                 carryMount.position.set(0, 0, 1.14);
                 clawAnchor.add(carryMount);
+
+                // Bake the ~80 small parts into a few meshes per moving piece: same look, far fewer draw calls.
+                // The jacket colour (set from the config), the eye catchlights and the transparent blush keep their own materials.
+                const bakedMatte = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.76, metalness: 0.02 });
+                const bakedGloss = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.08 });
+                const bakedMetal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 });
+                const unifyLimb = new Map();
+                for (const material of [
+                    pantsMaterial, bootMaterial, skinMaterial, gloveMaterial, hairMaterial, faceMaterial, browMaterial,
+                    hatMaterial, hatHighlightMaterial, uniformAccentMaterial, seamMaterial, packMaterial, packLightMaterial,
+                    mouthMaterial, gripMaterial, rubberGripMaterial
+                ]) {
+                    unifyLimb.set(material, bakedMatte);
+                }
+                unifyLimb.set(metalMaterial, bakedMetal);
+                unifyLimb.set(metalHighlight, bakedMetal);
+                const unifyBody = new Map(unifyLimb);
+                unifyBody.set(faceMaterial, bakedGloss);
+                unifyBody.set(eyeWhiteMaterial, bakedGloss);
+                unifyBody.set(irisMaterial, bakedGloss);
+
+                mergeStaticMeshes(characterModel, new Set([leftLegPivot, rightLegPivot, leftArmPivot, rightArmPivot]), unifyBody);
+                mergeStaticMeshes(leftLegPivot, new Set(), unifyLimb);
+                mergeStaticMeshes(rightLegPivot, new Set(), unifyLimb);
+                mergeStaticMeshes(leftArmPivot, new Set([clawAnchor]), unifyLimb);
+                mergeStaticMeshes(rightArmPivot, new Set(), unifyLimb);
+                mergeStaticMeshes(clawAnchor, new Set([jawLeft, jawRight, carryMount]), unifyLimb);
+                mergeStaticMeshes(jawLeft, new Set(), unifyLimb);
+                mergeStaticMeshes(jawRight, new Set(), unifyLimb);
 
                 return {
                     pantsMaterial,
@@ -3949,6 +4159,12 @@
                 siloRoot.add(siloStoredStrawGroup);
                 siloStrawMaterial = makeMaterial("#b98738", { roughness: 0.9 });
                 siloStrawLightMaterial = makeMaterial("#d4ac5d", { roughness: 0.88 });
+
+                // Bake the cart and the silo: planks, straps and rivets become one mesh per material. The wheels turn,
+                // so each wheel is merged on its own; the load group stays empty and is filled later.
+                mergeStaticMeshes(cartRoot, new Set([...cartWheels, cartLoadGroup]), null);
+                for (const wheel of cartWheels) mergeStaticMeshes(wheel, new Set(), null);
+                mergeStaticMeshes(siloRoot, new Set([siloStoredStrawGroup]), null);
 
                 // Assign separate raycast targets so tapping the silo never gets mistaken for the cart.
                 siloRoot.traverse((object) => {
@@ -5839,7 +6055,24 @@
                     target.z - Math.cos(cameraYaw) * horizontal
                 );
 
+                // Keep the camera out of the barn, windmill and oak: pull it in before whatever blocks the view of the player.
+                const clip = clipSegmentToObstacles(target.x, target.z, desired.x, desired.z, cameraBlockers, 0.4);
+                if (clip.t < 1) {
+                    const reach = Math.max(0.001, Math.hypot(desired.x - target.x, desired.z - target.z));
+                    const keep = Math.max(clip.t, Math.min(1, 1.6 / reach));
+                    desired.x = target.x + (desired.x - target.x) * keep;
+                    desired.z = target.z + (desired.z - target.z) * keep;
+                    // Squeezed against the wall: rise above it and look down on the player instead of going through it.
+                    desired.y = keep > clip.t
+                        ? Math.max(desired.y, clip.obstacle.top + 0.6)
+                        : desired.y + (1 - keep) * 2;
+                }
+
                 camera.position.lerp(desired, smoothFactor(dt, 4.5));
+                // Smoothing can swing through a wall for a frame: never finish a frame inside one (unless above it).
+                const outside = resolveStaticObstacles(camera.position.x, camera.position.z, cameraBlockers, 0.4, camera.position.y);
+                camera.position.x = outside.x;
+                camera.position.z = outside.z;
                 camera.lookAt(target);
             }
 
