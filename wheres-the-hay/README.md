@@ -102,6 +102,11 @@ Pure helpers live between `/* retention:start */` and `/* retention:end */`.
 - Leaderboard: the board now ranks the fastest pile (`sort_ascending: true`): score = centiseconds per needle, only for piles of 30+ needles,
   submitted only when it beats the player's own best (`progress.bestPile`). The pile clock runs whether or not the optional timer chip is on.
 
+## Controls: PC and mobile kept apart
+- PC: WASD/arrows walk, E acts, U opens upgrades, Esc closes a panel, left-drag turns the camera (6 px tap slop), wheel zooms. Ctrl/Cmd/Alt combinations are left to the browser.
+- Mobile: floating joystick (shown only when `shouldUseTouchControls`), drag on the world turns the camera (12 px tap slop), tap selects. A cancelled touch is never a tap, a second finger cannot steal a drag.
+- Shared: stick and keys add up and are clamped to full speed; an open panel blocks walking, E and U; held keys are released on blur or tab hide; no context menu over the game. Start hint follows the device. Tested by `tests/controls.test.mjs`.
+
 ## Economy balance (prompt 5)
 - Hay reward: `baseReward` 25 + `rewardStep` 6 per 10 needles above 30 (`rewardForPile`): piles of 12, 30, 50, 60 ... 100 pay 25, 25, 37, 43, 49, 55, 61, 67.
 - Income per pile also counts Bu Rini (up to 12 needles at 1 coin) and, for quick players, the time bonus (10) and combo coins.

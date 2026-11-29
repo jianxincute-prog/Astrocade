@@ -1966,6 +1966,8 @@
             "Cakar Teleskopik dipasang!": { en: "Telescopic Claw installed!", ar: "تم تركيب المخلب المتمدد!" },
             "Servo Cepat dipasang!": { en: "Fast Servo installed!", ar: "تم تركيب المحرّك السريع!" },
             "Lensa Pemindai aktif!": { en: "Scanner Lens active!", ar: "عدسة الماسح تعمل!" },
+            "Gerak dengan stik · ketuk jarum terbuka untuk memilih.": { en: "Move with the stick · tap an open needle to select it.", ar: "تحرّك بالعصا · اضغط على إبرة مكشوفة لاختيارها." },
+            "WASD atau panah untuk jalan · klik jarum terbuka · E aksi · U upgrade.": { en: "WASD or arrows to walk · click an open needle · E action · U upgrades.", ar: "WASD أو الأسهم للمشي · انقر على إبرة مكشوفة · E للإجراء · U للترقيات." },
             "Gerak dengan stik atau WASD · ketuk jarum terbuka untuk memilih.": { en: "Move with the stick or WASD · tap an open needle to select it.", ar: "تحرّك بالعصا أو WASD · اضغط على إبرة مكشوفة لاختيارها." },
             "Jerami masih tertutup. Singkirkan jarum di atasnya.": { en: "The hay is still covered. Clear the needles on top.", ar: "القش ما زال مغطى. أزل الإبر التي فوقه." },
             "Jarum itu masih tertutup benda lain.": { en: "That needle is still covered by others.", ar: "هذه الإبرة ما زالت مغطاة بغيرها." },
@@ -3226,6 +3228,8 @@
             const PLAYER_LIMIT = MAP_PLAYER_LIMIT;
             const canvasHeightEdit = 800;
             const cleanup = [];
+            // True on touch devices (joystick shown); picks the hint text and keeps keyboard and touch hints apart.
+            let touchControls = false;
             let destroyed = false;
             let animationFrame = 0;
             let lastFrameTime = 0;
@@ -8598,8 +8602,11 @@
                 }
 
                 if (!gameReady) return;
+                // A second finger on the world never steals the first one's drag.
+                if (worldPointer && worldPointer.pointerId !== event.pointerId) return;
 
                 worldPointer = {
+                    touch: event.pointerType !== "mouse",
                     pointerId: event.pointerId,
                     startX: event.clientX,
                     startY: event.clientY,
@@ -8629,7 +8636,8 @@
                     event.clientY - worldPointer.startY
                 );
 
-                if (totalDistance > 7) worldPointer.dragged = true;
+                // A finger wobbles more than a mouse: 12 px of travel still counts as a tap on touch, 6 px with a mouse.
+                if (totalDistance > (worldPointer.touch ? 12 : 6)) worldPointer.dragged = true;
 
                 if (worldPointer.dragged) {
                     cameraYaw += dx * 0.0072;
@@ -8639,6 +8647,16 @@
 
                 worldPointer.lastX = event.clientX;
                 worldPointer.lastY = event.clientY;
+            }
+
+            // A cancelled touch (browser gesture, call, notification) is not a tap: drop it without selecting anything.
+            function onCanvasPointerCancel(event) {
+                if (isEditMode && editDragIndex >= 0) {
+                    editDragIndex = -1;
+                    syncEditMarkers();
+                    return;
+                }
+                if (worldPointer && worldPointer.pointerId === event.pointerId) worldPointer = null;
             }
 
             function onCanvasPointerUp(event) {
@@ -8752,8 +8770,18 @@
                 if (isEditMode) return;
                 if (isMenuOpen()) return;
                 if (event.target && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
+                // Browser shortcuts (Ctrl+S, Ctrl+A, Cmd+W, Alt+D ...) are never taken over by the game.
+                if (event.ctrlKey || event.metaKey || event.altKey) return;
 
                 const key = String(event.key || "").toLowerCase();
+                if (key === "escape" && isModalOpen()) {
+                    event.preventDefault();
+                    closeUpgradePanel();
+                    closeLeaderboard();
+                    return;
+                }
+                // Behind an open panel the world must not react to the keyboard (no walking, no E, no second U).
+                if (isModalOpen()) return;
                 const movementKeys = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"];
 
                 if (movementKeys.includes(key)) {
@@ -8905,7 +8933,7 @@
                 buildFreshPilesAndPlayer();
                 gameUI.actionButton.disabled = true;
 
-                const supportsTouch = (() => {
+                const supportsTouch = touchControls = (() => {
                     try {
                         if (window.lib && typeof window.lib.shouldUseTouchControls === "function") {
                             return !!window.lib.shouldUseTouchControls();
@@ -8942,7 +8970,10 @@
             listen(canvas, "pointerdown", onCanvasPointerDown);
             listen(canvas, "pointermove", onCanvasPointerMove);
             listen(canvas, "pointerup", onCanvasPointerUp);
-            listen(canvas, "pointercancel", onCanvasPointerUp);
+            listen(canvas, "pointercancel", onCanvasPointerCancel);
+            listen(canvas, "lostpointercapture", onCanvasPointerCancel);
+            listen(gameWorld, "contextmenu", (event) => { if (!isEditMode) event.preventDefault(); });
+            listen(document, "visibilitychange", () => { if (document.hidden) clearInputs(); });
             listen(canvas, "wheel", onWheel, { passive: false });
 
             listen(gameUI.joystickBase, "pointerdown", onJoystickPointerDown);
@@ -8954,6 +8985,8 @@
             listen(gameUI.actionButton, "click", () => {
                 unlockAudio();
                 doAction();
+                // Keep Space/Enter from pressing the button again after a mouse click.
+                gameUI.actionButton.blur();
             });
 
             listen(document.getElementById("upgrade-button"), "click", () => {
@@ -8977,7 +9010,9 @@
                 menuScreen.classList.remove("is-visible");
                 if (pendingIntroToast) {
                     pendingIntroToast = false;
-                    showToast("Gerak dengan stik atau WASD · ketuk jarum terbuka untuk memilih.", 4);
+                    showToast(touchControls
+                        ? "Gerak dengan stik · ketuk jarum terbuka untuk memilih."
+                        : "WASD atau panah untuk jalan · klik jarum terbuka · E aksi · U upgrade.", 4);
                 }
             });
 
