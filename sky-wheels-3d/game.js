@@ -75,6 +75,8 @@ function createUI() {
     langList: document.getElementById('lang-list'),
     btnCloseLang: document.getElementById('btn-close-lang'),
     btnPause: document.getElementById('btn-pause'),
+    joystick: document.getElementById('joystick'),
+    joyKnob: document.getElementById('joy-knob'),
     hudCombo: document.getElementById('hud-combo'),
     comboFill: document.getElementById('combo-fill'),
     toast: document.getElementById('toast'),
@@ -519,6 +521,7 @@ async function run(mode = 'play') {
     ftueStage = stage;
     ftueStageTime = 0;
     ui.setHint(stage === 'done' ? '' : ftueText(stage));
+    ui.pulseButton(ui.el.joystick, stage === 'steer' && IS_TOUCH);
     ui.pulseButton(ui.el.btnJump, stage === 'jump' && IS_TOUCH);
     ui.pulseButton(ui.el.btnBoost, stage === 'boost' && IS_TOUCH);
   }
@@ -571,9 +574,17 @@ async function run(mode = 'play') {
   // Input state
   const keys = { left: false, right: false, boost: false, jump: false };
   let touchSteer = 0;
+  let joySteer = 0;
   let touchBoosting = false;
   let dragPointerId = null;
   let dragLastX = 0;
+  let joyPointerId = null;
+
+  function releaseJoystick() {
+    joyPointerId = null;
+    joySteer = 0;
+    ui.el.joyKnob.style.transform = 'translateX(0px)';
+  }
 
   function clearCourse() {
     for (const b of bundles) world.removeSegmentBundle(b);
@@ -641,6 +652,8 @@ async function run(mode = 'play') {
     ftueBoostedInStage = false;
     ui.pulseButton(ui.el.btnJump, false);
     ui.pulseButton(ui.el.btnBoost, false);
+    ui.pulseButton(ui.el.joystick, false);
+    releaseJoystick();
     ui.setHint('');
     ftueStage = 'done';
     rig.root.position.set(px, py, pz);
@@ -677,7 +690,7 @@ async function run(mode = 'play') {
     }
     audio.playSfx(reason === 'fall' ? 'sfx_fall' : 'sfx_hit');
     world.spawnBurst(px, py + 0.6, pz, 0xffffff, 14);
-    rig.triggerRagdoll(touchSteer * 6, vy, -speed, cfg.settings.gravity);
+    rig.triggerRagdoll((joySteer || touchSteer) * 6, vy, -speed, cfg.settings.gravity);
   }
 
   // Adds this run's coins (and checkpoint bonuses) to the wallet; safe to call repeatedly.
@@ -792,6 +805,7 @@ async function run(mode = 'play') {
     if (gameState !== 'playing') return;
     gameState = 'paused';
     ui.showPause(true);
+    releaseJoystick();
     audio.pauseBgm();
     if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.stop();
   }
@@ -961,7 +975,34 @@ async function run(mode = 'play') {
   ui.el.btnBoost.addEventListener('pointercancel', endBoost);
   ui.el.btnBoost.addEventListener('pointerleave', endBoost);
 
-  // Drag steering on canvas
+  // Visible joystick (bottom-left): horizontal, analog steering with a small dead zone.
+  const JOY_TRAVEL = 62;
+  function setJoystick(clientX) {
+    const rect = ui.el.joystick.getBoundingClientRect();
+    const dx = clamp(clientX - (rect.left + rect.width / 2), -JOY_TRAVEL, JOY_TRAVEL);
+    const raw = dx / JOY_TRAVEL;
+    joySteer = Math.abs(raw) < 0.12 ? 0 : Math.sign(raw) * ((Math.abs(raw) - 0.12) / 0.88);
+    ui.el.joyKnob.style.transform = `translateX(${dx}px)`;
+  }
+  ui.el.joystick.onpointerdown = (e) => {
+    e.stopPropagation();
+    if (joyPointerId !== null) return;
+    joyPointerId = e.pointerId;
+    try {
+      ui.el.joystick.setPointerCapture(e.pointerId);
+    } catch {
+      // capture is optional
+    }
+    setJoystick(e.clientX);
+  };
+  ui.el.joystick.onpointermove = (e) => {
+    if (e.pointerId === joyPointerId) setJoystick(e.clientX);
+  };
+  ui.el.joystick.onpointerup = ui.el.joystick.onpointercancel = (e) => {
+    if (e.pointerId === joyPointerId) releaseJoystick();
+  };
+
+  // Drag steering on canvas (fallback)
   const canvas = world.renderer.domElement;
   function onPointerDown(e) {
     if (gameState !== 'playing') return;
@@ -1115,7 +1156,7 @@ async function run(mode = 'play') {
     });
 
     const kbSteer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    const steerInput = clamp(kbSteer !== 0 ? kbSteer : touchSteer, -1, 1);
+    const steerInput = clamp(kbSteer !== 0 ? kbSteer : joySteer !== 0 ? joySteer : touchSteer, -1, 1);
     const steer = computeSteering({
       steerInput,
       lateralSpeed: 10.5,

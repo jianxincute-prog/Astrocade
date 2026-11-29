@@ -38,5 +38,8 @@ Coins from each run are banked into a wallet (checkpoint bonuses count too, but 
 - Perfect landing (centre of a plank after >=0.35s in the air): x1.5 score from distance and coins for 3s.
 - Biomes every 500 m (sunny -> sunset -> neon, starting from the creator's theme; toggle with Auto Biome); the neon biome crossfades to a second music track.
 
+## Controls
+Visible joystick (bottom-left) steers left/right with an analog dead zone; JUMP sits above BOOST on the right. Keyboard: A/D or arrows, Space, W. Dragging the canvas still steers as a fallback.
+
 ## Polish
 Revive once per run for 40 coins (5s prompt, back on the last solid plank with 2.2s of grace; only after 50 m). Pause (button, Esc/P, or when the tab hides). Boost widens the field of view and shakes the camera slightly. Speed trail behind the wheels. Share button on the game-over card (`lib.share`).
