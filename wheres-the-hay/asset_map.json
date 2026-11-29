@@ -1,0 +1,80 @@
+{
+  "yard_ambience_loop": {
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/yard_ambience_loop_67bf1d67-5a92-4cbc-8604-f07f9db2fc9d.mp3",
+    "type": "audio",
+    "prompt": "Continuous 30-second loop of a peaceful outdoor yard environment. Soft wind whispering through grass and leaves, subtle distant birds chirping, warm and calm atmosphere. No human voices, no music, no harsh noises. Gentle and immersive high-quality field recording style.",
+    "description": "Relaxing outdoor background ambience for the junk collection yard.",
+    "subtype": "effect",
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "duration_secs": 30.0,
+    "loop": true,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/yard_ambience_loop_67bf1d67-5a92-4cbc-8604-f07f9db2fc9d.ogg",
+    "animation": null
+  },
+  "claw_pickup_sfx": {
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/claw_pickup_sfx_e4597ecd-6868-4677-9ed6-3e6b575b5c86.mp3",
+    "type": "audio",
+    "prompt": "Short, satisfying mechanical claw grab sound effect. A small spring-loaded click followed by a light metallic clink. Toy-like aesthetic, soft and tactile, non-aggressive, 0.5s duration with clean tail.",
+    "description": "Mechanical click sound when the claw grabs an object.",
+    "subtype": "effect",
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "duration_secs": 1.69,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/claw_pickup_sfx_e4597ecd-6868-4677-9ed6-3e6b575b5c86.ogg",
+    "animation": null
+  },
+  "needle_cart_sfx": {
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/needle_cart_sfx_a5953755-961c-4986-b676-bfeb5c807035.mp3",
+    "type": "audio",
+    "prompt": "Short sound effect of a small metal needle falling into a pile of metal. Light metallic clinks, airy drop sound, clear but muted high frequencies to prevent ear fatigue. Satisfying tactile feedback for sorting.",
+    "description": "Sound of a metal needle being dropped into the cart.",
+    "subtype": "effect",
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "duration_secs": 1.66,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/needle_cart_sfx_a5953755-961c-4986-b676-bfeb5c807035.ogg",
+    "animation": null
+  },
+  "straw_found_sfx": {
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/straw_found_sfx_9d211f5c-5c31-4b93-9a27-419528ecfadf.mp3",
+    "type": "audio",
+    "prompt": "Warm and cheerful small bell chime fanfare for a discovery. High-pitched but mellow tone, 1.5s duration with a shimmering reverb tail. Sounds like a rewarding 'aha!' moment in a casual game.",
+    "description": "Positive discovery chime for finding the hidden straw.",
+    "subtype": "effect",
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "duration_secs": 1.27,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/straw_found_sfx_9d211f5c-5c31-4b93-9a27-419528ecfadf.ogg",
+    "animation": null
+  },
+  "coin_reward_sfx": {
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/coin_reward_sfx_7e302407-fdb0-4111-b17f-87a51e06eb16.mp3",
+    "type": "audio",
+    "prompt": "Two or three quick, clean, and light metallic coin clinks. Organic sound of small gold coins touching, soft and rewarding, not overly loud or arcade-style. Very brief and crisp.",
+    "description": "Soft coin jingle when the player earns currency.",
+    "subtype": "effect",
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "duration_secs": 1.57,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/coin_reward_sfx_7e302407-fdb0-4111-b17f-87a51e06eb16.ogg",
+    "animation": null
+  },
+  "upgrade_sfx": {
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/upgrade_sfx_ced2bd6a-9ab9-4377-9680-70266deeb094.mp3",
+    "type": "audio",
+    "prompt": "A rising mechanical servo whirring sound followed by a solid 'clunk' confirmation click. Conveys a sense of technical improvement and machine activation. Professional and satisfying UI feedback.",
+    "description": "Mechanical sound for purchasing a tool upgrade.",
+    "subtype": "effect",
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "duration_secs": 2.35,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/upgrade_sfx_ced2bd6a-9ab9-4377-9680-70266deeb094.ogg",
+    "animation": null
+  }
+}

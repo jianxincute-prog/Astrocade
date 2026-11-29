@@ -1577,6 +1577,15 @@
 
                     <div class="upgrade-row">
                         <div class="upgrade-copy">
+                            <div class="upgrade-name">Tongkat Magnet</div>
+                            <div class="upgrade-description" id="magnet-desc"></div>
+                            <div class="upgrade-cost" id="cost-magnet"></div>
+                        </div>
+                        <button class="soft-button buy-button" type="button" data-buy="magnet">BELI</button>
+                    </div>
+
+                    <div class="upgrade-row">
+                        <div class="upgrade-copy">
                             <div class="upgrade-name">Gerobak Jarum</div>
                             <div class="upgrade-description" id="cart-upgrade-desc"></div>
                             <div class="upgrade-cost" id="cart-capacity-status"></div>
@@ -1846,6 +1855,18 @@
             "Lapisan jerami": { en: "Hay layer", ar: "طبقة القش" },
             "Pengatur waktu": { en: "Timer", ar: "المؤقت" },
             "Penjepit Ganda": { en: "Double Tongs", ar: "الملقط المزدوج" },
+            "Tongkat Magnet": { en: "Magnet Wand", ar: "عصا المغناطيس" },
+            "Menarik 3-4 jarum satu lapisan sekaligus, tapi lebih lambat. Menggantikan cakar.": { en: "Pulls 3-4 needles of one layer at once, but slower. Replaces the claw.", ar: "تسحب 3-4 إبر من طبقة واحدة معًا لكن ببطء أكبر. تحل محل المخلب." },
+            "Tersedia mulai tumpukan 5.": { en: "Available from pile 5.", ar: "متاح من الكومة 5." },
+            "Sedang dipakai.": { en: "In use.", ar: "قيد الاستخدام." },
+            "Siap dipakai.": { en: "Ready to use.", ar: "جاهزة للاستخدام." },
+            "PAKAI MAGNET": { en: "USE MAGNET", ar: "استخدم المغناطيس" },
+            "Alat diganti: Tongkat Magnet.": { en: "Tool switched: Magnet Wand.", ar: "تم تغيير الأداة: عصا المغناطيس." },
+            "Tongkat Magnet dipasang! Menarik 3-4 jarum satu lapisan.": { en: "Magnet Wand installed! It pulls 3-4 needles of one layer.", ar: "تم تركيب عصا المغناطيس! تسحب 3-4 إبر من طبقة واحدة." },
+            "Tongkat Magnet terbuka mulai tumpukan 5.": { en: "Magnet Wand unlocks from pile 5.", ar: "تُفتح عصا المغناطيس من الكومة 5." },
+            "Koin belum cukup untuk tongkat ini.": { en: "Not enough coins for this wand.", ar: "لا تكفي العملات لهذه العصا." },
+            "3 jarum tersimpan di Gerobak Arko.": { en: "3 needles stored in Arko's Cart.", ar: "خُزّنت 3 إبر في عربة أركو." },
+            "4 jarum tersimpan di Gerobak Arko.": { en: "4 needles stored in Arko's Cart.", ar: "خُزّنت 4 إبر في عربة أركو." },
             "Mengambil 2 jarum berdekatan sekaligus. Menggantikan cakar.": { en: "Grabs 2 neighbouring needles at once. Replaces the claw.", ar: "يلتقط إبرتين متجاورتين معًا. يحل محل المخلب." },
             "Tersedia mulai tumpukan 3.": { en: "Available from pile 3.", ar: "متاح من الكومة 3." },
             "Alat aktif: Penjepit Ganda.": { en: "Active tool: Double Tongs.", ar: "الأداة الحالية: الملقط المزدوج." },
@@ -2839,33 +2860,42 @@
         /* retention:end */
 
         /* tools:start */
-        // Tools replace the claw. The double tongs take two neighbouring needles in one grab.
+        // Tools replace the claw (one active). Each grab takes the chosen needle plus up to `extra` neighbours.
         const TONGS_PRICE = 60;
-        const TONGS_FIRST_PILE = 3;
-        const TONGS_PARTNER_RADIUS = 1.0;
+        const MAGNET_PRICE = 110;
+        const TOOL_SPECS = {
+            claw: { extra: 0, radius: 0, sameLayer: false, pickupSlow: 1, storeSlow: 1, firstPile: 1 },
+            // Double tongs: one neighbour within 1.0, from pile 3.
+            tongs: { extra: 1, radius: 1.0, sameLayer: false, pickupSlow: 1, storeSlow: 1, firstPile: 3 },
+            // Magnet wand: up to three neighbours of the same layer within 1.5, slower, from pile 5.
+            magnet: { extra: 3, radius: 1.5, sameLayer: true, pickupSlow: 1.7, storeSlow: 1.3, firstPile: 5 }
+        };
+        const TOOL_NAMES = { claw: "Cakar", tongs: "Penjepit Ganda", magnet: "Tongkat Magnet" };
 
-        // Tongs are sold from the third pile on (pile number = piles finished + 1).
-        function toolUnlocked(pilesCompleted) {
-            return pilesCompleted + 1 >= TONGS_FIRST_PILE;
+        // Tools are sold from a pile on (pile number = piles finished + 1).
+        function toolIsUnlocked(tool, pilesCompleted) {
+            const spec = TOOL_SPECS[tool];
+            return !!spec && pilesCompleted + 1 >= spec.firstPile;
         }
 
-        // The pair only goes in the cart whole: room for both, otherwise the grab takes a single needle.
-        function tongsPairFits(stock, capacity) {
-            return stock + 2 <= capacity;
+        // How many extra needles fit in the cart next to the one grabbed (0 when only a single needle fits).
+        function extrasThatFit(stock, capacity, maxExtra) {
+            return Math.max(0, Math.min(maxExtra, capacity - stock - 1));
         }
 
-        // The closest candidate (plain {x, z} objects) within `radius` of the primary needle, or null.
-        function pickPartner(primary, candidates, radius) {
-            let best = null;
-            let bestDistance = Infinity;
-            for (const candidate of candidates) {
+        // The nearest candidates (plain {x, z, layer} objects) within `radius` of the primary needle, closest first, at most `count`.
+        // With sameLayer only needles of the primary's layer qualify.
+        function pickPartners(primary, candidates, radius, count, sameLayer) {
+            if (count <= 0) return [];
+            const ranked = [];
+            candidates.forEach((candidate, index) => {
                 const distance = Math.hypot(candidate.x - primary.x, candidate.z - primary.z);
-                if (distance <= radius && distance < bestDistance) {
-                    best = candidate;
-                    bestDistance = distance;
-                }
-            }
-            return best;
+                if (distance > radius) return;
+                if (sameLayer && candidate.layer !== primary.layer) return;
+                ranked.push({ candidate, distance, index });
+            });
+            ranked.sort((a, b) => a.distance - b.distance || a.index - b.index);
+            return ranked.slice(0, count).map((entry) => entry.candidate);
         }
         /* tools:end */
 
@@ -3433,8 +3463,9 @@
             let gameReady = false;
             let selectedItemId = null;
             let carriedItem = null;
-            let carriedPartner = null;
+            let carriedPartners = [];
             let tongsParts = [];
+            let magnetParts = [];
             let appliedTool = "";
             let currentAnimation = null;
             let transitionPending = false;
@@ -3834,7 +3865,8 @@
                         telescope: !!rawUpgrades.telescope,
                         servo: !!rawUpgrades.servo,
                         scanner: !!rawUpgrades.scanner,
-                        tongs: !!rawUpgrades.tongs
+                        tongs: !!rawUpgrades.tongs,
+                        magnet: !!rawUpgrades.magnet
                     },
                     totalSortedNeedles: Math.max(0, Math.floor(Number(raw.totalSortedNeedles) || 0)),
                     totalStrawsFound,
@@ -3848,7 +3880,7 @@
                         : (activePile.removedNeedleIds ? activePile.removedNeedleIds.length : 0),
                     pileSold: clamp(Math.floor(Number(raw.pileSold) || 0), 0, 100000),
                     cartLevel: clamp(Math.floor(Number(raw.cartLevel) || 0), 0, 3),
-                    tool: raw.tool === "tongs" && rawUpgrades.tongs ? "tongs" : "claw",
+                    tool: (raw.tool === "tongs" || raw.tool === "magnet") && rawUpgrades[raw.tool] ? raw.tool : "claw",
                     cosmetics: cosmeticsNormalize(raw.cosmetics),
                     daily: dailyNormalize(raw.daily, dayKeyFor(new Date())),
                     bestPile: Math.max(0, Math.floor(Number(raw.bestPile) || 0)),
@@ -3889,7 +3921,8 @@
                         telescope: false,
                         servo: false,
                         scanner: false,
-                        tongs: false
+                        tongs: false,
+                        magnet: false
                     },
                     totalSortedNeedles: 0,
                     totalStrawsFound: 0,
@@ -4659,6 +4692,21 @@
                 tongsParts = [tongsGroup, tongsJawL, tongsJawR];
                 for (const part of tongsParts) part.visible = false;
 
+                // Magnet wand: a red and blue horseshoe magnet with white pole tips at the end of the shaft (the jaws are hidden). Hidden until equipped.
+                const magnetRed = makeMaterial("#d8433b", { roughness: 0.45, metalness: 0.3 });
+                const magnetBlue = makeMaterial("#3d8fe8", { roughness: 0.45, metalness: 0.3 });
+                const magnetTip = makeMaterial("#f4f4f4", { roughness: 0.35, metalness: 0.5 });
+                const magnetGroup = new THREE.Group();
+                magnetGroup.position.set(0, 0, 0.79);
+                clawAnchor.add(magnetGroup);
+                makeBox(magnetGroup, 0.34, 0.12, 0.08, metalHighlight, 0, 0, -0.02);
+                makeBox(magnetGroup, 0.09, 0.12, 0.3, magnetRed, -0.125, 0, 0.17);
+                makeBox(magnetGroup, 0.09, 0.12, 0.3, magnetBlue, 0.125, 0, 0.17);
+                makeBox(magnetGroup, 0.095, 0.125, 0.07, magnetTip, -0.125, 0, 0.35);
+                makeBox(magnetGroup, 0.095, 0.125, 0.07, magnetTip, 0.125, 0, 0.35);
+                magnetParts = [magnetGroup];
+                for (const part of magnetParts) part.visible = false;
+
                 carryMount = new THREE.Group();
                 carryMount.position.set(0, 0, 1.14);
                 clawAnchor.add(carryMount);
@@ -4704,10 +4752,10 @@
                 mergeStaticMeshes(rightLegPivot, new Set(), unifyLimb);
                 mergeStaticMeshes(leftArmPivot, new Set([clawAnchor]), unifyLimb);
                 mergeStaticMeshes(rightArmPivot, new Set(), unifyLimb);
-                mergeStaticMeshes(clawAnchor, new Set([jawLeft, jawRight, carryMount, skinGroups[0], tongsGroup]), unifyLimb);
+                mergeStaticMeshes(clawAnchor, new Set([jawLeft, jawRight, carryMount, skinGroups[0], tongsGroup, magnetGroup]), unifyLimb);
                 mergeStaticMeshes(jawLeft, new Set([skinGroups[1], tongsJawL]), unifyLimb);
                 mergeStaticMeshes(jawRight, new Set([skinGroups[2], tongsJawR]), unifyLimb);
-                for (const group of [strawHatGroup, ...skinGroups, ...tongsParts]) mergeStaticMeshes(group, new Set(), null);
+                for (const group of [strawHatGroup, ...skinGroups, ...tongsParts, ...magnetParts]) mergeStaticMeshes(group, new Set(), null);
 
                 return {
                     pantsMaterial,
@@ -6383,7 +6431,7 @@
                 transitionPending = false;
                 transitionTimer = 0;
                 carriedItem = null;
-                carriedPartner = null;
+                carriedPartners = [];
                 currentAnimation = null;
                 selectedItemId = null;
 
@@ -6930,33 +6978,35 @@
                 return 1 - Math.pow(1 - t, 3);
             }
 
-            // ---- tools: the double tongs ----
+            // ---- tools: double tongs and magnet wand ----
             function carriedCount() {
-                return carriedItem && carriedItem.definition.type === "needle" ? 1 + (carriedPartner ? 1 : 0) : 0;
+                return carriedItem && carriedItem.definition.type === "needle" ? 1 + carriedPartners.length : 0;
             }
 
             function carriedHeavy() {
-                return (carriedItem && carriedItem.definition.trait === "heavy") || (carriedPartner && carriedPartner.definition.trait === "heavy");
+                return (carriedItem && carriedItem.definition.trait === "heavy") || carriedPartners.some((mate) => mate.definition.trait === "heavy");
             }
 
-            // The cart cannot take everything in hand (one needle, or a pair from the tongs).
+            // The cart cannot take everything in hand (one needle, or a group from the tongs or the magnet).
             function cartBlocksCarried() {
                 return !!progress && progress.cartNeedles + Math.max(1, carriedCount()) > getCartCapacity();
             }
 
-            // The tongs' second needle: the nearest open, free needle beside the first one, within reach and with room in the cart.
-            function choosePartner(primary) {
-                if (!progress || progress.tool !== "tongs" || primary.definition.type !== "needle") return null;
-                if (!tongsPairFits(progress.cartNeedles, getCartCapacity())) return null;
+            // The extra needles a tool takes along: the nearest open, free neighbours of the grabbed one, within reach and
+            // with room in the cart (the magnet only takes needles of the same layer).
+            function choosePartners(primary) {
+                if (!progress || primary.definition.type !== "needle") return [];
+                const spec = TOOL_SPECS[progress.tool];
+                const count = spec ? extrasThatFit(progress.cartNeedles, getCartCapacity(), spec.extra) : 0;
+                if (count <= 0) return [];
                 const candidates = [];
                 for (const other of runtimeItems.values()) {
                     if (other === primary || other.definition.type !== "needle" || other.status !== "pile" || !other.mesh) continue;
                     if (other.definition.trait === "tangled" && !other.loosened) continue;
                     if (!isNeedleOpen(other) || !isItemInReach(other)) continue;
-                    candidates.push({ x: other.definition.x, z: other.definition.z, item: other });
+                    candidates.push({ x: other.definition.x, z: other.definition.z, layer: other.definition.layer, item: other });
                 }
-                const best = pickPartner(primary.definition, candidates, TONGS_PARTNER_RADIUS);
-                return best ? best.item : null;
+                return pickPartners(primary.definition, candidates, spec.radius, count, spec.sameLayer).map((entry) => entry.item);
             }
 
             // Detaches an item's mesh into the scene and records where it starts flying from.
@@ -6977,39 +7027,47 @@
                 return part;
             }
 
+            // Where the extra needles sit in the hand (the first one rides at the mount's origin).
+            const PARTNER_HAND_OFFSETS = [[0.1, 0.07, -0.04], [-0.1, 0.09, -0.02], [0.0, 0.15, 0.06]];
+
             function applyTool() {
                 if (!progress) return;
                 appliedTool = progress.tool;
                 for (const part of tongsParts) part.visible = progress.tool === "tongs";
+                for (const part of magnetParts) part.visible = progress.tool === "magnet";
+                // The magnet wand has no jaws.
+                if (jawLeft) jawLeft.visible = progress.tool !== "magnet";
+                if (jawRight) jawRight.visible = progress.tool !== "magnet";
             }
 
-            function buyTongs() {
-                if (progress.upgrades.tongs) {
-                    // Owned: the button swaps between the claw and the tongs.
-                    progress.tool = progress.tool === "tongs" ? "claw" : "tongs";
+            // Buys a tool; once owned the same button swaps between that tool and the claw.
+            function buyTool(tool) {
+                if (!TOOL_SPECS[tool] || tool === "claw") return;
+                if (progress.upgrades[tool]) {
+                    progress.tool = progress.tool === tool ? "claw" : tool;
                     applyTool();
                     playSound("upgrade_sfx");
-                    showToast(progress.tool === "tongs" ? "Alat diganti: Penjepit Ganda." : "Alat diganti: Cakar.", 2);
+                    showToast("Alat diganti: " + TOOL_NAMES[progress.tool] + ".", 2);
                     updateUpgradePanel();
                     saveProgress();
                     return;
                 }
-                if (!toolUnlocked(progress.pilesCompleted)) {
-                    showToast("Penjepit Ganda terbuka mulai tumpukan 3.", 2.2);
+                if (!toolIsUnlocked(tool, progress.pilesCompleted)) {
+                    showToast(TOOL_NAMES[tool] + " terbuka mulai tumpukan " + TOOL_SPECS[tool].firstPile + ".", 2.2);
                     return;
                 }
-                const price = Math.max(0, Math.floor(numberAt("upgrades.prices.tongs", TONGS_PRICE, 0, 10000)));
+                const price = Math.max(0, Math.floor(numberAt("upgrades.prices." + tool, tool === "tongs" ? TONGS_PRICE : MAGNET_PRICE, 0, 10000)));
                 if (progress.coins < price) {
-                    showToast("Koin belum cukup untuk penjepit ini.", 2);
+                    showToast(tool === "tongs" ? "Koin belum cukup untuk penjepit ini." : "Koin belum cukup untuk tongkat ini.", 2);
                     return;
                 }
                 progress.coins -= price;
-                progress.upgrades.tongs = true;
-                progress.tool = "tongs";
+                progress.upgrades[tool] = true;
+                progress.tool = tool;
                 applyTool();
                 playSound("upgrade_sfx");
                 playHaptic("success");
-                showToast("Penjepit Ganda dipasang! Mengambil 2 jarum sekaligus.", 2.7);
+                showToast(tool === "tongs" ? "Penjepit Ganda dipasang! Mengambil 2 jarum sekaligus." : "Tongkat Magnet dipasang! Menarik 3-4 jarum satu lapisan.", 2.7);
                 updateUpgradePanel();
                 updatePlayUI();
                 saveProgress();
@@ -7033,9 +7091,9 @@
                 // The needle leaves the instanced pile and flies to the claw as a full mesh.
                 if (item.definition.type === "needle") promoteNeedle(item);
 
-                // With the tongs a second, neighbouring needle comes along.
-                const partner = choosePartner(item);
-                if (partner) promoteNeedle(partner);
+                // With the tongs or the magnet, neighbouring needles come along.
+                const partners = choosePartners(item);
+                for (const mate of partners) promoteNeedle(mate);
 
                 item.mesh.updateMatrixWorld(true);
                 const startPosition = item.mesh.getWorldPosition(new THREE.Vector3());
@@ -7047,24 +7105,23 @@
                 item.status = "transit";
                 selectedItemId = null;
                 if (item.definition.type === "needle") onNeedlePickedUp(item);
-                const partnerFlight = partner
-                    ? captureFlight(
-                        partner,
+                // Only the grabbed needle earns a combo bonus; the extras ride along for free.
+                const partnerFlights = partners.map((mate, index) => {
+                    mate.comboBonus = 0;
+                    mate.comboMultiplier = 1;
+                    return captureFlight(
+                        mate,
                         new THREE.Vector3(0.58, 0.58, 0.58),
-                        new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.18, playerRoot.rotation.y + 0.45, 0.12)),
-                        0.46
-                    )
-                    : null;
-                if (partner) {
-                    partner.comboBonus = item.comboBonus;
-                    partner.comboMultiplier = item.comboMultiplier;
-                }
+                        new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.18, playerRoot.rotation.y + 0.45 * (index % 2 ? -1 : 1), 0.12 * (index + 1))),
+                        0.46 + index * 0.06
+                    );
+                });
 
                 currentAnimation = {
                     type: "pickup",
                     item,
                     elapsed: 0,
-                    duration: progress.upgrades.servo ? 0.34 : 0.58,
+                    duration: (progress.upgrades.servo ? 0.34 : 0.58) * (item.definition.type === "needle" ? TOOL_SPECS[progress.tool].pickupSlow : 1),
                     startPosition,
                     startScale,
                     startQuaternion,
@@ -7075,7 +7132,7 @@
                         new THREE.Euler(-0.18, playerRoot.rotation.y, 0)
                     ),
                     arc: 0.34,
-                    partner: partnerFlight,
+                    partners: partnerFlights,
                     pinchFeedbackPlayed: false
                 };
 
@@ -7100,16 +7157,17 @@
                     kind,
                     item,
                     elapsed: 0,
-                    duration: progress.upgrades.servo ? 0.34 : 0.62,
+                    duration: (progress.upgrades.servo ? 0.34 : 0.62) * (kind === "needle" ? TOOL_SPECS[progress.tool].storeSlow : 1),
                     startPosition,
                     startScale,
                     startQuaternion,
                     targetScale: new THREE.Vector3(0.12, 0.12, 0.12),
                     targetQuaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0)),
                     arc: 0.28,
-                    partner: kind === "needle" && carriedPartner && carriedPartner.mesh
-                        ? captureFlight(carriedPartner, new THREE.Vector3(0.12, 0.12, 0.12), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.6, 0)), 0.4)
-                        : null
+                    partners: kind === "needle"
+                        ? carriedPartners.filter((mate) => mate.mesh).map((mate, index) => captureFlight(
+                            mate, new THREE.Vector3(0.12, 0.12, 0.12), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.6, 0)), 0.4 + index * 0.05))
+                        : []
                 };
 
                 updatePlayUI();
@@ -7139,7 +7197,7 @@
                 removeItemMesh(item);
                 item.status = "stored";
                 carriedItem = null;
-                carriedPartner = null;
+                carriedPartners = [];
                 currentAnimation = null;
 
                 if (animation.kind === "needle") {
@@ -7189,22 +7247,23 @@
                     }
                 }
 
-                // The tongs' second needle is stored with the first.
-                if (animation.partner && animation.kind === "needle") {
-                    const mate = animation.partner.item;
-                    removeItemMesh(mate);
-                    mate.status = "stored";
-                    if (!progress.activePile.removedNeedleIds.includes(mate.id)) {
-                        progress.activePile.removedNeedleIds.push(mate.id);
-                        progress.totalSortedNeedles++;
-                        progress.cartNeedles++;
-                        dailyEvent("needles", 1);
-                        if (mate.definition.trait === "golden") collectGoldenThread();
-                        progress.coins += mate.comboBonus || 0;
+                // The extra needles from the tongs or the magnet are stored with the first.
+                if (animation.kind === "needle" && animation.partners && animation.partners.length) {
+                    for (const flight of animation.partners) {
+                        const mate = flight.item;
+                        removeItemMesh(mate);
+                        mate.status = "stored";
+                        if (!progress.activePile.removedNeedleIds.includes(mate.id)) {
+                            progress.activePile.removedNeedleIds.push(mate.id);
+                            progress.totalSortedNeedles++;
+                            progress.cartNeedles++;
+                            dailyEvent("needles", 1);
+                            if (mate.definition.trait === "golden") collectGoldenThread();
+                        }
+                        addCartNeedleVisual(cartVisualCount);
                     }
-                    addCartNeedleVisual(cartVisualCount);
-                    spawnSparkles(getCartWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.5, 0)), 0xb9dce9, 4);
-                    if (!(item.comboBonus > 0)) showToast("2 jarum tersimpan di Gerobak Arko.", 1.5);
+                    spawnSparkles(getCartWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.5, 0)), 0xb9dce9, 4 + animation.partners.length * 2);
+                    if (!(item.comboBonus > 0)) showToast((1 + animation.partners.length) + " jarum tersimpan di Gerobak Arko.", 1.5);
                 }
 
                 refreshHighlights();
@@ -7253,14 +7312,13 @@
                     animation.targetQuaternion,
                     travelT
                 );
-                if (animation.partner) {
-                    const mate = animation.partner;
+                (animation.partners || []).forEach((mate, index) => {
                     mate.item.mesh.position.lerpVectors(mate.startPosition, targetPosition, travelT);
                     mate.item.mesh.position.y += Math.sin(travelT * Math.PI) * mate.arc;
-                    mate.item.mesh.position.x += Math.sin(travelT * Math.PI) * 0.1;
+                    mate.item.mesh.position.x += Math.sin(travelT * Math.PI) * 0.1 * (index % 2 ? -1 : 1);
                     mate.item.mesh.scale.lerpVectors(mate.startScale, mate.targetScale, travelT);
                     mate.item.mesh.quaternion.slerpQuaternions(mate.startQuaternion, mate.targetQuaternion, travelT);
-                }
+                });
 
                 if (rawT >= 1) {
                     if (animation.type === "pickup") {
@@ -7274,15 +7332,17 @@
                         }
                         animation.item.status = "carried";
                         carriedItem = animation.item;
-                        if (animation.partner) {
-                            const mate = animation.partner.item;
+                        carriedPartners = [];
+                        (animation.partners || []).forEach((flight, index) => {
+                            const mate = flight.item;
+                            const offset = PARTNER_HAND_OFFSETS[index % PARTNER_HAND_OFFSETS.length];
                             carryMount.add(mate.mesh);
-                            mate.mesh.position.set(0.1, 0.07, -0.04);
-                            mate.mesh.rotation.set(0, 0.45, 0.12);
+                            mate.mesh.position.set(offset[0], offset[1], offset[2]);
+                            mate.mesh.rotation.set(0, 0.45 * (index % 2 ? -1 : 1), 0.12 * (index + 1));
                             mate.mesh.scale.setScalar(0.58);
                             mate.status = "carried";
-                            carriedPartner = mate;
-                        }
+                            carriedPartners.push(mate);
+                        });
                         currentAnimation = null;
                         refreshHighlights();
                         updatePlayUI();
@@ -7381,23 +7441,30 @@
                     button.disabled = owned || progress.coins < cost || !gameReady;
                 }
 
-                const tongsPrice = Math.max(0, Math.floor(numberAt("upgrades.prices.tongs", TONGS_PRICE, 0, 10000)));
-                const tongsUnlocked = toolUnlocked(progress.pilesCompleted);
-                const tongsOwned = !!progress.upgrades.tongs;
-                const tongsButton = gameUI.upgradeOverlay.querySelector('[data-buy="tongs"]');
-                const tongsDesc = document.getElementById("tongs-desc");
-                const tongsCost = document.getElementById("cost-tongs");
-                if (tongsDesc) {
-                    tongsDesc.textContent = tongsOwned
-                        ? (progress.tool === "tongs" ? "Alat aktif: Penjepit Ganda." : "Alat aktif: Cakar.")
-                        : (tongsUnlocked ? "Mengambil 2 jarum berdekatan sekaligus. Menggantikan cakar." : "Tersedia mulai tumpukan 3.");
-                }
-                if (tongsCost) tongsCost.textContent = tongsOwned ? "Dimiliki" : tongsPrice + " koin";
-                if (tongsButton) {
-                    tongsButton.textContent = tongsOwned
-                        ? (progress.tool === "tongs" ? "PAKAI CAKAR" : "PAKAI PENJEPIT")
-                        : (!tongsUnlocked ? "TERKUNCI" : (progress.coins >= tongsPrice ? "BELI" : "KURANG"));
-                    tongsButton.disabled = !gameReady || (!tongsOwned && (!tongsUnlocked || progress.coins < tongsPrice));
+                for (const tool of ["tongs", "magnet"]) {
+                    const price = Math.max(0, Math.floor(numberAt("upgrades.prices." + tool, tool === "tongs" ? TONGS_PRICE : MAGNET_PRICE, 0, 10000)));
+                    const unlocked = toolIsUnlocked(tool, progress.pilesCompleted);
+                    const owned = !!progress.upgrades[tool];
+                    const button = gameUI.upgradeOverlay.querySelector('[data-buy="' + tool + '"]');
+                    const description = document.getElementById(tool + "-desc");
+                    const costElement = document.getElementById("cost-" + tool);
+                    const available = {
+                        tongs: "Mengambil 2 jarum berdekatan sekaligus. Menggantikan cakar.",
+                        magnet: "Menarik 3-4 jarum satu lapisan sekaligus, tapi lebih lambat. Menggantikan cakar."
+                    };
+                    const locked = { tongs: "Tersedia mulai tumpukan 3.", magnet: "Tersedia mulai tumpukan 5." };
+                    if (description) {
+                        description.textContent = owned
+                            ? (progress.tool === tool ? "Sedang dipakai." : "Siap dipakai.")
+                            : (unlocked ? available[tool] : locked[tool]);
+                    }
+                    if (costElement) costElement.textContent = owned ? "Dimiliki" : price + " koin";
+                    if (button) {
+                        button.textContent = owned
+                            ? (progress.tool === tool ? "PAKAI CAKAR" : (tool === "tongs" ? "PAKAI PENJEPIT" : "PAKAI MAGNET"))
+                            : (!unlocked ? "TERKUNCI" : (progress.coins >= price ? "BELI" : "KURANG"));
+                        button.disabled = !gameReady || (!owned && (!unlocked || progress.coins < price));
+                    }
                 }
 
                 const cartLevel = cartLevelFrom(progress.cartLevel);
@@ -7440,8 +7507,8 @@
                     return;
                 }
 
-                if (id === "tongs") {
-                    buyTongs();
+                if (id === "tongs" || id === "magnet") {
+                    buyTool(id);
                     return;
                 }
 
