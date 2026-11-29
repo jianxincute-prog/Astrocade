@@ -1202,6 +1202,135 @@
             display: flex;
         }
 
+        .thread-chip {
+            color: #6b4a00;
+            background: linear-gradient(180deg, #ffe38a, #f4c542);
+        }
+
+        .menu-row {
+            display: flex;
+            gap: 16px;
+        }
+
+        .menu-row .menu-secondary {
+            flex: 1 1 0;
+            min-width: 0;
+            padding: 0 8px;
+            font-size: 24px;
+        }
+
+        .daily-list {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            margin-top: 18px;
+        }
+
+        .daily-row {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 8px 12px;
+            align-items: center;
+            padding: 16px 18px;
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.72);
+            font-size: 24px;
+            font-weight: 800;
+            color: #194e50;
+        }
+
+        .daily-row.is-done {
+            background: rgba(214, 245, 226, 0.9);
+        }
+
+        .daily-bar {
+            grid-column: 1 / 2;
+            height: 14px;
+            border-radius: 999px;
+            background: rgba(25, 78, 80, 0.15);
+            overflow: hidden;
+        }
+
+        .daily-bar i {
+            display: block;
+            height: 100%;
+            background: linear-gradient(90deg, #f6a04b, #e8742f);
+        }
+
+        .daily-status {
+            grid-row: 1 / 3;
+            grid-column: 2;
+            font-size: 26px;
+            min-width: 88px;
+            text-align: center;
+        }
+
+        .daily-foot {
+            margin-top: 18px;
+            font-size: 22px;
+            font-weight: 800;
+            color: #6b4a00;
+            text-align: center;
+        }
+
+        .daily-reset {
+            margin-top: 8px;
+            font-size: 20px;
+            font-weight: 700;
+            color: #456168;
+            text-align: center;
+        }
+
+        .shop-threads {
+            margin-top: 14px;
+            font-size: 28px;
+            font-weight: 800;
+            color: #6b4a00;
+            text-align: center;
+        }
+
+        .shop-group {
+            margin-top: 18px;
+            font-size: 22px;
+            font-weight: 800;
+            color: #194e50;
+        }
+
+        .shop-row {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-top: 10px;
+        }
+
+        .shop-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            min-height: 112px;
+            font-weight: 800;
+        }
+
+        .shop-name {
+            font-size: 26px;
+        }
+
+        .shop-sub {
+            font-size: 20px;
+            opacity: 0.85;
+        }
+
+        .shop-item.is-locked {
+            opacity: 0.7;
+        }
+
+        .shop-item.is-equipped {
+            outline: 4px solid #f4c542;
+        }
+
         .timer-chip.is-late {
             color: #7b7b7b;
             background: rgba(235, 232, 224, 0.96);
@@ -1371,6 +1500,7 @@
                 <div class="layer-hint" id="layer-hint"><span class="layer-dot" aria-hidden="true"></span><span>Lapisan jerami</span></div>
                 <div class="rule-chip timer-chip" id="timer-chip"></div>
                 <div class="rule-chip combo-chip" id="combo-chip"></div>
+                <div class="rule-chip thread-chip" id="thread-chip"></div>
                 <div class="ftue-progress" id="ftue-progress"></div>
             </div>
             <div class="ftue-pointer" id="ftue-pointer" aria-hidden="true">
@@ -1446,8 +1576,8 @@
                 <div class="panel-card modal-card">
                     <div class="modal-header">
                         <div>
-                            <div class="modal-title">10 Penemu Teratas</div>
-                            <div class="modal-note">Peringkat berdasarkan total jerami yang ditemukan.</div>
+                            <div class="modal-title">10 Tumpukan Tercepat</div>
+                            <div class="modal-note">Waktu per jarum, tumpukan 30 jarum atau lebih. Makin kecil makin cepat.</div>
                         </div>
                         <button class="close-button" type="button" data-close="leaderboard" aria-label="Tutup papan peringkat">×</button>
                     </div>
@@ -1514,6 +1644,10 @@
 
                 <div class="menu-actions">
                     <button class="game-button menu-play" id="menu-play" type="button"><span id="menu-play-label">MAIN</span></button>
+                    <div class="menu-row">
+                        <button class="soft-button menu-secondary" id="menu-daily" type="button">TUGAS HARIAN</button>
+                        <button class="soft-button menu-secondary" id="menu-shop" type="button">KOLEKSI</button>
+                    </div>
                     <button class="soft-button menu-secondary" id="menu-settings" type="button">PENGATURAN</button>
                 </div>
             </div>
@@ -1549,6 +1683,32 @@
                         </div>
                         <button class="soft-button buy-button sheet-toggle" id="settings-language-open" type="button">UBAH</button>
                     </div>
+                </div>
+            </div>
+
+            <div class="modal-overlay menu-sheet" id="daily-overlay">
+                <div class="panel-card modal-card sheet-card">
+                    <div class="modal-header">
+                        <div class="modal-title">Tugas Harian</div>
+                        <button class="close-button" type="button" data-sheet-close aria-label="Tutup tugas harian">×</button>
+                    </div>
+                    <div class="daily-list" id="daily-list"></div>
+                    <div class="daily-foot" id="daily-foot"></div>
+                    <div class="daily-reset" id="daily-reset"></div>
+                </div>
+            </div>
+
+            <div class="modal-overlay menu-sheet" id="shop-overlay">
+                <div class="panel-card modal-card sheet-card">
+                    <div class="modal-header">
+                        <div class="modal-title">Koleksi</div>
+                        <button class="close-button" type="button" data-sheet-close aria-label="Tutup koleksi">×</button>
+                    </div>
+                    <div class="shop-threads" id="shop-threads"></div>
+                    <div class="shop-group">Topi</div>
+                    <div class="shop-row" id="shop-hats"></div>
+                    <div class="shop-group">Cakar</div>
+                    <div class="shop-row" id="shop-claws"></div>
                 </div>
             </div>
 
@@ -1660,6 +1820,32 @@
             "Tekan SIMPAN": { en: "Press STORE", ar: "اضغط «خزّن»" },
             "Lapisan jerami": { en: "Hay layer", ar: "طبقة القش" },
             "Pengatur waktu": { en: "Timer", ar: "المؤقت" },
+            "TUGAS HARIAN": { en: "DAILY TASKS", ar: "المهام اليومية" },
+            "KOLEKSI": { en: "COLLECTION", ar: "المجموعة" },
+            "Tugas Harian": { en: "Daily Tasks", ar: "المهام اليومية" },
+            "Koleksi": { en: "Collection", ar: "المجموعة" },
+            "Tutup tugas harian": { en: "Close daily tasks", ar: "أغلق المهام اليومية" },
+            "Tutup koleksi": { en: "Close collection", ar: "أغلق المجموعة" },
+            "Topi": { en: "Hats", ar: "القبعات" },
+            "Cakar": { en: "Grabber", ar: "المخلب" },
+            "Topi Jerami": { en: "Straw Hat", ar: "قبعة القش" },
+            "Topi Merah": { en: "Red Cap", ar: "قبعة حمراء" },
+            "Topi Rajut": { en: "Knit Beanie", ar: "قبعة صوفية" },
+            "Mahkota": { en: "Crown", ar: "تاج" },
+            "Baja": { en: "Steel", ar: "فولاذ" },
+            "Tembaga": { en: "Copper", ar: "نحاس" },
+            "Mint": { en: "Mint", ar: "نعناعي" },
+            "Emas": { en: "Gold", ar: "ذهبي" },
+            "DIPAKAI": { en: "EQUIPPED", ar: "مُفعّل" },
+            "PAKAI": { en: "EQUIP", ar: "استخدم" },
+            "Dibeli! Langsung dipakai.": { en: "Bought! Equipped right away.", ar: "تم الشراء! جرى استخدامه فورًا." },
+            "Benang emas ditemukan! +1": { en: "Golden thread found! +1", ar: "عثرت على خيط ذهبي! +1" },
+            "Selesaikan ketiganya: +2 benang emas": { en: "Finish all three: +2 golden threads", ar: "أنجز الثلاث: +2 خيط ذهبي" },
+            "Semua tugas selesai! Benang emas sudah diterima.": { en: "All tasks done! Golden threads received.", ar: "اكتملت كل المهام! تم استلام الخيوط الذهبية." },
+            "Semua tugas harian selesai! +2 benang emas.": { en: "All daily tasks done! +2 golden threads.", ar: "اكتملت كل المهام اليومية! +2 خيط ذهبي." },
+            "10 Tumpukan Tercepat": { en: "10 Fastest Piles", ar: "أسرع 10 أكوام" },
+            "Waktu per jarum, tumpukan 30 jarum atau lebih. Makin kecil makin cepat.": { en: "Time per needle, piles of 30 needles or more. Lower is faster.", ar: "الزمن لكل إبرة، للأكوام من 30 إبرة فأكثر. الأقل أسرع." },
+            "Waktu terbaik per jarum": { en: "Best time per needle", ar: "أفضل زمن لكل إبرة" },
             "Bu Rini ingin membeli jarum dari gerobak. Tekan JUAL.": { en: "Rini wants to buy needles from the cart. Press SELL.", ar: "تريد ريني شراء إبر من العربة. اضغط «بِع»." },
             "Bu Rini sudah punya cukup jarum untuk tumpukan ini.": { en: "Rini has enough needles for this pile.", ar: "لدى ريني ما يكفي من الإبر لهذه الكومة." },
             "Gerobak masih kosong. Taruh jarum dulu.": { en: "The cart is empty. Drop some needles first.", ar: "العربة فارغة. ضع بعض الإبر أولًا." },
@@ -1718,6 +1904,19 @@
         const I18N_PATTERNS = [
             [/^JUAL\n(\d+) JARUM$/, { en: "SELL\n$1 NEEDLES", ar: "بِع\n$1 إبرة" }],
             [/^Bu Rini membeli (\d+) jarum! \+(\d+) koin\.$/, { en: "Rini bought $1 needles! +$2 coins.", ar: "اشترت ريني $1 إبرة! +$2 عملة." }],
+            [/^Taruh (\d+) jarum di gerobak$/, { en: "Drop $1 needles in the cart", ar: "ضع $1 إبرة في العربة" }],
+            [/^Temukan (\d+) jerami$/, { en: "Find $1 hay", ar: "اعثر على $1 من القش" }],
+            [/^Jual (\d+) jarum ke Bu Rini$/, { en: "Sell $1 needles to Rini", ar: "بع $1 إبرة إلى ريني" }],
+            [/^Selesaikan (\d+) tumpukan di bawah target waktu$/, { en: "Finish $1 pile under the time target", ar: "أنهِ $1 كومة قبل الزمن المستهدف" }],
+            [/^Capai kombo ×1\.5 sebanyak (\d+) kali$/, { en: "Reach combo ×1.5 $1 times", ar: "حقق كومبو ×1.5 عدد $1 مرات" }],
+            [/^Kumpulkan (\d+) benang emas$/, { en: "Collect $1 golden thread", ar: "اجمع $1 خيط ذهبي" }],
+            [/^Berganti dalam (\d+:\d+)$/, { en: "Resets in $1", ar: "تتجدد خلال $1" }],
+            [/^Tugas selesai! \+(\d+) koin\.$/, { en: "Task done! +$1 coins.", ar: "اكتملت المهمة! +$1 عملة." }],
+            [/^Benang emas ×(\d+)$/, { en: "Golden thread ×$1", ar: "خيط ذهبي ×$1" }],
+            [/^(\d+) benang$/, { en: "$1 threads", ar: "$1 خيوط" }],
+            [/^Kurang (\d+) benang emas\.$/, { en: "Need $1 more golden threads.", ar: "ينقصك $1 من الخيوط الذهبية." }],
+            [/^Waktu terbaik per jarum · terbaikmu ([\d.]+) dtk$/, { en: "Best time per needle · yours $1 s", ar: "أفضل زمن لكل إبرة · زمنك $1 ث" }],
+            [/^([\d.]+) dtk$/, { en: "$1 s", ar: "$1 ث" }],
             [/^KOMBO ×([\d.]+)$/, { en: "COMBO ×$1", ar: "كومبو ×$1" }],
             [/^Kombo ×([\d.]+)! \+(\d+) koin\.$/, { en: "Combo ×$1! +$2 coins.", ar: "كومبو ×$1! +$2 عملة." }],
             [/^Jerami ditemukan! \+(\d+) koin · Bonus waktu \+(\d+)$/, { en: "Hay found! +$1 coins · Time bonus +$2", ar: "عثرت على القش! +$1 عملة · مكافأة الوقت +$2" }],
@@ -2257,7 +2456,7 @@
             },
             persistent_storage_config: {
                 leaderboard: {
-                    sort_ascending: false
+                    sort_ascending: true
                 }
             }
         };
@@ -2365,6 +2564,146 @@
         }
         /* pile:end */
 
+        /* retention:start */
+        // Daily tasks, golden-thread cosmetics and the "fastest pile" score. Pure helpers; the UI below calls them.
+        const DAILY_TASK_COINS = 20;
+        const DAILY_ALL_THREADS = 2;
+        const GOLDEN_NEEDLE_CHANCE = 1 / 15;
+        const LEADERBOARD_MIN_NEEDLES = 30;
+        const DAILY_TASK_TYPES = ["needles", "hay", "sell", "fast", "combo", "gold"];
+        const DAILY_TASK_TARGETS = { needles: 25, hay: 2, sell: 15, fast: 1, combo: 2, gold: 1 };
+        const SHOP_ITEMS = {
+            hat: [{ id: "straw", price: 0 }, { id: "cap", price: 3 }, { id: "beanie", price: 4 }, { id: "crown", price: 8 }],
+            claw: [{ id: "steel", price: 0 }, { id: "copper", price: 3 }, { id: "mint", price: 5 }, { id: "gold", price: 8 }]
+        };
+        const SHOP_NAMES = {
+            hat: { straw: "Topi Jerami", cap: "Topi Merah", beanie: "Topi Rajut", crown: "Mahkota" },
+            claw: { steel: "Baja", copper: "Tembaga", mint: "Mint", gold: "Emas" }
+        };
+
+        function dayKeyFor(date) {
+            return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+        }
+
+        function dailyHash(text) {
+            let h = 2166136261;
+            for (let i = 0; i < text.length; i++) {
+                h ^= text.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return h >>> 0;
+        }
+
+        // Three different task types per day, the same for everyone on that date.
+        function dailyTasksFor(dayKey) {
+            let state = dailyHash(dayKey) || 1;
+            const pool = DAILY_TASK_TYPES.slice();
+            const picked = [];
+            while (picked.length < 3) {
+                state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+                picked.push(pool.splice(state % pool.length, 1)[0]);
+            }
+            return picked.map((type) => ({ type, target: DAILY_TASK_TARGETS[type], progress: 0, done: false }));
+        }
+
+        function dailyFresh(dayKey) {
+            return { day: dayKey, tasks: dailyTasksFor(dayKey), bonusGiven: false };
+        }
+
+        // Saved data for another day (or damaged data) becomes today's fresh tasks.
+        function dailyNormalize(raw, dayKey) {
+            if (!raw || typeof raw !== "object" || raw.day !== dayKey || !Array.isArray(raw.tasks) || raw.tasks.length !== 3) {
+                return dailyFresh(dayKey);
+            }
+            const fresh = dailyTasksFor(dayKey);
+            const tasks = fresh.map((task, i) => {
+                const saved = raw.tasks[i];
+                if (!saved || saved.type !== task.type) return task;
+                const progress = Math.max(0, Math.min(task.target, Math.floor(Number(saved.progress) || 0)));
+                return { type: task.type, target: task.target, progress, done: progress >= task.target };
+            });
+            return { day: dayKey, tasks, bonusGiven: raw.bonusGiven === true };
+        }
+
+        // Adds progress to every task of that type. Returns the tasks that just finished and whether all three are done.
+        function dailyAdd(daily, type, amount) {
+            const completed = [];
+            for (const task of daily.tasks) {
+                if (task.type !== type || task.done) continue;
+                task.progress = Math.min(task.target, task.progress + Math.max(0, Math.floor(amount)));
+                if (task.progress >= task.target) {
+                    task.done = true;
+                    completed.push(task);
+                }
+            }
+            return { completed, allDone: daily.tasks.every((task) => task.done) };
+        }
+
+        function dailyTaskText(type, target) {
+            if (type === "needles") return "Taruh " + target + " jarum di gerobak";
+            if (type === "hay") return "Temukan " + target + " jerami";
+            if (type === "sell") return "Jual " + target + " jarum ke Bu Rini";
+            if (type === "fast") return "Selesaikan " + target + " tumpukan di bawah target waktu";
+            if (type === "combo") return "Capai kombo ×1.5 sebanyak " + target + " kali";
+            return "Kumpulkan " + target + " benang emas";
+        }
+
+        function secondsToMidnight(now) {
+            const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+            return Math.max(0, Math.round((next.getTime() - now.getTime()) / 1000));
+        }
+
+        function formatHoursMinutes(seconds) {
+            const minutes = Math.floor(seconds / 60);
+            return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
+        }
+
+        function cosmeticsFresh() {
+            return { threads: 0, owned: { hat: ["straw"], claw: ["steel"] }, equipped: { hat: "straw", claw: "steel" } };
+        }
+
+        function cosmeticsNormalize(raw) {
+            const out = cosmeticsFresh();
+            if (!raw || typeof raw !== "object") return out;
+            out.threads = Math.max(0, Math.min(100000, Math.floor(Number(raw.threads) || 0)));
+            for (const kind of ["hat", "claw"]) {
+                const ids = SHOP_ITEMS[kind].map((item) => item.id);
+                const owned = raw.owned && Array.isArray(raw.owned[kind]) ? raw.owned[kind] : [];
+                out.owned[kind] = ids.filter((id) => id === ids[0] || owned.includes(id));
+                const wanted = raw.equipped && raw.equipped[kind];
+                out.equipped[kind] = out.owned[kind].includes(wanted) ? wanted : ids[0];
+            }
+            return out;
+        }
+
+        // Buys an item with golden threads. status: bought | owned | poor | unknown (need = missing threads).
+        function cosmeticsBuy(cosmetics, kind, id) {
+            const item = (SHOP_ITEMS[kind] || []).find((entry) => entry.id === id);
+            if (!item) return { status: "unknown", need: 0 };
+            if (cosmetics.owned[kind].includes(id)) return { status: "owned", need: 0 };
+            if (cosmetics.threads < item.price) return { status: "poor", need: item.price - cosmetics.threads };
+            cosmetics.threads -= item.price;
+            cosmetics.owned[kind].push(id);
+            return { status: "bought", need: 0 };
+        }
+
+        function cosmeticsEquip(cosmetics, kind, id) {
+            if (!cosmetics.owned[kind] || !cosmetics.owned[kind].includes(id)) return false;
+            cosmetics.equipped[kind] = id;
+            return true;
+        }
+
+        // Leaderboard score: centiseconds per needle (lower is faster), only for piles of 30+ needles.
+        function pileTimeScore(elapsedSeconds, needleCount) {
+            if (needleCount < LEADERBOARD_MIN_NEEDLES || !(elapsedSeconds > 0)) return 0;
+            return Math.max(1, Math.round(elapsedSeconds / needleCount * 100));
+        }
+
+        function formatPileScore(score) {
+            return (score / 100).toFixed(2);
+        }
+        /* retention:end */
+
         /* economy:start */
         // Needles can be sold to Bu Rini, the seamstress: price and a per-pile demand cap come from game_config.json (economy.*).
         const NEEDLE_SELL_PRICE = 1;
@@ -2435,13 +2774,17 @@
             return pilesCompleted + 1 >= TRAIT_FIRST_PILE;
         }
 
-        function assignNeedleTraits(items, seed, makeRandom) {
+        // options.traits: tangled and heavy needles; options.golden: about 1 in 15 needles is golden (worth a golden thread).
+        function assignNeedleTraits(items, seed, makeRandom, options) {
             const random = makeRandom((seed ^ 0x9e3779b9) >>> 0);
             for (const item of items) {
                 if (item.type !== "needle") continue;
                 const roll = random();
-                if (roll < TRAIT_SHARE) item.trait = "tangled";
-                else if (roll < TRAIT_SHARE * 2) item.trait = "heavy";
+                if (options && options.traits) {
+                    if (roll < TRAIT_SHARE) item.trait = "tangled";
+                    else if (roll < TRAIT_SHARE * 2) item.trait = "heavy";
+                }
+                if (options && options.golden && roll >= 1 - GOLDEN_NEEDLE_CHANCE) item.trait = "golden";
             }
         }
         /* play:end */
@@ -3156,7 +3499,7 @@
                     });
                 }
 
-                if (options.traits) assignNeedleTraits(items, seed, makeRng);
+                if (options.traits || options.golden) assignNeedleTraits(items, seed, makeRng, options);
 
                 return {
                     layoutVersion: PILE_LAYOUT_VERSION,
@@ -3223,7 +3566,7 @@
                             rotation: Number.isFinite(Number(item.rotation)) ? Number(item.rotation) : 0,
                             length: clamp(Number(item.length) || 1.4, 0.8, 1.8),
                             color: typeof item.color === "string" ? item.color : "",
-                            ...(item.trait === "tangled" || item.trait === "heavy" ? { trait: item.trait } : {}),
+                            ...(item.trait === "tangled" || item.trait === "heavy" || item.trait === "golden" ? { trait: item.trait } : {}),
                             coveringIds: Array.isArray(item.coveringIds) ? item.coveringIds.map(String) : []
                         }));
 
@@ -3254,7 +3597,8 @@
                         layoutMigrated = true;
                         activePile = makePileDefinition(needleCount, strawCount, seed, areaIndex, { x: centerX, z: centerZ }, {
                             kind: pileKindFor(Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0))),
-                            traits: pileHasTraits(Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0)))
+                            traits: pileHasTraits(Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0))),
+                            golden: Math.floor(Number(raw.pilesCompleted) || 0) >= 1
                         });
                         const needleIds = new Set(activePile.items.filter(item => item.type === "needle").map(item => item.id));
                         const strawIds = new Set(activePile.items.filter(item => item.type === "straw").map(item => item.id));
@@ -3303,6 +3647,9 @@
                         ? clamp(Math.floor(Number(raw.cartNeedles)), 0, 100000)
                         : (activePile.removedNeedleIds ? activePile.removedNeedleIds.length : 0),
                     pileSold: clamp(Math.floor(Number(raw.pileSold) || 0), 0, 100000),
+                    cosmetics: cosmeticsNormalize(raw.cosmetics),
+                    daily: dailyNormalize(raw.daily, dayKeyFor(new Date())),
+                    bestPile: Math.max(0, Math.floor(Number(raw.bestPile) || 0)),
                     activePile
                 };
             }
@@ -3349,6 +3696,9 @@
                     pileTimer: freshPileTimer(),
                     cartNeedles: 0,
                     pileSold: 0,
+                    cosmetics: cosmeticsFresh(),
+                    daily: dailyFresh(dayKeyFor(new Date())),
+                    bestPile: 0,
                     activePile
                 };
             }
@@ -4021,6 +4371,7 @@
                     addFaceOrb(hairMaterial, x, y, 0.265, 0.11, 0.105, 0.105);
                 }
 
+                const hatPartsStart = characterModel.children.length;
                 const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.52, 0.075, 24), hatMaterial);
                 hatBrim.position.y = 2.66;
                 hatBrim.castShadow = true;
@@ -4037,6 +4388,8 @@
                 hatEdge.position.y = 2.655;
                 characterModel.add(hatEdge);
                 addFaceOrb(hatHighlightMaterial, 0, 2.994, 0, 0.055, 0.035, 0.055);
+                strawHatParts = characterModel.children.slice(hatPartsStart);
+                clawSkinMaterials = { body: metalMaterial, light: metalHighlight };
 
                 // A compact padded tool pack, stitched pouches and metal buckles detail the back silhouette.
                 makeBox(characterModel, 0.54, 0.61, 0.24, packMaterial, 0, 1.45, -0.38);
@@ -4106,14 +4459,31 @@
                 unifyBody.set(eyeWhiteMaterial, bakedGloss);
                 unifyBody.set(irisMaterial, bakedGloss);
 
-                mergeStaticMeshes(characterModel, new Set([leftLegPivot, rightLegPivot, leftArmPivot, rightArmPivot]), unifyBody);
+                // Swappable parts (cosmetics) stay out of the baked meshes: the straw hat and the metal of the grabber
+                // are merged on their own with their real materials, so a hat can be hidden and the metal recoloured.
+                const strawHatGroup = new THREE.Group();
+                for (const part of strawHatParts) strawHatGroup.add(part);
+                characterModel.add(strawHatGroup);
+                strawHatParts = [strawHatGroup];
+                const skinGroups = [];
+                for (const holder of [clawAnchor, jawLeft, jawRight]) {
+                    const group = new THREE.Group();
+                    for (const child of holder.children.slice()) {
+                        if (child.isMesh && (child.material === metalMaterial || child.material === metalHighlight)) group.add(child);
+                    }
+                    holder.add(group);
+                    skinGroups.push(group);
+                }
+
+                mergeStaticMeshes(characterModel, new Set([leftLegPivot, rightLegPivot, leftArmPivot, rightArmPivot, strawHatGroup]), unifyBody);
                 mergeStaticMeshes(leftLegPivot, new Set(), unifyLimb);
                 mergeStaticMeshes(rightLegPivot, new Set(), unifyLimb);
                 mergeStaticMeshes(leftArmPivot, new Set([clawAnchor]), unifyLimb);
                 mergeStaticMeshes(rightArmPivot, new Set(), unifyLimb);
-                mergeStaticMeshes(clawAnchor, new Set([jawLeft, jawRight, carryMount]), unifyLimb);
-                mergeStaticMeshes(jawLeft, new Set(), unifyLimb);
-                mergeStaticMeshes(jawRight, new Set(), unifyLimb);
+                mergeStaticMeshes(clawAnchor, new Set([jawLeft, jawRight, carryMount, skinGroups[0]]), unifyLimb);
+                mergeStaticMeshes(jawLeft, new Set([skinGroups[1]]), unifyLimb);
+                mergeStaticMeshes(jawRight, new Set([skinGroups[2]]), unifyLimb);
+                for (const group of [strawHatGroup, ...skinGroups]) mergeStaticMeshes(group, new Set(), null);
 
                 return {
                     pantsMaterial,
@@ -4717,9 +5087,9 @@
                 const variant = hashString(String(definition.id));
                 const layerColor = definition.color || pileVisuals.threadColors[variant % pileVisuals.threadColors.length];
                 const trait = definition.trait;
-                const bodyMaterial = makeSteelMaterial(needleBodyColor(layerColor, new THREE.Color()).multiplyScalar(trait === "heavy" ? 0.62 : 1));
+                const bodyMaterial = makeSteelMaterial(trait === "golden" ? new THREE.Color("#ffcf4a") : needleBodyColor(layerColor, new THREE.Color()).multiplyScalar(trait === "heavy" ? 0.62 : 1));
                 const eyeMaterial = makeSteelMaterial("#f0c04f", { roughness: 0.28, envMapIntensity: 1.3 });
-                const threadMaterial = makeTintableMaterial(trait === "tangled" && !item.loosened ? TANGLED_THREAD_COLOR : layerColor, { roughness: 0.78 });
+                const threadMaterial = makeTintableMaterial(trait === "tangled" && !item.loosened ? TANGLED_THREAD_COLOR : trait === "golden" ? "#ffcf4a" : layerColor, { roughness: 0.78 });
 
                 buildNeedleModel(root, definition.length, bodyMaterial, eyeMaterial, threadMaterial, variant >>> 3);
                 addContactShadow(root, definition.length * 1.12, 0.24, -0.052);
@@ -4771,7 +5141,8 @@
                 const trait = item.definition.trait;
                 const heavy = trait === "heavy" ? 0.62 : 1;
                 needleBodyColor(item.definition.color, tintBody).multiplyScalar(tint * heavy);
-                const layer = tintLayer.set(trait === "tangled" && !item.loosened ? TANGLED_THREAD_COLOR : (item.definition.color || "#ffffff"));
+                if (trait === "golden") tintBody.set("#ffcf4a").multiplyScalar(tint);
+                const layer = tintLayer.set(trait === "tangled" && !item.loosened ? TANGLED_THREAD_COLOR : trait === "golden" ? "#ffcf4a" : (item.definition.color || "#ffffff"));
                 pileInstancer.body.setColorAt(item.slot, tintBody);
                 pileInstancer.eye.setColorAt(item.slot, tintOther.copy(NEEDLE_GOLD).multiplyScalar(tint));
                 const thread = pileInstancer.threads[item.threadVariant];
@@ -5595,7 +5966,7 @@
                     randomSeed(),
                     nextAreaIndex,
                     area,
-                    { kind: pileKindFor(progress.pilesCompleted), traits: pileHasTraits(progress.pilesCompleted) }
+                    { kind: pileKindFor(progress.pilesCompleted), traits: pileHasTraits(progress.pilesCompleted), golden: true }
                 );
                 progress.pileTimer = freshPileTimer();
                 progress.pileSold = 0;
@@ -5709,6 +6080,7 @@
                 comboState = rulesActive() ? comboOnPickup(comboState, gameClock) : null;
                 item.comboBonus = comboState ? comboBonusCoins(comboState.multiplier) : 0;
                 item.comboMultiplier = comboState ? comboState.multiplier : 1;
+                if (comboState && comboState.count === 3) dailyEvent("combo", 1);
                 if (item.definition.trait === "heavy") showToast("Jarum berat! Gerakmu melambat.", 2);
             }
 
@@ -5733,6 +6105,215 @@
                     item.mesh.rotation.z = item.wobble > 0 ? Math.sin(item.wobble * 38) * 0.22 * (item.wobble / 0.5) : 0;
                     if (item.wobble <= 0) wobbling.delete(item);
                 }
+            }
+
+            // ---- daily tasks, golden threads, cosmetics, fastest pile ----
+            let strawHatParts = [];
+            let clawSkinMaterials = null;
+            let customHat = null;
+            let appliedCosmeticKey = "";
+            const pendingToasts = [];
+
+            function queueToast(message, duration, delay) {
+                pendingToasts.push({ at: gameClock + delay, message, duration });
+            }
+
+            function syncDaily() {
+                progress.daily = dailyNormalize(progress.daily, dayKeyFor(new Date()));
+                return progress.daily;
+            }
+
+            function dailyEvent(type, amount) {
+                if (!progress || isEditMode) return;
+                const daily = syncDaily();
+                const result = dailyAdd(daily, type, amount);
+                for (let i = 0; i < result.completed.length; i++) {
+                    progress.coins += DAILY_TASK_COINS;
+                    queueToast("Tugas selesai! +" + DAILY_TASK_COINS + " koin.", 2.4, 2 + i * 0.1);
+                }
+                if (result.allDone && !daily.bonusGiven) {
+                    daily.bonusGiven = true;
+                    progress.cosmetics.threads += DAILY_ALL_THREADS;
+                    queueToast("Semua tugas harian selesai! +" + DAILY_ALL_THREADS + " benang emas.", 3, 4.6);
+                }
+                if (result.completed.length) {
+                    playSound("coin_reward_sfx", 0.2);
+                    updatePlayUI();
+                    saveProgress();
+                }
+            }
+
+            function collectGoldenThread() {
+                progress.cosmetics.threads++;
+                dailyEvent("gold", 1);
+                spawnSparkles(getCartWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 2, 0)), 0xffd05a, 14);
+                playHaptic("success");
+                queueToast("Benang emas ditemukan! +1", 2.2, 0.1);
+            }
+
+            // Finished within the time target, whether or not the optional timer chip is on.
+            function pileWithinTarget(pile) {
+                return rulesActive() && progress.pileTimer.started && !progress.pileTimer.done &&
+                    progress.pileTimer.elapsed <= pileTimerTarget(pile.needleCount);
+            }
+
+            function submitPileTime() {
+                const pile = progress.activePile;
+                const score = pileTimeScore(progress.pileTimer.elapsed, pile.needleCount);
+                if (score <= 0 || (progress.bestPile > 0 && score >= progress.bestPile)) return;
+                progress.bestPile = score;
+                addScoreToLeaderboard(score);
+            }
+
+            function applyCosmetics() {
+                if (!progress || !characterModel) return;
+                const equipped = progress.cosmetics.equipped;
+                appliedCosmeticKey = equipped.hat + "|" + equipped.claw;
+
+                for (const part of strawHatParts) part.visible = equipped.hat === "straw";
+                if (customHat) {
+                    characterModel.remove(customHat);
+                    customHat.traverse((node) => {
+                        if (node.isMesh) {
+                            node.geometry.dispose();
+                            node.material.dispose();
+                        }
+                    });
+                    customHat = null;
+                }
+                if (equipped.hat !== "straw") {
+                    customHat = new THREE.Group();
+                    const part = (geometry, color, x, y, z, sx, sy, sz, options) => {
+                        const mesh = new THREE.Mesh(geometry, makeMaterial(color, options || {}));
+                        mesh.position.set(x, y, z);
+                        mesh.scale.set(sx, sy, sz);
+                        mesh.castShadow = true;
+                        customHat.add(mesh);
+                        return mesh;
+                    };
+                    if (equipped.hat === "cap") {
+                        part(sphereGeometry, "#d8433b", 0, 2.58, 0, 0.44, 0.3, 0.42);
+                        part(new THREE.BoxGeometry(1, 1, 1), "#a82f2a", 0, 2.55, 0.4, 0.5, 0.04, 0.3);
+                    } else if (equipped.hat === "beanie") {
+                        part(sphereGeometry, "#2a9d8f", 0, 2.62, 0, 0.43, 0.36, 0.41);
+                        part(new THREE.CylinderGeometry(0.41, 0.41, 0.13, 18), "#f2c14e", 0, 2.52, 0, 1, 1, 1);
+                        part(sphereGeometry, "#fff6e0", 0, 2.99, 0, 0.13, 0.13, 0.13);
+                    } else {
+                        part(new THREE.CylinderGeometry(0.34, 0.38, 0.2, 18), "#e6b422", 0, 2.7, 0, 1, 1, 1, { roughness: 0.3, metalness: 0.6 });
+                        for (let k = 0; k < 5; k++) {
+                            const angle = k * Math.PI * 2 / 5;
+                            part(new THREE.ConeGeometry(0.075, 0.22, 6), "#f4cf4a", Math.sin(angle) * 0.34, 2.9, Math.cos(angle) * 0.34, 1, 1, 1, { roughness: 0.3, metalness: 0.6 });
+                        }
+                        part(sphereGeometry, "#d8433b", 0, 2.72, 0.385, 0.05, 0.05, 0.05);
+                    }
+                    characterModel.add(customHat);
+                }
+
+                if (clawSkinMaterials) {
+                    const skins = {
+                        steel: ["#8299a3", "#d1e0e1"],
+                        copper: ["#b8693d", "#f0b48a"],
+                        mint: ["#3fbfa0", "#bff5e3"],
+                        gold: ["#d9a520", "#ffe08a"]
+                    };
+                    const skin = skins[equipped.claw] || skins.steel;
+                    clawSkinMaterials.body.color.set(skin[0]);
+                    clawSkinMaterials.light.color.set(skin[1]);
+                }
+            }
+
+            function updateRetention() {
+                if (!progress) return;
+                const key = progress.cosmetics.equipped.hat + "|" + progress.cosmetics.equipped.claw;
+                if (key !== appliedCosmeticKey) applyCosmetics();
+                const threads = progress.cosmetics.threads;
+                setChip(retentionEls.threads, threads > 0, "Benang emas ×" + threads);
+                for (let i = pendingToasts.length - 1; i >= 0; i--) {
+                    if (gameClock >= pendingToasts[i].at && !currentAnimation) {
+                        showToast(pendingToasts[i].message, pendingToasts[i].duration);
+                        pendingToasts.splice(i, 1);
+                    }
+                }
+            }
+
+            const retentionEls = { threads: document.getElementById("thread-chip") };
+
+            function renderDaily() {
+                const list = document.getElementById("daily-list");
+                const foot = document.getElementById("daily-foot");
+                if (!list || !progress) return;
+                const daily = syncDaily();
+                list.textContent = "";
+                for (const task of daily.tasks) {
+                    const row = document.createElement("div");
+                    row.className = "daily-row" + (task.done ? " is-done" : "");
+                    const text = document.createElement("div");
+                    text.className = "daily-text";
+                    text.textContent = dailyTaskText(task.type, task.target);
+                    const bar = document.createElement("div");
+                    bar.className = "daily-bar";
+                    const fill = document.createElement("i");
+                    fill.style.width = Math.round(task.progress / task.target * 100) + "%";
+                    bar.appendChild(fill);
+                    const status = document.createElement("div");
+                    status.className = "daily-status";
+                    status.textContent = task.done ? "✓ +" + DAILY_TASK_COINS : task.progress + "/" + task.target;
+                    row.append(text, bar, status);
+                    list.appendChild(row);
+                }
+                foot.textContent = daily.bonusGiven
+                    ? "Semua tugas selesai! Benang emas sudah diterima."
+                    : "Selesaikan ketiganya: +" + DAILY_ALL_THREADS + " benang emas";
+                const reset = document.getElementById("daily-reset");
+                if (reset) reset.textContent = "Berganti dalam " + formatHoursMinutes(secondsToMidnight(new Date()));
+            }
+
+            function renderShop() {
+                if (!progress) return;
+                const cosmetics = progress.cosmetics;
+                document.getElementById("shop-threads").textContent = "Benang emas ×" + cosmetics.threads;
+                for (const [kind, id] of [["hat", "shop-hats"], ["claw", "shop-claws"]]) {
+                    const root = document.getElementById(id);
+                    root.textContent = "";
+                    for (const item of SHOP_ITEMS[kind]) {
+                        const owned = cosmetics.owned[kind].includes(item.id);
+                        const equipped = cosmetics.equipped[kind] === item.id;
+                        const button = document.createElement("button");
+                        button.type = "button";
+                        button.className = "soft-button shop-item" + (equipped ? " is-equipped" : "") + (owned ? "" : " is-locked");
+                        button.dataset.kind = kind;
+                        button.dataset.id = item.id;
+                        const name = document.createElement("span");
+                        name.className = "shop-name";
+                        name.textContent = SHOP_NAMES[kind][item.id];
+                        const sub = document.createElement("span");
+                        sub.className = "shop-sub";
+                        sub.textContent = equipped ? "DIPAKAI" : owned ? "PAKAI" : item.price + " benang";
+                        button.append(name, sub);
+                        root.appendChild(button);
+                    }
+                }
+            }
+
+            function chooseCosmetic(kind, id) {
+                if (!progress) return;
+                const cosmetics = progress.cosmetics;
+                if (!cosmetics.owned[kind].includes(id)) {
+                    const result = cosmeticsBuy(cosmetics, kind, id);
+                    if (result.status === "poor") {
+                        playHaptic("warning");
+                        showToast("Kurang " + result.need + " benang emas.", 2.2);
+                        return;
+                    }
+                    if (result.status !== "bought") return;
+                    playSound("coin_reward_sfx");
+                    playHaptic("success");
+                    showToast("Dibeli! Langsung dipakai.", 2);
+                }
+                cosmeticsEquip(cosmetics, kind, id);
+                applyCosmetics();
+                renderShop();
+                saveProgress();
             }
 
             // ---- Bu Rini: buys needles from the cart ----
@@ -5802,6 +6383,7 @@
                 progress.cartNeedles -= plan.count;
                 progress.pileSold += plan.count;
                 progress.coins += plan.coins;
+                dailyEvent("sell", plan.count);
                 rebuildCartVisuals(progress.cartNeedles);
                 playSound("coin_reward_sfx");
                 playHaptic("success");
@@ -5854,11 +6436,12 @@
             function updatePlayRules(dt) {
                 gameClock += dt;
                 if (!progress) return;
-                const running = timerActive() && progress.pileTimer.started && !progress.pileTimer.done;
+                const running = rulesActive() && progress.pileTimer.started && !progress.pileTimer.done;
                 if (running) progress.pileTimer.elapsed += dt;
                 if (comboExpired(comboState, gameClock)) comboState = null;
                 updateWobble(dt);
                 updateNpc(dt);
+                updateRetention();
 
                 const target = pileTimerTarget(progress.activePile.needleCount);
                 const remaining = target - progress.pileTimer.elapsed;
@@ -5963,10 +6546,10 @@
                 item.mesh = null;
             }
 
-            function addScoreToLeaderboard() {
+            function addScoreToLeaderboard(score) {
                 if (!window.lib || typeof window.lib.addPlayerScoreToLeaderboard !== "function") return;
                 try {
-                    Promise.resolve(window.lib.addPlayerScoreToLeaderboard(progress.totalStrawsFound))
+                    Promise.resolve(window.lib.addPlayerScoreToLeaderboard(score))
                         .catch(() => {});
                 } catch (error) {
                     /* Leaderboard outages do not interrupt play. */
@@ -5987,6 +6570,8 @@
                         progress.activePile.removedNeedleIds.push(item.id);
                         progress.totalSortedNeedles++;
                         progress.cartNeedles++;
+                        dailyEvent("needles", 1);
+                        if (item.definition.trait === "golden") collectGoldenThread();
                     }
 
                     // Pickup only marks this existing pile ID as stored; it never replenishes
@@ -6009,13 +6594,16 @@
                         progress.totalStrawsFound++;
                         let reward = rewardForPile(progress.activePile.needleCount);
                         const timeBonus = timeBonusFor(progress.activePile);
+                        const withinTarget = pileWithinTarget(progress.activePile);
                         progress.pileTimer.done = true;
                         progress.coins += reward + timeBonus;
 
                         playSound("straw_found_sfx");
                         playSound("coin_reward_sfx", 0.22);
                         playHaptic("success");
-                        addScoreToLeaderboard();
+                        submitPileTime();
+                        dailyEvent("hay", 1);
+                        if (withinTarget) dailyEvent("fast", 1);
                         rebuildSiloVisuals(progress.totalStrawsFound);
                         spawnSparkles(getSiloWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.9, 0)), 0xffd05a, 12);
                         showToast(timeBonus > 0
@@ -6260,7 +6848,9 @@
                             return;
                         }
 
-                        gameUI.leaderboardStatus.textContent = "Total jerami ditemukan";
+                        gameUI.leaderboardStatus.textContent = progress && progress.bestPile > 0
+                            ? "Waktu terbaik per jarum · terbaikmu " + formatPileScore(progress.bestPile) + " dtk"
+                            : "Waktu terbaik per jarum";
                         entries.forEach((entry, index) => {
                             const row = document.createElement("div");
                             row.className = "leaderboard-entry";
@@ -6279,7 +6869,7 @@
 
                             const score = document.createElement("span");
                             score.className = "leaderboard-score";
-                            score.textContent = String(Math.max(0, Number(entry && (entry.score ?? entry.value)) || 0));
+                            score.textContent = formatPileScore(Math.max(0, Number(entry && (entry.score ?? entry.value)) || 0)) + " dtk";
 
                             row.append(rank, name, score);
                             gameUI.leaderboardList.appendChild(row);
@@ -7637,6 +8227,35 @@
                 refreshMenuLabels();
                 languageSheet.classList.add("is-open");
             });
+
+            const dailySheet = document.getElementById("daily-overlay");
+            const shopSheet = document.getElementById("shop-overlay");
+
+            listen(document.getElementById("menu-daily"), "click", () => {
+                unlockAudio();
+                if (!progress) return;
+                renderDaily();
+                dailySheet.classList.add("is-open");
+            });
+
+            listen(document.getElementById("menu-shop"), "click", () => {
+                unlockAudio();
+                if (!progress) return;
+                renderShop();
+                shopSheet.classList.add("is-open");
+            });
+
+            for (const sheet of [dailySheet, shopSheet]) {
+                listen(sheet, "click", (event) => {
+                    const target = event.target;
+                    const item = target.closest && target.closest(".shop-item");
+                    if (item) {
+                        chooseCosmetic(item.dataset.kind, item.dataset.id);
+                    } else if (target === sheet || target.closest("[data-sheet-close]")) {
+                        sheet.classList.remove("is-open");
+                    }
+                });
+            }
 
             listen(document.getElementById("menu-settings"), "click", () => {
                 unlockAudio();
