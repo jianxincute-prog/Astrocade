@@ -1568,6 +1568,16 @@
 
                     <div class="upgrade-row">
                         <div class="upgrade-copy">
+                            <div class="upgrade-name">Gerobak Jarum</div>
+                            <div class="upgrade-description" id="cart-upgrade-desc"></div>
+                            <div class="upgrade-cost" id="cart-capacity-status"></div>
+                            <div class="upgrade-cost" id="cost-cart"></div>
+                        </div>
+                        <button class="soft-button buy-button" type="button" data-buy="cart">UPGRADE</button>
+                    </div>
+
+                    <div class="upgrade-row">
+                        <div class="upgrade-copy">
                             <div class="upgrade-name">Kapasitas Silo</div>
                             <div class="upgrade-description">Tambah 25 ruang jerami setiap tingkat dan perbesar silo.</div>
                             <div class="upgrade-cost" id="silo-capacity-status">Kapasitas 0/25</div>
@@ -1826,6 +1836,16 @@
             "Tekan SIMPAN": { en: "Press STORE", ar: "اضغط «خزّن»" },
             "Lapisan jerami": { en: "Hay layer", ar: "طبقة القش" },
             "Pengatur waktu": { en: "Timer", ar: "المؤقت" },
+            "Gerobak Jarum": { en: "Needle Cart", ar: "عربة الإبر" },
+            "Gerobak Dorong": { en: "Hand Cart", ar: "عربة يدوية" },
+            "Gerobak Papan": { en: "Plank Cart", ar: "عربة الألواح" },
+            "Gerobak Besar": { en: "Big Cart", ar: "العربة الكبيرة" },
+            "Kereta Arko": { en: "Arko Wagon", ar: "عربة أركو" },
+            "Gerobak Papan: muat 14 jarum, dinding lebih tinggi.": { en: "Plank Cart: holds 14 needles, higher sides.", ar: "عربة الألواح: تتسع لـ14 إبرة بجدران أعلى." },
+            "Gerobak Besar: muat 22 jarum, rangka besar dan lis kuningan.": { en: "Big Cart: holds 22 needles, a big frame with brass trim.", ar: "العربة الكبيرة: تتسع لـ22 إبرة بإطار كبير وحواف نحاسية." },
+            "Kereta Arko: muat 32 jarum, dengan kanopi kain dan lentera.": { en: "Arko Wagon: holds 32 needles, with a cloth canopy and a lantern.", ar: "عربة أركو: تتسع لـ32 إبرة مع مظلة قماشية وفانوس." },
+            "Gerobak sudah di tingkat tertinggi.": { en: "The cart is at its top level.", ar: "العربة في أعلى مستوى." },
+            "Koin belum cukup untuk gerobak ini.": { en: "Not enough coins for this cart.", ar: "لا تكفي العملات لهذه العربة." },
             "GEROBAK\nPENUH": { en: "CART\nFULL", ar: "العربة\nممتلئة" },
             "Gerobak penuh! Jual jarum ke Bu Rini.": { en: "Cart full! Sell needles to Rini.", ar: "العربة ممتلئة! بع الإبر لريني." },
             "Jatah bayar Bu Rini habis, tapi ia tetap menerima jarummu.": { en: "Rini's pay limit is reached, but she still takes your needles.", ar: "بلغت ريني حد الدفع، لكنها ما زالت تقبل إبرك." },
@@ -1911,6 +1931,8 @@
 
         // Strings that carry numbers: [regex over the Indonesian text, templates per language].
         const I18N_PATTERNS = [
+            [/^Kapasitas gerobak (\d+) jarum$/, { en: "Cart capacity $1 needles", ar: "سعة العربة $1 إبرة" }],
+            [/^Gerobak naik tingkat! Kini muat (\d+) jarum\.$/, { en: "Cart upgraded! It now holds $1 needles.", ar: "تمت ترقية العربة! تتسع الآن لـ$1 إبرة." }],
             [/^Gerobak (\d+)\/(\d+)$/, { en: "Cart $1/$2", ar: "العربة $1/$2" }],
             [/^Bu Rini mengambil (\d+) jarum, (\d+) dibayar\. \+(\d+) koin\.$/, { en: "Rini took $1 needles, paid for $2. +$3 coins.", ar: "أخذت ريني $1 إبرة ودفعت عن $2. +$3 عملة." }],
             [/^Bu Rini menerima (\d+) jarum, tanpa bayaran lagi\.$/, { en: "Rini took $1 needles, no more pay for this pile.", ar: "قبلت ريني $1 إبرة دون دفع إضافي لهذه الكومة." }],
@@ -2799,9 +2821,29 @@
         const NPC_TALK_RADIUS = 3.4;
         const CART_VISUAL_LIMIT = 32;
         const CART_BASE_CAPACITY = 8;
+        // Four carts: the starter hand cart and three upgrades. Level 0 takes its capacity from economy.cartCapacity.
+        const CART_MAX_LEVEL = 3;
+        const CART_LEVEL_CAPACITY = [8, 14, 22, 32];
+        const CART_LEVEL_PRICE = [0, 25, 45, 70];
+        const CART_LEVEL_NAMES = ["Gerobak Dorong", "Gerobak Papan", "Gerobak Besar", "Kereta Arko"];
 
         function cartHasRoom(stock, capacity) {
             return stock < capacity;
+        }
+
+        function cartLevelFrom(raw) {
+            return Math.max(0, Math.min(CART_MAX_LEVEL, Math.floor(Number(raw) || 0)));
+        }
+
+        function cartCapacityForLevel(level, baseCapacity) {
+            const safe = cartLevelFrom(level);
+            return safe === 0 ? baseCapacity : Math.max(baseCapacity, CART_LEVEL_CAPACITY[safe]);
+        }
+
+        // Price of the next cart level, or null on the last one. prices[i] is the price of level i.
+        function cartUpgradePrice(level, prices) {
+            const safe = cartLevelFrom(level);
+            return safe >= CART_MAX_LEVEL ? null : Math.max(0, Math.floor(Number(prices[safe + 1]) || 0));
         }
 
         // One sale: Rini takes every needle in the cart (so the cart can always be emptied) but pays only while the pile's
@@ -3746,6 +3788,7 @@
                         ? clamp(Math.floor(Number(raw.cartNeedles)), 0, 100000)
                         : (activePile.removedNeedleIds ? activePile.removedNeedleIds.length : 0),
                     pileSold: clamp(Math.floor(Number(raw.pileSold) || 0), 0, 100000),
+                    cartLevel: clamp(Math.floor(Number(raw.cartLevel) || 0), 0, 3),
                     cosmetics: cosmeticsNormalize(raw.cosmetics),
                     daily: dailyNormalize(raw.daily, dayKeyFor(new Date())),
                     bestPile: Math.max(0, Math.floor(Number(raw.bestPile) || 0)),
@@ -3795,6 +3838,7 @@
                     pileTimer: freshPileTimer(),
                     cartNeedles: 0,
                     pileSold: 0,
+                    cartLevel: 0,
                     cosmetics: cosmeticsFresh(),
                     daily: dailyFresh(dayKeyFor(new Date())),
                     bestPile: 0,
@@ -4728,39 +4772,87 @@
                     makeBox(cartRoot, 2.12, 0.14, 0.13, frameMaterial, 0, 0.72, z);
                 }
 
-                // Four independent timber slats per wall, with painted panels and protective rails.
+                // Walls: two plank rows always; the upper rows, rail, straps and badge sit in cartHighGroup and show from the second
+                // cart on. The starter cart has a low rail instead. Level 2 and 3 add their own parts (merged per group below).
+                const cartHighGroup = new THREE.Group();
+                const cartLowGroup = new THREE.Group();
+                const cartBigGroup = new THREE.Group();
+                const cartCanopyGroup = new THREE.Group();
+                cartRoot.add(cartHighGroup, cartLowGroup, cartBigGroup, cartCanopyGroup);
+                cartLevelGroups = { low: cartLowGroup, high: cartHighGroup, big: cartBigGroup, canopy: cartCanopyGroup };
+
                 const plankY = [1.24, 1.41, 1.58, 1.75];
                 for (let i = 0; i < plankY.length; i++) {
                     const material = i % 2 ? woodLightMaterial : woodMaterial;
+                    const wallParent = i >= 2 ? cartHighGroup : cartRoot;
                     for (const side of [-1, 1]) {
-                        makeBox(cartRoot, 2.42, 0.15, 0.105, material, 0, plankY[i], side * 0.78);
-                        makeBox(cartRoot, 0.105, 0.15, 1.48, material, side * 1.18, plankY[i], 0);
+                        makeBox(wallParent, 2.42, 0.15, 0.105, material, 0, plankY[i], side * 0.78);
+                        makeBox(wallParent, 0.105, 0.15, 1.48, material, side * 1.18, plankY[i], 0);
                     }
                 }
                 for (const side of [-1, 1]) {
-                    makeBox(cartRoot, 2.54, 0.095, 0.14, woodDarkMaterial, 0, 1.88, side * 0.78);
-                    makeBox(cartRoot, 0.14, 0.095, 1.56, woodDarkMaterial, side * 1.18, 1.88, 0);
-                    makeBox(cartRoot, 1.34, 0.34, 0.035, cartColorMaterial, 0, 1.51, side * 0.848, { castShadow: false });
+                    makeBox(cartHighGroup, 2.54, 0.095, 0.14, woodDarkMaterial, 0, 1.88, side * 0.78);
+                    makeBox(cartHighGroup, 0.14, 0.095, 1.56, woodDarkMaterial, side * 1.18, 1.88, 0);
+                    makeBox(cartHighGroup, 1.34, 0.34, 0.035, cartColorMaterial, 0, 1.51, side * 0.848, { castShadow: false });
 
                     // Forged corner straps and hand-set brass rivets make the joins feel solid.
                     for (const x of [-1.17, 1.17]) {
-                        makeBox(cartRoot, 0.065, 0.69, 0.035, frameMaterial, x, 1.51, side * 0.866);
+                        makeBox(cartHighGroup, 0.065, 0.69, 0.035, frameMaterial, x, 1.51, side * 0.866);
                         for (const y of [1.27, 1.44, 1.61, 1.78]) {
                             const rivet = new THREE.Mesh(sphereGeometry, hardwareMaterial);
                             rivet.scale.setScalar(0.035);
                             rivet.position.set(x * 0.83, y, side * 0.895);
-                            cartRoot.add(rivet);
+                            cartHighGroup.add(rivet);
                         }
                     }
 
                     const badge = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.035), frameMaterial);
                     badge.position.set(0, 1.52, side * 0.89);
-                    cartRoot.add(badge);
+                    cartHighGroup.add(badge);
                     const badgeFace = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.17), badgeMaterial);
                     badgeFace.position.set(0, 1.52, side * 0.912);
                     if (side < 0) badgeFace.rotation.y = Math.PI;
-                    cartRoot.add(badgeFace);
+                    cartHighGroup.add(badgeFace);
+
+                    // Starter hand cart: a plain low rail.
+                    makeBox(cartLowGroup, 2.54, 0.095, 0.14, woodDarkMaterial, 0, 1.53, side * 0.78);
+                    makeBox(cartLowGroup, 0.14, 0.095, 1.56, woodDarkMaterial, side * 1.18, 1.53, 0);
+
+                    // Big cart: one more plank row, a higher rail, brass-capped corner posts and a brass stripe.
+                    makeBox(cartBigGroup, 2.42, 0.15, 0.105, woodLightMaterial, 0, 2.0, side * 0.78);
+                    makeBox(cartBigGroup, 0.105, 0.15, 1.48, woodLightMaterial, side * 1.18, 2.0, 0);
+                    makeBox(cartBigGroup, 2.54, 0.095, 0.14, woodDarkMaterial, 0, 2.12, side * 0.78);
+                    makeBox(cartBigGroup, 0.14, 0.095, 1.56, woodDarkMaterial, side * 1.18, 2.12, 0);
+                    makeBox(cartBigGroup, 1.9, 0.06, 0.035, hardwareMaterial, 0, 2.0, side * 0.848, { castShadow: false });
+                    for (const x of [-1.17, 1.17]) {
+                        makeBox(cartBigGroup, 0.12, 0.98, 0.12, frameMaterial, x, 1.72, side * 0.78);
+                        const cap = new THREE.Mesh(sphereGeometry, hardwareMaterial);
+                        cap.scale.setScalar(0.085);
+                        cap.position.set(x, 2.24, side * 0.78);
+                        cartBigGroup.add(cap);
+                    }
                 }
+
+                // Arko wagon: a cloth canopy over the rear half on three wooden hoops, and a hanging lantern.
+                const canopyCloth = makeMaterial("#efe3c2", { roughness: 0.92, side: THREE.DoubleSide });
+                const canopy = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.62, 22, 1, true, Math.PI / 2, Math.PI), canopyCloth);
+                canopy.rotation.x = Math.PI / 2;
+                canopy.scale.y = 1;
+                canopy.scale.z = 0.42;
+                canopy.position.set(0, 2.14, 0.42);
+                canopy.castShadow = true;
+                cartCanopyGroup.add(canopy);
+                for (const z of [0.1, 0.42, 0.74]) {
+                    const hoop = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.035, 6, 24, Math.PI), woodDarkMaterial);
+                    hoop.scale.y = 0.42;
+                    hoop.position.set(0, 2.14, z);
+                    cartCanopyGroup.add(hoop);
+                }
+                const lanternMaterial = new THREE.MeshStandardMaterial({ color: "#ffe9a8", emissive: "#ffd470", emissiveIntensity: 1.1, roughness: 0.4 });
+                const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.22, 10), lanternMaterial);
+                lantern.position.set(-1.17, 2.0, -0.8);
+                cartCanopyGroup.add(lantern);
+                makeBox(cartCanopyGroup, 0.04, 0.3, 0.04, frameMaterial, -1.17, 2.2, -0.8);
 
                 // Long wooden shafts and wrapped grips point from the front of the cart.
                 const handleGeometry = new THREE.CylinderGeometry(0.06, 0.07, 1.55, 10);
@@ -4954,7 +5046,8 @@
 
                 // Bake the cart and the silo: planks, straps and rivets become one mesh per material. The wheels turn,
                 // so each wheel is merged on its own; the load group stays empty and is filled later.
-                mergeStaticMeshes(cartRoot, new Set([...cartWheels, cartLoadGroup]), null);
+                mergeStaticMeshes(cartRoot, new Set([...cartWheels, cartLoadGroup, ...Object.values(cartLevelGroups)]), null);
+                for (const group of Object.values(cartLevelGroups)) mergeStaticMeshes(group, new Set(), null);
                 for (const wheel of cartWheels) mergeStaticMeshes(wheel, new Set(), null);
                 mergeStaticMeshes(siloRoot, new Set([siloStoredStrawGroup]), null);
 
@@ -6561,8 +6654,47 @@
                 return Math.round(numberAt("economy.sellPrice", NEEDLE_SELL_PRICE, 1, 10));
             }
 
+            let cartLevelGroups = null;
+            let appliedCartLevel = -1;
+
+            function getCartPrices() {
+                return CART_LEVEL_PRICE.map((price, level) => (level === 0 ? 0 : numberAt("upgrades.prices.cart" + level, price, 0, 10000)));
+            }
+
             function getCartCapacity() {
-                return Math.round(numberAt("economy.cartCapacity", CART_BASE_CAPACITY, 4, 64));
+                const base = Math.round(numberAt("economy.cartCapacity", CART_BASE_CAPACITY, 4, 64));
+                return cartCapacityForLevel(progress ? progress.cartLevel : 0, base);
+            }
+
+            // Which parts of the cart show: the starter has low sides; each upgrade adds its own parts.
+            function applyCartLevel() {
+                if (!progress || !cartLevelGroups) return;
+                const level = cartLevelFrom(progress.cartLevel);
+                appliedCartLevel = level;
+                cartLevelGroups.low.visible = level === 0;
+                cartLevelGroups.high.visible = level >= 1;
+                cartLevelGroups.big.visible = level >= 2;
+                cartLevelGroups.canopy.visible = level >= 3;
+            }
+
+            function buyCartUpgrade() {
+                const price = cartUpgradePrice(progress.cartLevel, getCartPrices());
+                if (price === null) return;
+                if (progress.coins < price) {
+                    showToast("Koin belum cukup untuk gerobak ini.", 2);
+                    return;
+                }
+                progress.coins -= price;
+                progress.cartLevel = cartLevelFrom(progress.cartLevel + 1);
+                applyCartLevel();
+                cartBounceTimer = 0.48;
+                spawnSparkles(getCartWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.8, 0)), 0xffd05a, 16);
+                playSound("upgrade_sfx");
+                playHaptic("success");
+                showToast("Gerobak naik tingkat! Kini muat " + getCartCapacity() + " jarum.", 2.7);
+                updateUpgradePanel();
+                updatePlayUI();
+                saveProgress();
             }
 
             function cartIsFull() {
@@ -6693,6 +6825,7 @@
                 updateWobble(dt);
                 updateNpc(dt);
                 updateRetention();
+                if (progress && cartLevelFrom(progress.cartLevel) !== appliedCartLevel) applyCartLevel();
                 updateHayGlows(gameClock);
                 updateFillerThinning();
 
@@ -7024,6 +7157,25 @@
                     button.disabled = owned || progress.coins < cost || !gameReady;
                 }
 
+                const cartLevel = cartLevelFrom(progress.cartLevel);
+                const cartPrice = cartUpgradePrice(cartLevel, getCartPrices());
+                const cartButton = gameUI.upgradeOverlay.querySelector('[data-buy="cart"]');
+                const cartDescriptions = [
+                    "Gerobak Papan: muat 14 jarum, dinding lebih tinggi.",
+                    "Gerobak Besar: muat 22 jarum, rangka besar dan lis kuningan.",
+                    "Kereta Arko: muat 32 jarum, dengan kanopi kain dan lentera."
+                ];
+                const cartDescription = document.getElementById("cart-upgrade-desc");
+                const cartStatus = document.getElementById("cart-capacity-status");
+                const cartCost = document.getElementById("cost-cart");
+                if (cartDescription) cartDescription.textContent = cartPrice === null ? "Gerobak sudah di tingkat tertinggi." : cartDescriptions[cartLevel];
+                if (cartStatus) cartStatus.textContent = "Kapasitas gerobak " + getCartCapacity() + " jarum";
+                if (cartCost) cartCost.textContent = cartPrice === null ? CART_LEVEL_NAMES[cartLevel] : cartPrice + " koin";
+                if (cartButton) {
+                    cartButton.textContent = cartPrice === null ? "MAKS" : (progress.coins >= cartPrice ? "UPGRADE" : "KURANG");
+                    cartButton.disabled = cartPrice === null || progress.coins < cartPrice || !gameReady;
+                }
+
                 const siloStatus = document.getElementById("silo-capacity-status");
                 const siloCostElement = document.getElementById("cost-siloCapacity");
                 const siloButton = gameUI.upgradeOverlay.querySelector('[data-buy="siloCapacity"]');
@@ -7039,6 +7191,11 @@
 
             function buyUpgrade(id) {
                 if (!progress) return;
+
+                if (id === "cart") {
+                    buyCartUpgrade();
+                    return;
+                }
 
                 if (id === "siloCapacity") {
                     if (progress.siloCapacityLevel >= SILO_MAX_CAPACITY_LEVEL) return;
