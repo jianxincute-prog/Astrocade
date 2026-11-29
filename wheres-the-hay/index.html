@@ -2368,6 +2368,7 @@
         /* map:start */
         const MAP_HALF_WORLD = 36;      // fence line: the yard is 72 x 72
         const MAP_PLAYER_LIMIT = 33;    // the player stops here, just inside the fence
+        const MAP_PILE_CLEARANCE = 7.5;   // pile centres stay this far from every building and prop (edge to centre)
         const MAP_SPAWN_LIMIT = 28;     // pile centres and editor markers stay this far from the middle
         const MAP_CART_LIMIT = 34;      // the cart never leaves the yard
         // Nine pads on a 3 x 3 grid, 20 apart (the minimum spawn spacing is 18).
@@ -2491,6 +2492,21 @@
                 }
             }
             return { t: best, obstacle: hit };
+        }
+
+        // A pile centre keeps `clearance` from every solid prop (barn, windmill, oak, bales, bench, Rini ...) so all its needles can be
+        // reached; the widest pile (100 needles, twin) reaches about 5.4 from its centre. Piles saved on the old 150 x 150 map and pads
+        // dragged next to a building are moved out. The result stays within +-limit; a point that is already clear is returned unchanged.
+        function safePileCenter(x, z, obstacles, clearance, limit) {
+            let px = Math.max(-limit, Math.min(limit, x));
+            let pz = Math.max(-limit, Math.min(limit, z));
+            for (let pass = 0; pass < 8; pass++) {
+                const result = resolveStaticObstacles(px, pz, obstacles, clearance);
+                px = Math.max(-limit, Math.min(limit, result.x));
+                pz = Math.max(-limit, Math.min(limit, result.z));
+                if (!result.collided) break;
+            }
+            return { x: px, z: pz };
         }
         /* collide:end */
 
@@ -3595,15 +3611,21 @@
                 return (Math.random() * 0xFFFFFFFF) >>> 0;
             }
 
+            function clearPileSpot(x, z) {
+                return safePileCenter(x, z, staticObstacles, MAP_PILE_CLEARANCE, MAP_SPAWN_LIMIT);
+            }
+
             function getSpawnAreas() {
                 const source = Array.isArray(window.gameConfig.spawnAreas)
                     ? window.gameConfig.spawnAreas
                     : DEFAULT_GAME_CONFIG.spawnAreas;
 
-                return source.slice(0, 9).map((area, index) => ({
-                    x: clamp(Number.isFinite(Number(area && area.x)) ? Number(area.x) : DEFAULT_GAME_CONFIG.spawnAreas[index].x, -MAP_SPAWN_LIMIT, MAP_SPAWN_LIMIT),
-                    z: clamp(Number.isFinite(Number(area && area.z)) ? Number(area.z) : DEFAULT_GAME_CONFIG.spawnAreas[index].z, -MAP_SPAWN_LIMIT, MAP_SPAWN_LIMIT)
-                }));
+                return source.slice(0, 9).map((area, index) => {
+                    const x = clamp(Number.isFinite(Number(area && area.x)) ? Number(area.x) : DEFAULT_GAME_CONFIG.spawnAreas[index].x, -MAP_SPAWN_LIMIT, MAP_SPAWN_LIMIT);
+                    const z = clamp(Number.isFinite(Number(area && area.z)) ? Number(area.z) : DEFAULT_GAME_CONFIG.spawnAreas[index].z, -MAP_SPAWN_LIMIT, MAP_SPAWN_LIMIT);
+                    // The editor shows the pads as set; play keeps every pile off the buildings.
+                    return isEditMode ? { x, z } : clearPileSpot(x, z);
+                });
             }
 
             function distanceXZ(a, b) {
@@ -3793,12 +3815,12 @@
                     const needleCount = clamp(Math.round(Number(active.needleCount) || freshProgress.activePile.needleCount), 10, 100);
                     const strawCount = clamp(Math.round(Number(active.strawCount) || freshProgress.activePile.strawCount), 1, 3);
                     const areaIndex = clamp(Math.round(Number(active.areaIndex) || 0), 0, 8);
-                    const centerX = Number.isFinite(Number(active.centerX))
-                        ? clamp(Number(active.centerX), -(PLAYER_LIMIT - 5), PLAYER_LIMIT - 5)
-                        : areas[areaIndex].x;
-                    const centerZ = Number.isFinite(Number(active.centerZ))
-                        ? clamp(Number(active.centerZ), -(PLAYER_LIMIT - 5), PLAYER_LIMIT - 5)
-                        : areas[areaIndex].z;
+                    const savedSpot = clearPileSpot(
+                        Number.isFinite(Number(active.centerX)) ? clamp(Number(active.centerX), -(PLAYER_LIMIT - 5), PLAYER_LIMIT - 5) : areas[areaIndex].x,
+                        Number.isFinite(Number(active.centerZ)) ? clamp(Number(active.centerZ), -(PLAYER_LIMIT - 5), PLAYER_LIMIT - 5) : areas[areaIndex].z
+                    );
+                    const centerX = savedSpot.x;
+                    const centerZ = savedSpot.z;
                     const seed = Number.isFinite(Number(active.seed)) ? Number(active.seed) >>> 0 : randomSeed();
 
                     if (active.layoutVersion === PILE_LAYOUT_VERSION && validSavedLayout(active.items, needleCount, strawCount)) {

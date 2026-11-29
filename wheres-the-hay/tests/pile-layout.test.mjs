@@ -174,6 +174,7 @@ const productionNormalizer = extractFunction(html, "normalizeProgress");
 const migrationContext = vm.createContext({});
 vm.runInContext(`
   const PLAYER_LIMIT = 70;
+  function clearPileSpot(x, z) { return { x, z }; }
   ${prelude}
   function validSavedLayout() { return false; }
   function getSpawnAreas() { return Array.from({ length: 9 }, (_, i) => ({ x: i, z: -i })); }

@@ -102,6 +102,11 @@ Pure helpers live between `/* retention:start */` and `/* retention:end */`.
 - Leaderboard: the board now ranks the fastest pile (`sort_ascending: true`): score = centiseconds per needle, only for piles of 30+ needles,
   submitted only when it beats the player's own best (`progress.bestPile`). The pile clock runs whether or not the optional timer chip is on.
 
+## Pile placement
+`safePileCenter` (collide block) keeps every pile centre `MAP_PILE_CLEARANCE` (7.5) from the barn, windmill, oak, bales, bench, barrels and Bu Rini. Play mode clears the spawn
+pads (`getSpawnAreas`) and the centre of a saved pile (`normalizeProgress`), so piles saved on the old map or pads dragged against a building are moved out. The nine default pads are
+already clear and do not move; the editor shows pads as set. Tested by `tests/pile-placement.test.mjs`.
+
 ## Controls: PC and mobile kept apart
 - PC: WASD/arrows walk, E acts, U opens upgrades, Esc closes a panel, left-drag turns the camera (6 px tap slop), wheel zooms. Ctrl/Cmd/Alt combinations are left to the browser.
 - Mobile: floating joystick (shown only when `shouldUseTouchControls`), drag on the world turns the camera (12 px tap slop), tap selects. A cancelled touch is never a tap, a second finger cannot steal a drag.
