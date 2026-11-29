@@ -1721,8 +1721,9 @@
             const root = document.documentElement;
             root.lang = lang;
             root.classList.toggle("lang-rtl", !!LANGUAGES[lang].rtl);
-            i18nTranslateTree(document.body);
+            // Labels are written in Indonesian first so the tree pass below translates them too.
             refreshMenuLabels();
+            i18nTranslateTree(document.body);
         }
 
         function setLoadProgress(fraction) {
