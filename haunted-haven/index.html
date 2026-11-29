@@ -395,19 +395,32 @@ async function run(mode) {
     if (typeof src.haptics === 'boolean') out.haptics = src.haptics;
     if (Number.isFinite(src.best) && src.best > 0) out.best = src.best;
     if (Number.isFinite(src.pending) && src.pending > 0) out.pending = src.pending;
-    if (src.run && Number.isInteger(src.run.level) && src.run.level >= 1 && src.run.level <= 9 && Number.isFinite(src.run.time) && src.run.time >= 0) {
-      out.run = { level: src.run.level, time: src.run.time };
+    const r = src.run;
+    if (r && Number.isInteger(r.level) && r.level >= 0 && r.level <= 9 && Number.isFinite(r.time) && r.time >= 0) {
+      out.run = { level: r.level, time: r.time };       // time = total of the levels already finished
+      const pt = r.part;                                // optional: progress inside the current level
+      if (pt && Number.isFinite(pt.t) && pt.t >= 0 && Array.isArray(pt.placed)) {
+        const placed = [...new Set(pt.placed.filter(i => Number.isInteger(i) && i >= 0 && i < 40))];
+        out.run.part = { t: pt.t, placed };
+      }
     }
     return out;
   }
-  let saveTimer = null;
-  function saveState() {
+  let saveTimer = null, saveRetry = null;
+  async function writeState() {
+    saveTimer = null;
+    try { await lib.saveUserGameState(state); }
+    catch (e) { lib.log('save failed'); clearTimeout(saveRetry); saveRetry = setTimeout(saveState, 8000); }   // try again shortly
+  }
+  // Normal changes are batched for 300 ms; saveState(true) writes at once (level done, run finished).
+  function saveState(immediate) {
     if (mode !== 'play') return;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-      try { await lib.saveUserGameState(state); } catch (e) { lib.log('save failed'); }
-    }, 300);
+    if (immediate === true) writeState(); else saveTimer = setTimeout(writeState, 300);
   }
+  function flushSave() { if (saveTimer) { clearTimeout(saveTimer); writeState(); } }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+  window.addEventListener('pagehide', flushSave);
 
   // Loading bar: real progress = assets finished / assets to load.
   const loadFill = $('load-fill'), loadTip = $('load-tip'), loadingScreen = $('loading-screen');
@@ -2286,7 +2299,7 @@ async function run(mode) {
       return;
     }
     if (screen === 'game') {
-      if ((e.key === 'r' || e.key === 'R') && !allComplete) loadLevel(currentLevel);
+      if ((e.key === 'r' || e.key === 'R') && !allComplete) resetLevel();
       if (e.key === ' ') { e.preventDefault(); targetCamTheta = homeTheta; targetCamPhi = homePhi; }
     }
   });
@@ -2377,7 +2390,7 @@ async function run(mode) {
     $('btn-newrun').classList.toggle('hidden', !hasRun);
     const resumeChip = $('menu-resume');
     resumeChip.classList.toggle('hidden', !hasRun);
-    if (hasRun) resumeChip.textContent = t('menu.resume', { n: state.run.level + 1, time: fmtTime(state.run.time) });
+    if (hasRun) resumeChip.textContent = t('menu.resume', { n: state.run.level + 1, time: fmtTime(state.run.time + (state.run.part ? state.run.part.t : 0)) });
     const bestChip = $('menu-best');
     bestChip.classList.toggle('hidden', state.best == null);
     if (state.best != null) bestChip.textContent = '🏆 ' + t('menu.best', { time: fmtTime(state.best) });
@@ -2412,8 +2425,48 @@ async function run(mode) {
   function startRun(fresh) {
     resumeAudio();
     setMusic(0.22);
-    if (fresh || !state.run) { runTime = 0; state.run = null; saveState(); beginLevel(0); }
-    else { runTime = state.run.time; beginLevel(state.run.level); }
+    if (fresh || !state.run) { runTime = 0; state.run = null; saveState(); beginLevel(0); return; }
+    const run = state.run;
+    runTime = run.time;
+    beginLevel(run.level);
+    if (run.part) {                         // back in the middle of the level: placed parts stay placed
+      levelTime = run.part.t;
+      runTime = run.time + run.part.t;
+      restorePlaced(run.part.placed);
+    }
+  }
+  function restorePlaced(list) {
+    list.forEach(i => {
+      const p = parts[i];
+      if (!p || p.placed || placedCount >= totalParts - 1) return;     // never restore a finished level
+      p.placed = true;
+      p.mesh.position.copy(p.targetPos);
+      p.mesh.rotation.copy(p.targetRot);
+      p.mesh.scale.set(1, 1, 1);
+      setObjectEmissive(p.mesh, 0.05);
+      p.outline.material.opacity = 0;
+      p.fill.material.opacity = 0;
+      placedCount++;
+    });
+    refreshHud();
+    paintTimer(true);
+  }
+  // Called after every snap: remember which parts are placed and how long the level has taken.
+  function saveProgress() {
+    if (mode !== 'play' || screen !== 'game') return;
+    state.run = {
+      level: currentLevel,
+      time: Math.round((runTime - levelTime) * 100) / 100,
+      part: { t: Math.round(levelTime * 100) / 100, placed: parts.map((p, i) => (p.placed ? i : -1)).filter(i => i >= 0) }
+    };
+    saveState();
+  }
+  function resetLevel() {                   // restart keeps the clock running, so the save forgets the placed parts
+    loadLevel(currentLevel);
+    if (mode === 'play' && state.run && state.run.level === currentLevel) {
+      state.run.part = { t: Math.round(levelTime * 100) / 100, placed: [] };
+      saveState();
+    }
   }
 
   // ---- run progress ----
@@ -2421,7 +2474,7 @@ async function run(mode) {
     if (mode !== 'play') return;
     if (currentLevel < LEVELS.length - 1) {
       state.run = { level: currentLevel + 1, time: Math.round(runTime * 100) / 100 };
-      saveState();
+      saveState(true);
       victoryTimeEl.textContent = t('win.time', { time: fmtTime(levelTime) });
       victoryOverlay.classList.add('active');
     } else {
@@ -2431,10 +2484,13 @@ async function run(mode) {
   async function finishRun() {
     allComplete = true;
     const final = Math.round(runTime * 100) / 100;
-    const isBest = state.best == null || final < state.best;
+    // Ten levels cannot honestly be built in under ~30 s; anything faster is ignored (not a record,
+    // not sent). The limit is tunable in game_config.json (speedrun.minValidSeconds).
+    const minValid = Number(config.speedrun && config.speedrun.minValidSeconds) || 30;
+    const isBest = final >= minValid && (state.best == null || final < state.best);
     if (isBest) { state.best = final; state.pending = final; }
     state.run = null;
-    saveState();
+    saveState(true);
     lastResult = { time: final, isBest, rank: null, note: '' };
     renderResults();
     allCompleteOverlay.classList.add('active');
@@ -2558,11 +2614,11 @@ async function run(mode) {
   }));
   $('btn-pause').addEventListener('click', () => openModal('pause'));
   $('pause-resume').addEventListener('click', closePanels);
-  $('pause-restart').addEventListener('click', () => { closePanels(); loadLevel(currentLevel); });
+  $('pause-restart').addEventListener('click', () => { closePanels(); resetLevel(); });
   $('pause-settings').addEventListener('click', () => openModal('settings'));
   $('pause-menu').addEventListener('click', showMenu);
   nextBtn.addEventListener('click', () => beginLevel(currentLevel + 1));
-  resetBtn.addEventListener('click', () => { if (screen === 'game') loadLevel(currentLevel); });
+  resetBtn.addEventListener('click', () => { if (screen === 'game') resetLevel(); });
   replayBtn.addEventListener('click', () => startRun(true));
   $('res-board-btn').addEventListener('click', () => openModal('board'));
   $('res-menu-btn').addEventListener('click', showMenu);
@@ -2656,6 +2712,7 @@ async function run(mode) {
             playSound('snap_sound', 0.8);
             buzz('tap');
             spawnParticles(part.targetPos, 15);
+            if (placedCount < totalParts) saveProgress();
 
             if (placedCount >= totalParts && !levelComplete) {
               clockRunning = false;                 // the level's time stops on the last snap
