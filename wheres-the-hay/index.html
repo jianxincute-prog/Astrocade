@@ -1660,6 +1660,9 @@
             "Tekan SIMPAN": { en: "Press STORE", ar: "اضغط «خزّن»" },
             "Lapisan jerami": { en: "Hay layer", ar: "طبقة القش" },
             "Pengatur waktu": { en: "Timer", ar: "المؤقت" },
+            "Bu Rini ingin membeli jarum dari gerobak. Tekan JUAL.": { en: "Rini wants to buy needles from the cart. Press SELL.", ar: "تريد ريني شراء إبر من العربة. اضغط «بِع»." },
+            "Bu Rini sudah punya cukup jarum untuk tumpukan ini.": { en: "Rini has enough needles for this pile.", ar: "لدى ريني ما يكفي من الإبر لهذه الكومة." },
+            "Gerobak masih kosong. Taruh jarum dulu.": { en: "The cart is empty. Drop some needles first.", ar: "العربة فارغة. ضع بعض الإبر أولًا." },
             "Bonus koin bila selesai cepat": { en: "Bonus coins for finishing fast", ar: "عملات إضافية عند الإنجاز بسرعة" },
             "Bonus waktu hilang": { en: "Time bonus missed", ar: "فاتت مكافأة الوقت" },
             "Benang kusut! Tekan AMBIL sekali lagi.": { en: "Tangled thread! Press GRAB once more.", ar: "الخيط متشابك! اضغط «التقط» مرة أخرى." },
@@ -1713,6 +1716,8 @@
 
         // Strings that carry numbers: [regex over the Indonesian text, templates per language].
         const I18N_PATTERNS = [
+            [/^JUAL\n(\d+) JARUM$/, { en: "SELL\n$1 NEEDLES", ar: "بِع\n$1 إبرة" }],
+            [/^Bu Rini membeli (\d+) jarum! \+(\d+) koin\.$/, { en: "Rini bought $1 needles! +$2 coins.", ar: "اشترت ريني $1 إبرة! +$2 عملة." }],
             [/^KOMBO ×([\d.]+)$/, { en: "COMBO ×$1", ar: "كومبو ×$1" }],
             [/^Kombo ×([\d.]+)! \+(\d+) koin\.$/, { en: "Combo ×$1! +$2 coins.", ar: "كومبو ×$1! +$2 عملة." }],
             [/^Jerami ditemukan! \+(\d+) koin · Bonus waktu \+(\d+)$/, { en: "Hay found! +$1 coins · Time bonus +$2", ar: "عثرت على القش! +$1 عملة · مكافأة الوقت +$2" }],
@@ -2359,6 +2364,22 @@
             return radii;
         }
         /* pile:end */
+
+        /* economy:start */
+        // Needles can be sold to Bu Rini, the seamstress: price and a per-pile demand cap come from game_config.json (economy.*).
+        const NEEDLE_SELL_PRICE = 1;
+        const NEEDLE_SELL_CAP_PER_PILE = 12;
+        const NPC_TALK_RADIUS = 3.4;
+        const CART_VISUAL_LIMIT = 32;
+
+        // How many needles one sale takes, what they pay, and whether the demand cap (not an empty cart) stopped it.
+        function sellPlan(stock, soldThisPile, price, cap) {
+            const have = Math.max(0, Math.floor(stock));
+            const room = Math.max(0, cap - Math.max(0, soldThisPile));
+            const count = Math.min(have, room);
+            return { count, coins: count * price, capped: have > 0 && room === 0 };
+        }
+        /* economy:end */
 
         /* play:start */
         // Optional pile timer, combo and the two awkward needles (tangled thread, heavy). All numbers live here.
@@ -3277,6 +3298,11 @@
                     pilesCompleted: Math.max(0, Math.floor(Number(raw.pilesCompleted) || 0)),
                     player: { x: playerX, z: playerZ },
                     pileTimer: normalizePileTimer(raw.pileTimer),
+                    // Needles waiting in the cart for sale. Older saves start with what the current pile already put there.
+                    cartNeedles: Number.isFinite(Number(raw.cartNeedles))
+                        ? clamp(Math.floor(Number(raw.cartNeedles)), 0, 100000)
+                        : (activePile.removedNeedleIds ? activePile.removedNeedleIds.length : 0),
+                    pileSold: clamp(Math.floor(Number(raw.pileSold) || 0), 0, 100000),
                     activePile
                 };
             }
@@ -3321,6 +3347,8 @@
                     pilesCompleted: 0,
                     player: { x: activePile.centerX + 2.2, z: activePile.centerZ - 7 },
                     pileTimer: freshPileTimer(),
+                    cartNeedles: 0,
+                    pileSold: 0,
                     activePile
                 };
             }
@@ -5068,7 +5096,7 @@
                 }
 
                 buildInstancedNeedles();
-                rebuildCartVisuals(definition.removedNeedleIds.length);
+                rebuildCartVisuals(progress ? progress.cartNeedles : definition.removedNeedleIds.length);
                 rebuildSiloVisuals(progress ? progress.totalStrawsFound : 0);
                 refreshHighlights();
             }
@@ -5570,6 +5598,7 @@
                     { kind: pileKindFor(progress.pilesCompleted), traits: pileHasTraits(progress.pilesCompleted) }
                 );
                 progress.pileTimer = freshPileTimer();
+                progress.pileSold = 0;
                 comboState = null;
 
                 transitionPending = false;
@@ -5706,6 +5735,108 @@
                 }
             }
 
+            // ---- Bu Rini: buys needles from the cart ----
+            let npcRoot = null;
+            let npcCoin = null;
+            let npcNear = false;
+            let npcLastSellable = -1;
+
+            function getSellPrice() {
+                return Math.round(numberAt("economy.sellPrice", NEEDLE_SELL_PRICE, 1, 10));
+            }
+
+            function getSellCap() {
+                return Math.round(numberAt("economy.sellCapPerPile", NEEDLE_SELL_CAP_PER_PILE, 1, 100));
+            }
+
+            function currentSellPlan() {
+                return progress
+                    ? sellPlan(progress.cartNeedles, progress.pileSold, getSellPrice(), getSellCap())
+                    : { count: 0, coins: 0, capped: false };
+            }
+
+            function isNearNpc() {
+                return !!npcRoot && !!playerRoot && distanceXZ(playerRoot.position, npcRoot.position) <= NPC_TALK_RADIUS;
+            }
+
+            function createNpc() {
+                npcRoot = new THREE.Group();
+                npcRoot.position.set(-9.6, 0, -6.4);
+                const skin = makeMaterial("#e2b48c");
+                const dress = makeMaterial("#8a4fb5");
+                const apron = makeMaterial("#f6efe0");
+                const dark = makeMaterial("#4b2f22");
+                const add = (geometry, material, x, y, z, sx, sy, sz) => {
+                    const mesh = new THREE.Mesh(geometry, material);
+                    mesh.position.set(x, y, z);
+                    mesh.scale.set(sx, sy, sz);
+                    mesh.castShadow = true;
+                    npcRoot.add(mesh);
+                    return mesh;
+                };
+                const box = new THREE.BoxGeometry(1, 1, 1);
+                add(box, dress, 0, 0.95, 0, 0.8, 1.1, 0.5);
+                add(box, apron, 0, 0.85, 0.27, 0.62, 0.8, 0.06);
+                add(box, dress, -0.5, 1.05, 0, 0.2, 0.7, 0.24);
+                add(box, dress, 0.5, 1.05, 0, 0.2, 0.7, 0.24);
+                add(box, dark, -0.2, 0.2, 0, 0.26, 0.4, 0.3);
+                add(box, dark, 0.2, 0.2, 0, 0.26, 0.4, 0.3);
+                add(sphereGeometry, skin, 0, 1.85, 0, 0.5, 0.5, 0.5);
+                add(sphereGeometry, dark, 0, 2.05, -0.12, 0.54, 0.4, 0.5);
+                add(sphereGeometry, dark, 0, 2.3, -0.2, 0.26, 0.26, 0.26);
+                npcCoin = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.08, 20), makeMaterial("#ffc93c", { roughness: 0.3, metalness: 0.4 }));
+                npcCoin.rotation.x = Math.PI / 2;
+                npcCoin.position.set(0, 3.1, 0);
+                npcCoin.visible = false;
+                npcRoot.add(npcCoin);
+                scene.add(npcRoot);
+                staticObstacles.push({ type: "circle", x: npcRoot.position.x, z: npcRoot.position.z, r: 0.7 });
+            }
+
+            function sellNeedles() {
+                const plan = currentSellPlan();
+                if (plan.count <= 0) {
+                    showToast(plan.capped ? "Bu Rini sudah punya cukup jarum untuk tumpukan ini." : "Gerobak masih kosong. Taruh jarum dulu.", 2.4);
+                    return;
+                }
+                progress.cartNeedles -= plan.count;
+                progress.pileSold += plan.count;
+                progress.coins += plan.coins;
+                rebuildCartVisuals(progress.cartNeedles);
+                playSound("coin_reward_sfx");
+                playHaptic("success");
+                spawnSparkles(npcRoot.position.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xffd05a, 10);
+                showToast("Bu Rini membeli " + plan.count + " jarum! +" + plan.coins + " koin.", 2.4);
+                updatePlayUI();
+                saveProgress();
+            }
+
+            function updateNpc(dt) {
+                if (!npcRoot || !progress) return;
+                const plan = currentSellPlan();
+                const near = isNearNpc();
+                if (near !== npcNear || plan.count !== npcLastSellable) {
+                    if (near && !npcNear && (plan.count > 0 || plan.capped)) {
+                        showToast(plan.count > 0 ? "Bu Rini ingin membeli jarum dari gerobak. Tekan JUAL." : "Bu Rini sudah punya cukup jarum untuk tumpukan ini.", 2.6);
+                    }
+                    npcNear = near;
+                    npcLastSellable = plan.count;
+                    updatePlayUI();
+                }
+                npcCoin.visible = plan.count > 0;
+                npcCoin.rotation.z += dt * 2.4;
+                npcCoin.position.y = 3.1 + Math.sin(gameClock * 3) * 0.12;
+                const dx = playerRoot.position.x - npcRoot.position.x;
+                const dz = playerRoot.position.z - npcRoot.position.z;
+                if (near || Math.hypot(dx, dz) < 14) {
+                    const want = Math.atan2(dx, dz);
+                    let diff = want - npcRoot.rotation.y;
+                    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+                    npcRoot.rotation.y += diff * Math.min(1, dt * 5);
+                }
+                npcRoot.position.y = Math.sin(gameClock * 2) * 0.015;
+            }
+
             const rulesEls = {
                 timer: document.getElementById("timer-chip"),
                 combo: document.getElementById("combo-chip")
@@ -5727,6 +5858,7 @@
                 if (running) progress.pileTimer.elapsed += dt;
                 if (comboExpired(comboState, gameClock)) comboState = null;
                 updateWobble(dt);
+                updateNpc(dt);
 
                 const target = pileTimerTarget(progress.activePile.needleCount);
                 const remaining = target - progress.pileTimer.elapsed;
@@ -5854,6 +5986,7 @@
                     if (!progress.activePile.removedNeedleIds.includes(item.id)) {
                         progress.activePile.removedNeedleIds.push(item.id);
                         progress.totalSortedNeedles++;
+                        progress.cartNeedles++;
                     }
 
                     // Pickup only marks this existing pile ID as stored; it never replenishes
@@ -5988,6 +6121,10 @@
                 }
 
                 const selected = selectedItemId ? runtimeItems.get(selectedItemId) : null;
+                if (!selected && isNearNpc()) {
+                    sellNeedles();
+                    return;
+                }
                 if (!selected || selected.status !== "pile") {
                     showToast("Ketuk dulu benda yang terlihat untuk memilihnya.", 2);
                     return;
@@ -6264,9 +6401,16 @@
                     }
                 } else {
                     const selected = selectedItemId ? runtimeItems.get(selectedItemId) : null;
-                    gameUI.actionButton.disabled = !selected || selected.status !== "pile";
-                    gameUI.actionLabel.textContent = selected ? "AMBIL" : "PILIH\nBENDA";
-                    gameUI.actionIcon.textContent = selected && selected.definition.type === "straw" ? "✦" : "⌖";
+                    const sale = currentSellPlan();
+                    if (!selected && isNearNpc() && sale.count > 0) {
+                        gameUI.actionButton.disabled = false;
+                        gameUI.actionLabel.textContent = "JUAL\n" + sale.count + " JARUM";
+                        gameUI.actionIcon.textContent = "¢";
+                    } else {
+                        gameUI.actionButton.disabled = !selected || selected.status !== "pile";
+                        gameUI.actionLabel.textContent = selected ? "AMBIL" : "PILIH\nBENDA";
+                        gameUI.actionIcon.textContent = selected && selected.definition.type === "straw" ? "✦" : "⌖";
+                    }
                 }
 
                 refreshPrompt();
@@ -7406,6 +7550,7 @@
             } else {
                 createCharacter();
                 createCart();
+                createNpc();
                 createSelectionRing();
                 createNextAreaMarker();
                 buildFreshPilesAndPlayer();
