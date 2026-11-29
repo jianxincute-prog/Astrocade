@@ -1331,6 +1331,11 @@
             outline: 4px solid #f4c542;
         }
 
+        .cart-chip.is-full {
+            color: #fff;
+            background: linear-gradient(180deg, #f6a04b, #e8742f);
+        }
+
         .timer-chip.is-late {
             color: #7b7b7b;
             background: rgba(235, 232, 224, 0.96);
@@ -1501,6 +1506,7 @@
                 <div class="rule-chip timer-chip" id="timer-chip"></div>
                 <div class="rule-chip combo-chip" id="combo-chip"></div>
                 <div class="rule-chip thread-chip" id="thread-chip"></div>
+                <div class="rule-chip cart-chip" id="cart-chip"></div>
                 <div class="ftue-progress" id="ftue-progress"></div>
             </div>
             <div class="ftue-pointer" id="ftue-pointer" aria-hidden="true">
@@ -1820,6 +1826,9 @@
             "Tekan SIMPAN": { en: "Press STORE", ar: "اضغط «خزّن»" },
             "Lapisan jerami": { en: "Hay layer", ar: "طبقة القش" },
             "Pengatur waktu": { en: "Timer", ar: "المؤقت" },
+            "GEROBAK\nPENUH": { en: "CART\nFULL", ar: "العربة\nممتلئة" },
+            "Gerobak penuh! Jual jarum ke Bu Rini.": { en: "Cart full! Sell needles to Rini.", ar: "العربة ممتلئة! بع الإبر لريني." },
+            "Jatah bayar Bu Rini habis, tapi ia tetap menerima jarummu.": { en: "Rini's pay limit is reached, but she still takes your needles.", ar: "بلغت ريني حد الدفع، لكنها ما زالت تقبل إبرك." },
             "TUGAS HARIAN": { en: "DAILY TASKS", ar: "المهام اليومية" },
             "KOLEKSI": { en: "COLLECTION", ar: "المجموعة" },
             "Tugas Harian": { en: "Daily Tasks", ar: "المهام اليومية" },
@@ -1902,6 +1911,9 @@
 
         // Strings that carry numbers: [regex over the Indonesian text, templates per language].
         const I18N_PATTERNS = [
+            [/^Gerobak (\d+)\/(\d+)$/, { en: "Cart $1/$2", ar: "العربة $1/$2" }],
+            [/^Bu Rini mengambil (\d+) jarum, (\d+) dibayar\. \+(\d+) koin\.$/, { en: "Rini took $1 needles, paid for $2. +$3 coins.", ar: "أخذت ريني $1 إبرة ودفعت عن $2. +$3 عملة." }],
+            [/^Bu Rini menerima (\d+) jarum, tanpa bayaran lagi\.$/, { en: "Rini took $1 needles, no more pay for this pile.", ar: "قبلت ريني $1 إبرة دون دفع إضافي لهذه الكومة." }],
             [/^JUAL\n(\d+) JARUM$/, { en: "SELL\n$1 NEEDLES", ar: "بِع\n$1 إبرة" }],
             [/^Bu Rini membeli (\d+) jarum! \+(\d+) koin\.$/, { en: "Rini bought $1 needles! +$2 coins.", ar: "اشترت ريني $1 إبرة! +$2 عملة." }],
             [/^Taruh (\d+) jarum di gerobak$/, { en: "Drop $1 needles in the cart", ar: "ضع $1 إبرة في العربة" }],
@@ -2786,13 +2798,19 @@
         const NEEDLE_SELL_CAP_PER_PILE = 12;
         const NPC_TALK_RADIUS = 3.4;
         const CART_VISUAL_LIMIT = 32;
+        const CART_BASE_CAPACITY = 8;
 
-        // How many needles one sale takes, what they pay, and whether the demand cap (not an empty cart) stopped it.
+        function cartHasRoom(stock, capacity) {
+            return stock < capacity;
+        }
+
+        // One sale: Rini takes every needle in the cart (so the cart can always be emptied) but pays only while the pile's
+        // demand cap has room. count = needles taken, paid = needles paid for, capped = some of them were taken for free.
         function sellPlan(stock, soldThisPile, price, cap) {
-            const have = Math.max(0, Math.floor(stock));
+            const count = Math.max(0, Math.floor(stock));
             const room = Math.max(0, cap - Math.max(0, soldThisPile));
-            const count = Math.min(have, room);
-            return { count, coins: count * price, capped: have > 0 && room === 0 };
+            const paid = Math.min(count, room);
+            return { count, paid, coins: paid * price, capped: count > paid };
         }
         /* economy:end */
 
@@ -6537,9 +6555,18 @@
             let npcCoin = null;
             let npcNear = false;
             let npcLastSellable = -1;
+            let npcLastFull = false;
 
             function getSellPrice() {
                 return Math.round(numberAt("economy.sellPrice", NEEDLE_SELL_PRICE, 1, 10));
+            }
+
+            function getCartCapacity() {
+                return Math.round(numberAt("economy.cartCapacity", CART_BASE_CAPACITY, 4, 64));
+            }
+
+            function cartIsFull() {
+                return !!progress && !cartHasRoom(progress.cartNeedles, getCartCapacity());
             }
 
             function getSellCap() {
@@ -6549,7 +6576,7 @@
             function currentSellPlan() {
                 return progress
                     ? sellPlan(progress.cartNeedles, progress.pileSold, getSellPrice(), getSellCap())
-                    : { count: 0, coins: 0, capped: false };
+                    : { count: 0, paid: 0, coins: 0, capped: false };
             }
 
             function isNearNpc() {
@@ -6593,18 +6620,22 @@
             function sellNeedles() {
                 const plan = currentSellPlan();
                 if (plan.count <= 0) {
-                    showToast(plan.capped ? "Bu Rini sudah punya cukup jarum untuk tumpukan ini." : "Gerobak masih kosong. Taruh jarum dulu.", 2.4);
+                    showToast("Gerobak masih kosong. Taruh jarum dulu.", 2.4);
                     return;
                 }
                 progress.cartNeedles -= plan.count;
-                progress.pileSold += plan.count;
+                progress.pileSold += plan.paid;
                 progress.coins += plan.coins;
-                dailyEvent("sell", plan.count);
+                if (plan.paid > 0) dailyEvent("sell", plan.paid);
                 rebuildCartVisuals(progress.cartNeedles);
                 playSound("coin_reward_sfx");
                 playHaptic("success");
                 spawnSparkles(npcRoot.position.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xffd05a, 10);
-                showToast("Bu Rini membeli " + plan.count + " jarum! +" + plan.coins + " koin.", 2.4);
+                showToast(plan.paid === plan.count
+                    ? "Bu Rini membeli " + plan.count + " jarum! +" + plan.coins + " koin."
+                    : plan.paid > 0
+                        ? "Bu Rini mengambil " + plan.count + " jarum, " + plan.paid + " dibayar. +" + plan.coins + " koin."
+                        : "Bu Rini menerima " + plan.count + " jarum, tanpa bayaran lagi.", 2.6);
                 updatePlayUI();
                 saveProgress();
             }
@@ -6613,9 +6644,12 @@
                 if (!npcRoot || !progress) return;
                 const plan = currentSellPlan();
                 const near = isNearNpc();
-                if (near !== npcNear || plan.count !== npcLastSellable) {
-                    if (near && !npcNear && (plan.count > 0 || plan.capped)) {
-                        showToast(plan.count > 0 ? "Bu Rini ingin membeli jarum dari gerobak. Tekan JUAL." : "Bu Rini sudah punya cukup jarum untuk tumpukan ini.", 2.6);
+                if (near !== npcNear || plan.count !== npcLastSellable || cartIsFull() !== npcLastFull) {
+                    npcLastFull = cartIsFull();
+                    if (near && !npcNear && plan.count > 0) {
+                        showToast(plan.capped
+                            ? "Jatah bayar Bu Rini habis, tapi ia tetap menerima jarummu."
+                            : "Bu Rini ingin membeli jarum dari gerobak. Tekan JUAL.", 2.6);
                     }
                     npcNear = near;
                     npcLastSellable = plan.count;
@@ -6637,7 +6671,8 @@
 
             const rulesEls = {
                 timer: document.getElementById("timer-chip"),
-                combo: document.getElementById("combo-chip")
+                combo: document.getElementById("combo-chip"),
+                cart: document.getElementById("cart-chip")
             };
 
             function setChip(el, visible, text) {
@@ -6667,6 +6702,8 @@
                 setChip(rulesEls.timer, showTimer, remaining > 0 ? "⏱ " + formatClock(remaining) : "Bonus waktu hilang");
                 if (rulesEls.timer) rulesEls.timer.classList.toggle("is-late", remaining <= 0);
                 setChip(rulesEls.combo, !!comboState && comboState.count >= 2, comboState ? "KOMBO ×" + formatMultiplier(comboState.multiplier) : "");
+                setChip(rulesEls.cart, progress.cartNeedles > 0, "Gerobak " + progress.cartNeedles + "/" + getCartCapacity());
+                if (rulesEls.cart) rulesEls.cart.classList.toggle("is-full", cartIsFull());
             }
 
             function getPlayerClawReach() {
@@ -6902,11 +6939,21 @@
                 if (!gameReady || isEditMode || currentAnimation || transitionPending) return;
 
                 if (carriedItem) {
+                    // A full cart and a needle in hand: next to Rini the button sells the cart's needles to make room.
+                    if (carriedItem.definition.type === "needle" && cartIsFull() && isNearNpc()) {
+                        sellNeedles();
+                        return;
+                    }
                     if (carriedItem.definition.type === "needle") {
                         const cartPosition = getCartWorldPosition(new THREE.Vector3());
                         const radius = numberAt("settings.deliveryRadius", 3, 2, 5);
                         if (distanceXZ(playerRoot.position, cartPosition) > radius) {
                             showToast("Bawa jarum ke Gerobak Arko terlebih dahulu.", 2.2);
+                            return;
+                        }
+                        if (cartIsFull()) {
+                            playHaptic("warning");
+                            showToast("Gerobak penuh! Jual jarum ke Bu Rini.", 2.6);
                             return;
                         }
                         beginStore(carriedItem, "needle");
@@ -7201,8 +7248,13 @@
                 } else if (carriedItem) {
                     gameUI.actionButton.disabled = false;
                     if (carriedItem.definition.type === "needle") {
-                        gameUI.actionLabel.textContent = "TARUH\nJARUM";
-                        gameUI.actionIcon.textContent = "↘";
+                        if (cartIsFull() && isNearNpc()) {
+                            gameUI.actionLabel.textContent = "JUAL\n" + currentSellPlan().count + " JARUM";
+                            gameUI.actionIcon.textContent = "¢";
+                        } else {
+                            gameUI.actionLabel.textContent = cartIsFull() ? "GEROBAK\nPENUH" : "TARUH\nJARUM";
+                            gameUI.actionIcon.textContent = cartIsFull() ? "!" : "↘";
+                        }
                     } else {
                         gameUI.actionLabel.textContent = "SIMPAN\nJERAMI";
                         gameUI.actionIcon.textContent = "✦";
