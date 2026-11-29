@@ -1,26 +1,521 @@
 {
-  "wall_front_basic": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/wall_front_basic_2a1c3d9a-a96b-4655-b3dc-19d8e98e4208.webp", "type": "image", "prompt": "Generate a game-ready low-poly front wall section for a haunted house. Rectangular (4:3 aspect ratio), weathered wooden plank texture in dark gray-brown (#5C4033, #4A3C2F). Features a single window opening slightly off-center. Hand-painted wood grain, visible knots, and aged weathering. Front view, straight-on perspective, clean geometric edges, 3D low-poly asset style. Transparent background.", "description": "A low-poly front wall section with a single window opening and weathered wood texture.", "subtype": "object", "aspect_ratio": [969, 922], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "wall_back_basic": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/wall_back_basic_39008ab0-e50c-4a39-a9ec-d4de90303df7.webp", "type": "image", "prompt": "Generate a game-ready low-poly back wall section for a haunted house. Matches the style of image 1. Rectangular shape (4:3 aspect ratio), solid planks with no window openings. Same dark gray-brown weathered wood texture with hand-painted grain and knots. Front view, straight-on perspective, clean geometric edges. Transparent background.", "description": "A solid low-poly back wall section matching the front wall style.", "subtype": "object", "aspect_ratio": [1021, 812], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "wall_side_basic": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/wall_side_basic_b414ea40-fb16-40c9-8532-5c4f945693cf.webp", "type": "image", "prompt": "Generate a game-ready low-poly side wall section for a haunted house. Matches the style of image 1. Rectangular shape (4:3 aspect ratio) with one small circular window opening near the top. Weathered wooden plank texture in dark gray-brown, hand-painted style. Front view, straight-on perspective, clean geometric edges. Transparent background.", "description": "A low-poly side wall section with a small circular window near the top.", "subtype": "object", "aspect_ratio": [992, 812], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "roof_basic_peaked": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/roof_basic_peaked_507dfeec-5df8-47c0-b88f-9a3b35f18c00.webp", "type": "image", "prompt": "Generate a game-ready low-poly peaked roof for a haunted house. Triangular peaked shape, geometric shingle texture in deep purples (#4A1A4A) and dark grays (#2D2D3D) with mossy green hints. Hand-painted shingles, overlapping rows, some crooked or missing. View from a slight angle to show depth and peak. Low-poly aesthetic, clean edges. Transparent background.", "description": "A low-poly peaked roof with deep purple and dark gray shingles.", "subtype": "object", "aspect_ratio": [1002, 872], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "door_haunted_basic": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/door_haunted_basic_4312f11e-48bc-47f6-afc1-89a452b8c4f8.webp", "type": "image", "prompt": "Generate a game-ready low-poly haunted house door. Taller than wide, arched top, dark weathered wood texture. Features a glowing keyhole emitting cyan-green light (#42FFD9). Simple cross-brace design and ornate handle. Front view, straight-on perspective, clean geometric low-poly edges. Transparent background, soft emission glow.", "description": "A low-poly haunted house door with a glowing cyan keyhole.", "subtype": "object", "aspect_ratio": [747, 1237], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "chimney_crooked": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/chimney_crooked_d5817956-7a36-4997-8266-9d997cc763cc.webp", "type": "image", "prompt": "Generate a game-ready low-poly crooked chimney. Tall rectangular structure leaning slightly (10-degree tilt). Dark red-brown brick texture (#5C3A3A) with gray mortar. Hand-painted weathered texture. View from a slight angle to show the lean and brick detail. Tapers slightly at top. Transparent background.", "description": "A low-poly crooked brick chimney with weathered textures.", "subtype": "object", "aspect_ratio": [691, 1343], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "window_glowing": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/window_glowing_ce2b448e-629c-4088-90d8-6c80c9dc5c50.webp", "type": "image", "prompt": "Generate a game-ready low-poly window asset. Square dark wooden frame with cross-frame divider. Panes glow with warm orange-yellow light (#FF8C42) as if lit from within. Soft emission glow effect. Front view, straight-on perspective, clean geometric edges. Transparent background.", "description": "A square low-poly window with a warm orange-yellow glow.", "subtype": "object", "aspect_ratio": [754, 760], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "grass_patch_01": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/grass_patch_01_a8bcfea8-3d67-483d-a276-093b0f3cdf30.webp", "type": "image", "prompt": "Generate a low-poly stylized grass patch. Organic shape with geometric angular grass blades in clusters. Color palette: dark greens with blue tints (#3A5F3A, #2D4A3D). Hand-painted texture for moonlit nighttime. View from 30-degree downward angle. Tileable logic, clean low-poly style. Transparent background.", "description": "A dark green, low-poly grass patch for moonlit ground textures.", "subtype": "ground", "aspect_ratio": [1297, 927], "compression_suggestion": "high", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "fence_picket_section": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/fence_picket_section_3fa9bded-e9fe-4167-bb79-78bf91c2c085.webp", "type": "image", "prompt": "Generate a low-poly white picket fence section asset. Horizontal section with 4-5 pointed pickets. White wood (#E8E8E8) with chipped paint texture. Clean geometric angles, hand-painted stylization. View from a slight angle to show depth. Transparent background.", "description": "A low-poly white picket fence section with chipped paint texture.", "subtype": "object", "aspect_ratio": [766, 826], "compression_suggestion": "high", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "moon_textured": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/moon_textured_7292802f-071d-4ef7-81ed-5a5f8e7b413e.webp", "type": "image", "prompt": "Generate a 1:1 square seamless texture for a low-poly moon surface. Circular moon face aesthetic, pale yellows (#FFF8DC) with dark gray craters. Hand-painted brush strokes, simplified geometric crater shapes. Designed to wrap around a 3D sphere. High resolution, professional quality.", "description": "A seamless moon surface texture for UV mapping on a sphere.", "subtype": "other", "aspect_ratio": [1024, 1024], "compression_suggestion": "low", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "particle_triangle_cyan": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/particle_triangle_cyan_8259d772-ab00-4d19-a4b5-2058e9f01943.webp", "type": "image", "prompt": "Generate a simple icon of an equilateral triangle. Solid glowing cyan-green (#42FFD9) with a soft emission glow around the edges that fades out. Minimalist geometric shape. Transparent background.", "description": "A simple glowing cyan triangle sprite for particle effects.", "subtype": "effect", "aspect_ratio": [656, 570], "compression_suggestion": "high", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "particle_square_cyan": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/particle_square_cyan_db1c2188-4062-4231-966e-a69d00d9a034.webp", "type": "image", "prompt": "Generate a simple icon of a perfect square. Solid glowing cyan-green (#42FFD9) with a soft emission glow around the edges that fades out. Minimalist geometric shape. Transparent background.", "description": "A simple glowing cyan square sprite for particle effects.", "subtype": "effect", "aspect_ratio": [549, 561], "compression_suggestion": "high", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "wall_front_window_double": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/wall_front_window_double_7f93a3b8-4248-45c6-abd7-01bb9320039f.webp", "type": "image", "prompt": "Generate a game-ready low-poly front wall section for a haunted house. Matches style of image 1. Rectangular (4:3 aspect ratio), weathered wood texture. Features TWO window openings positioned symmetrically. Hand-painted texture details. Front view, straight-on perspective. Transparent background.", "description": "A front wall section with two window openings matching the basic style.", "subtype": "object", "aspect_ratio": [1150, 817], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "roof_tower_peaked": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/roof_tower_peaked_4132ce8d-59ac-4e87-bf87-99c523f628d1.webp", "type": "image", "prompt": "Generate a game-ready low-poly tower roof. Smaller and steeper peaked shape than image 1. Deep purple (#4A1A4A) and gray shingle texture with mossy hints. Hand-painted, overlapping shingles. View from slight angle. Matches visual style of basic roof exactly. Transparent background.", "description": "A steeper, smaller low-poly peaked roof for towers.", "subtype": "object", "aspect_ratio": [1019, 891], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "jack_o_lantern": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/jack_o_lantern_e14bebeb-001c-46c8-bea7-d0da02ad1602.webp", "type": "image", "prompt": "Generate a game-ready low-poly jack-o'-lantern. Round pumpkin with vertical ridges, bright orange. Carved face with triangular eyes and jagged grin glowing warm yellow-orange (#FFB347) from within. Green stem, hand-painted weathering. View from a slight angle to show 3D form. Transparent background, soft glow.", "description": "A low-poly jack-o'-lantern with a glowing carved face.", "subtype": "object", "aspect_ratio": [883, 904], "compression_suggestion": "medium", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "snap_sound": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/snap_sound_58827b94-9bcc-4f56-b328-115720d9c739.mp3", "type": "audio", "prompt": "A sharp, satisfying mechanical 'click' sound effect, similar to a high-quality plastic brick snapping together, followed by a brief, ethereal magical chime. The sound has a subtle ghostly reverb and a medium-high pitch. It feels precise, rewarding, and whimsical, perfectly suited for a spooky puzzle game mechanic.", "description": "A crisp mechanical snap with a ghostly chime for when a house part locks into place.", "subtype": "effect", "aspect_ratio": null, "compression_suggestion": "original", "duration_secs": 1.43, "loop": false, "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/snap_sound_58827b94-9bcc-4f56-b328-115720d9c739.ogg", "animation": null},
-  "magnet_engage_sound": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/magnet_engage_sound_adcf41b1-b7e2-4742-b11a-864eb323a08e.mp3", "type": "audio", "prompt": "A soft, ghostly 'whoosh' sound effect with a subtle rising pitch. It sounds like a gentle puff of magical air or a soft energy field activating. Ethereal, airy, and clean, providing subtle audio feedback for a magnetic attraction mechanic in a Halloween-themed setting.", "description": "A brief, airy whoosh sound for when a part enters the magnetic snap range.", "subtype": "effect", "aspect_ratio": null, "compression_suggestion": "original", "duration_secs": 1.0, "loop": false, "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/magnet_engage_sound_adcf41b1-b7e2-4742-b11a-864eb323a08e.ogg", "animation": null},
-  "victory_fanfare": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/victory_fanfare_1aa5c27f-ca22-4e24-8ec9-e031461f0985.mp3", "type": "audio", "prompt": "A short, triumphant 2-second instrumental fanfare for a level win. The melody is a bright 5-note ascending phrase played on a xylophone and glockenspiel. It features a playful Halloween carnival vibe, layered with magical sparkles and a very faint, friendly ghostly 'ooooh' harmony. Triumphant, upbeat, and energetic.", "description": "An upbeat, spooky-themed victory fanfare for level completion.", "subtype": "music", "aspect_ratio": null, "compression_suggestion": "original", "duration_secs": 3.0, "loop": false, "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/victory_fanfare_1aa5c27f-ca22-4e24-8ec9-e031461f0985.ogg", "animation": null},
-  "wall_stone_front_chapel": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFM8091VG7WKACZBDV32VC_5067ce4b-8806-452d-9bd3-4790d713ca42_01d2100f-6fd7-4f5c-8589-c4c6edc16a46.webp", "type": "image", "prompt": "Game-ready low-poly front wall section for a haunted stone chapel. Rectangular (4:3 aspect ratio), weathered dark gray stone block texture (#4A4A55, #3A3A45) with mossy green hints, hand-painted, thin darker trim beam along the top and vertical corner pillars on both sides. In the center a tall pointed-arch window whose glass is fully FILLED with solid warm stained-glass panes in amber orange (#FF8C42) and gold, lit from within, opaque. Front view, straight-on perspective, clean geometric edges, 3D low-poly asset style. Transparent background outside the wall only.", "description": "A dark stone chapel wall with a tall glowing stained-glass window.", "subtype": "object", "aspect_ratio": [1050, 811], "compression_suggestion": "original", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "wall_stone_side_chapel": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFM9YE0BXZWM5EDBF4V0ZJ_4cd973a8-2c63-458e-b4f9-9c5d1955f926_312711bf-b0ee-4454-9a69-206f20f84a21.webp", "type": "image", "prompt": "Game-ready low-poly side wall section for a haunted stone chapel. Rectangular (4:3 aspect ratio), weathered dark gray stone block texture with mossy hints, hand-painted, thin darker trim beam along the top and vertical corner pillars on both sides. Two narrow pointed-arch slit windows placed symmetrically, each filled with solid glowing amber orange glass (#FF8C42), opaque. Front view, straight-on perspective, clean geometric edges, 3D low-poly asset style. Transparent background outside the wall only.", "description": "A dark stone chapel wall with two narrow glowing slit windows.", "subtype": "object", "aspect_ratio": [922, 670], "compression_suggestion": "original", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "door_chapel_double": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFMCCYAK998Y24WJA7NNW0_d41813e8-4660-48f6-be43-0622f4c70db2_72d04bf9-4dbf-4473-9b80-80ab4448ac39.webp", "type": "image", "prompt": "Game-ready low-poly haunted chapel double door. Taller than wide (about 3:5), pointed-arch top, two dark weathered wooden door leaves with black wrought-iron strap hinges and a thick stone arch frame, a small glowing cyan-green ring knocker (#42FFD9) in the middle. Front view, straight-on perspective, clean geometric low-poly edges, hand-painted. Transparent background outside the arch only.", "description": "A pointed-arch chapel double door with iron hinges and a glowing ring knocker.", "subtype": "object", "aspect_ratio": [719, 1291], "compression_suggestion": "original", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "gate_iron_haunted": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFMF1ZKQ7EQH19X9S7D4N5_609ecd66-e9ee-4f25-8615-d779082e144a_9954c217-9fe8-458f-9ab9-870c85e48044.webp", "type": "image", "prompt": "Game-ready low-poly wrought-iron graveyard gate for a haunted manor. Wide arched double gate (about 4:3), black-gray iron bars with spiked finials, a decorative curled scroll in the center and a tiny glowing cyan-green lock (#42FFD9), slightly rusty. The gaps between the bars are fully transparent. Front view, straight-on perspective, clean geometric low-poly edges, hand-painted. Transparent background.", "description": "A wrought-iron arched gate between stone pillars with a glowing lock.", "subtype": "object", "aspect_ratio": [1037, 710], "compression_suggestion": "original", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "cauldron_green": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFMHCVA7CEN30M9NXX68WF_e3040f6c-6224-4656-aaf4-ce3e9cf5c48e_3aa8f6b9-6ce4-4ac1-bdb3-f145b7ae608b.webp", "type": "image", "prompt": "Game-ready low-poly witch cauldron. Round black iron pot on three short legs, bubbling with glowing toxic green potion (#7CFF6B) with a few bubbles rising and a faint green glow, slightly rusty, hand-painted. View from a slight angle to show 3D form. Transparent background, soft glow.", "description": "A witch's cauldron bubbling with glowing green potion.", "subtype": "object", "aspect_ratio": [695, 783], "compression_suggestion": "original", "duration_secs": null, "loop": null, "opus_url": null, "animation": null},
-  "lamp_post_haunted": {"url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFMKMQ28JD11PM6PJWWH1N_23a986b6-962a-4172-8cc4-4c87b25f4ca8_fbb2d349-2bb5-4582-b5d9-1f5a498bb3dc.webp", "type": "image", "prompt": "Game-ready low-poly haunted iron lamp post. Tall and thin (about 1:3), black-gray wrought iron pole with a slight curl, a small lantern on top glowing warm orange (#FFB347) with a soft emission glow. Hand-painted, clean geometric low-poly edges. Front view. Transparent background, soft glow.", "description": "A tall wrought-iron lamp post with a glowing orange lantern.", "subtype": "object", "aspect_ratio": [158, 815], "compression_suggestion": "original", "duration_secs": null, "loop": null, "opus_url": null, "animation": null}
+ "wall_front_basic": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/wall_front_basic_2a1c3d9a-a96b-4655-b3dc-19d8e98e4208.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly front wall section for a haunted house. Rectangular (4:3 aspect ratio), weathered wooden plank texture in dark gray-brown (#5C4033, #4A3C2F). Features a single window opening slightly off-center. Hand-painted wood grain, visible knots, and aged weathering. Front view, straight-on perspective, clean geometric edges, 3D low-poly asset style. Transparent background.",
+  "description": "A low-poly front wall section with a single window opening and weathered wood texture.",
+  "subtype": "object",
+  "aspect_ratio": [
+   969,
+   922
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "wall_back_basic": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/wall_back_basic_39008ab0-e50c-4a39-a9ec-d4de90303df7.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly back wall section for a haunted house. Matches the style of image 1. Rectangular shape (4:3 aspect ratio), solid planks with no window openings. Same dark gray-brown weathered wood texture with hand-painted grain and knots. Front view, straight-on perspective, clean geometric edges. Transparent background.",
+  "description": "A solid low-poly back wall section matching the front wall style.",
+  "subtype": "object",
+  "aspect_ratio": [
+   1021,
+   812
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "wall_side_basic": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/wall_side_basic_b414ea40-fb16-40c9-8532-5c4f945693cf.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly side wall section for a haunted house. Matches the style of image 1. Rectangular shape (4:3 aspect ratio) with one small circular window opening near the top. Weathered wooden plank texture in dark gray-brown, hand-painted style. Front view, straight-on perspective, clean geometric edges. Transparent background.",
+  "description": "A low-poly side wall section with a small circular window near the top.",
+  "subtype": "object",
+  "aspect_ratio": [
+   992,
+   812
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "roof_basic_peaked": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/roof_basic_peaked_507dfeec-5df8-47c0-b88f-9a3b35f18c00.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly peaked roof for a haunted house. Triangular peaked shape, geometric shingle texture in deep purples (#4A1A4A) and dark grays (#2D2D3D) with mossy green hints. Hand-painted shingles, overlapping rows, some crooked or missing. View from a slight angle to show depth and peak. Low-poly aesthetic, clean edges. Transparent background.",
+  "description": "A low-poly peaked roof with deep purple and dark gray shingles.",
+  "subtype": "object",
+  "aspect_ratio": [
+   1002,
+   872
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "door_haunted_basic": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/door_haunted_basic_4312f11e-48bc-47f6-afc1-89a452b8c4f8.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly haunted house door. Taller than wide, arched top, dark weathered wood texture. Features a glowing keyhole emitting cyan-green light (#42FFD9). Simple cross-brace design and ornate handle. Front view, straight-on perspective, clean geometric low-poly edges. Transparent background, soft emission glow.",
+  "description": "A low-poly haunted house door with a glowing cyan keyhole.",
+  "subtype": "object",
+  "aspect_ratio": [
+   747,
+   1237
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "chimney_crooked": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/chimney_crooked_d5817956-7a36-4997-8266-9d997cc763cc.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly crooked chimney. Tall rectangular structure leaning slightly (10-degree tilt). Dark red-brown brick texture (#5C3A3A) with gray mortar. Hand-painted weathered texture. View from a slight angle to show the lean and brick detail. Tapers slightly at top. Transparent background.",
+  "description": "A low-poly crooked brick chimney with weathered textures.",
+  "subtype": "object",
+  "aspect_ratio": [
+   691,
+   1343
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "window_glowing": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/window_glowing_ce2b448e-629c-4088-90d8-6c80c9dc5c50.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly window asset. Square dark wooden frame with cross-frame divider. Panes glow with warm orange-yellow light (#FF8C42) as if lit from within. Soft emission glow effect. Front view, straight-on perspective, clean geometric edges. Transparent background.",
+  "description": "A square low-poly window with a warm orange-yellow glow.",
+  "subtype": "object",
+  "aspect_ratio": [
+   754,
+   760
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "grass_patch_01": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/grass_patch_01_a8bcfea8-3d67-483d-a276-093b0f3cdf30.webp",
+  "type": "image",
+  "prompt": "Generate a low-poly stylized grass patch. Organic shape with geometric angular grass blades in clusters. Color palette: dark greens with blue tints (#3A5F3A, #2D4A3D). Hand-painted texture for moonlit nighttime. View from 30-degree downward angle. Tileable logic, clean low-poly style. Transparent background.",
+  "description": "A dark green, low-poly grass patch for moonlit ground textures.",
+  "subtype": "ground",
+  "aspect_ratio": [
+   1297,
+   927
+  ],
+  "compression_suggestion": "high",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "fence_picket_section": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/fence_picket_section_3fa9bded-e9fe-4167-bb79-78bf91c2c085.webp",
+  "type": "image",
+  "prompt": "Generate a low-poly white picket fence section asset. Horizontal section with 4-5 pointed pickets. White wood (#E8E8E8) with chipped paint texture. Clean geometric angles, hand-painted stylization. View from a slight angle to show depth. Transparent background.",
+  "description": "A low-poly white picket fence section with chipped paint texture.",
+  "subtype": "object",
+  "aspect_ratio": [
+   766,
+   826
+  ],
+  "compression_suggestion": "high",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "moon_textured": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/moon_textured_7292802f-071d-4ef7-81ed-5a5f8e7b413e.webp",
+  "type": "image",
+  "prompt": "Generate a 1:1 square seamless texture for a low-poly moon surface. Circular moon face aesthetic, pale yellows (#FFF8DC) with dark gray craters. Hand-painted brush strokes, simplified geometric crater shapes. Designed to wrap around a 3D sphere. High resolution, professional quality.",
+  "description": "A seamless moon surface texture for UV mapping on a sphere.",
+  "subtype": "other",
+  "aspect_ratio": [
+   1024,
+   1024
+  ],
+  "compression_suggestion": "low",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "particle_triangle_cyan": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/particle_triangle_cyan_8259d772-ab00-4d19-a4b5-2058e9f01943.webp",
+  "type": "image",
+  "prompt": "Generate a simple icon of an equilateral triangle. Solid glowing cyan-green (#42FFD9) with a soft emission glow around the edges that fades out. Minimalist geometric shape. Transparent background.",
+  "description": "A simple glowing cyan triangle sprite for particle effects.",
+  "subtype": "effect",
+  "aspect_ratio": [
+   656,
+   570
+  ],
+  "compression_suggestion": "high",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "particle_square_cyan": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/particle_square_cyan_db1c2188-4062-4231-966e-a69d00d9a034.webp",
+  "type": "image",
+  "prompt": "Generate a simple icon of a perfect square. Solid glowing cyan-green (#42FFD9) with a soft emission glow around the edges that fades out. Minimalist geometric shape. Transparent background.",
+  "description": "A simple glowing cyan square sprite for particle effects.",
+  "subtype": "effect",
+  "aspect_ratio": [
+   549,
+   561
+  ],
+  "compression_suggestion": "high",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "wall_front_window_double": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/wall_front_window_double_7f93a3b8-4248-45c6-abd7-01bb9320039f.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly front wall section for a haunted house. Matches style of image 1. Rectangular (4:3 aspect ratio), weathered wood texture. Features TWO window openings positioned symmetrically. Hand-painted texture details. Front view, straight-on perspective. Transparent background.",
+  "description": "A front wall section with two window openings matching the basic style.",
+  "subtype": "object",
+  "aspect_ratio": [
+   1150,
+   817
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "roof_tower_peaked": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/roof_tower_peaked_4132ce8d-59ac-4e87-bf87-99c523f628d1.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly tower roof. Smaller and steeper peaked shape than image 1. Deep purple (#4A1A4A) and gray shingle texture with mossy hints. Hand-painted, overlapping shingles. View from slight angle. Matches visual style of basic roof exactly. Transparent background.",
+  "description": "A steeper, smaller low-poly peaked roof for towers.",
+  "subtype": "object",
+  "aspect_ratio": [
+   1019,
+   891
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "jack_o_lantern": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/jack_o_lantern_e14bebeb-001c-46c8-bea7-d0da02ad1602.webp",
+  "type": "image",
+  "prompt": "Generate a game-ready low-poly jack-o'-lantern. Round pumpkin with vertical ridges, bright orange. Carved face with triangular eyes and jagged grin glowing warm yellow-orange (#FFB347) from within. Green stem, hand-painted weathering. View from a slight angle to show 3D form. Transparent background, soft glow.",
+  "description": "A low-poly jack-o'-lantern with a glowing carved face.",
+  "subtype": "object",
+  "aspect_ratio": [
+   883,
+   904
+  ],
+  "compression_suggestion": "medium",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "snap_sound": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/snap_sound_58827b94-9bcc-4f56-b328-115720d9c739.mp3",
+  "type": "audio",
+  "prompt": "A sharp, satisfying mechanical 'click' sound effect, similar to a high-quality plastic brick snapping together, followed by a brief, ethereal magical chime. The sound has a subtle ghostly reverb and a medium-high pitch. It feels precise, rewarding, and whimsical, perfectly suited for a spooky puzzle game mechanic.",
+  "description": "A crisp mechanical snap with a ghostly chime for when a house part locks into place.",
+  "subtype": "effect",
+  "aspect_ratio": null,
+  "compression_suggestion": "original",
+  "duration_secs": 1.43,
+  "loop": false,
+  "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/snap_sound_58827b94-9bcc-4f56-b328-115720d9c739.ogg",
+  "animation": null
+ },
+ "magnet_engage_sound": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/magnet_engage_sound_adcf41b1-b7e2-4742-b11a-864eb323a08e.mp3",
+  "type": "audio",
+  "prompt": "A soft, ghostly 'whoosh' sound effect with a subtle rising pitch. It sounds like a gentle puff of magical air or a soft energy field activating. Ethereal, airy, and clean, providing subtle audio feedback for a magnetic attraction mechanic in a Halloween-themed setting.",
+  "description": "A brief, airy whoosh sound for when a part enters the magnetic snap range.",
+  "subtype": "effect",
+  "aspect_ratio": null,
+  "compression_suggestion": "original",
+  "duration_secs": 1.0,
+  "loop": false,
+  "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/magnet_engage_sound_adcf41b1-b7e2-4742-b11a-864eb323a08e.ogg",
+  "animation": null
+ },
+ "victory_fanfare": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/victory_fanfare_1aa5c27f-ca22-4e24-8ec9-e031461f0985.mp3",
+  "type": "audio",
+  "prompt": "A short, triumphant 2-second instrumental fanfare for a level win. The melody is a bright 5-note ascending phrase played on a xylophone and glockenspiel. It features a playful Halloween carnival vibe, layered with magical sparkles and a very faint, friendly ghostly 'ooooh' harmony. Triumphant, upbeat, and energetic.",
+  "description": "An upbeat, spooky-themed victory fanfare for level completion.",
+  "subtype": "music",
+  "aspect_ratio": null,
+  "compression_suggestion": "original",
+  "duration_secs": 3.0,
+  "loop": false,
+  "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/victory_fanfare_1aa5c27f-ca22-4e24-8ec9-e031461f0985.ogg",
+  "animation": null
+ },
+ "wall_stone_front_chapel": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFM8091VG7WKACZBDV32VC_5067ce4b-8806-452d-9bd3-4790d713ca42_01d2100f-6fd7-4f5c-8589-c4c6edc16a46.webp",
+  "type": "image",
+  "prompt": "Game-ready low-poly front wall section for a haunted stone chapel. Rectangular (4:3 aspect ratio), weathered dark gray stone block texture (#4A4A55, #3A3A45) with mossy green hints, hand-painted, thin darker trim beam along the top and vertical corner pillars on both sides. In the center a tall pointed-arch window whose glass is fully FILLED with solid warm stained-glass panes in amber orange (#FF8C42) and gold, lit from within, opaque. Front view, straight-on perspective, clean geometric edges, 3D low-poly asset style. Transparent background outside the wall only.",
+  "description": "A dark stone chapel wall with a tall glowing stained-glass window.",
+  "subtype": "object",
+  "aspect_ratio": [
+   1050,
+   811
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "wall_stone_side_chapel": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFM9YE0BXZWM5EDBF4V0ZJ_4cd973a8-2c63-458e-b4f9-9c5d1955f926_312711bf-b0ee-4454-9a69-206f20f84a21.webp",
+  "type": "image",
+  "prompt": "Game-ready low-poly side wall section for a haunted stone chapel. Rectangular (4:3 aspect ratio), weathered dark gray stone block texture with mossy hints, hand-painted, thin darker trim beam along the top and vertical corner pillars on both sides. Two narrow pointed-arch slit windows placed symmetrically, each filled with solid glowing amber orange glass (#FF8C42), opaque. Front view, straight-on perspective, clean geometric edges, 3D low-poly asset style. Transparent background outside the wall only.",
+  "description": "A dark stone chapel wall with two narrow glowing slit windows.",
+  "subtype": "object",
+  "aspect_ratio": [
+   922,
+   670
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "door_chapel_double": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFMCCYAK998Y24WJA7NNW0_d41813e8-4660-48f6-be43-0622f4c70db2_72d04bf9-4dbf-4473-9b80-80ab4448ac39.webp",
+  "type": "image",
+  "prompt": "Game-ready low-poly haunted chapel double door. Taller than wide (about 3:5), pointed-arch top, two dark weathered wooden door leaves with black wrought-iron strap hinges and a thick stone arch frame, a small glowing cyan-green ring knocker (#42FFD9) in the middle. Front view, straight-on perspective, clean geometric low-poly edges, hand-painted. Transparent background outside the arch only.",
+  "description": "A pointed-arch chapel double door with iron hinges and a glowing ring knocker.",
+  "subtype": "object",
+  "aspect_ratio": [
+   719,
+   1291
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "gate_iron_haunted": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFMF1ZKQ7EQH19X9S7D4N5_609ecd66-e9ee-4f25-8615-d779082e144a_9954c217-9fe8-458f-9ab9-870c85e48044.webp",
+  "type": "image",
+  "prompt": "Game-ready low-poly wrought-iron graveyard gate for a haunted manor. Wide arched double gate (about 4:3), black-gray iron bars with spiked finials, a decorative curled scroll in the center and a tiny glowing cyan-green lock (#42FFD9), slightly rusty. The gaps between the bars are fully transparent. Front view, straight-on perspective, clean geometric low-poly edges, hand-painted. Transparent background.",
+  "description": "A wrought-iron arched gate between stone pillars with a glowing lock.",
+  "subtype": "object",
+  "aspect_ratio": [
+   1037,
+   710
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "cauldron_green": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFMHCVA7CEN30M9NXX68WF_e3040f6c-6224-4656-aaf4-ce3e9cf5c48e_3aa8f6b9-6ce4-4ac1-bdb3-f145b7ae608b.webp",
+  "type": "image",
+  "prompt": "Game-ready low-poly witch cauldron. Round black iron pot on three short legs, bubbling with glowing toxic green potion (#7CFF6B) with a few bubbles rising and a faint green glow, slightly rusty, hand-painted. View from a slight angle to show 3D form. Transparent background, soft glow.",
+  "description": "A witch's cauldron bubbling with glowing green potion.",
+  "subtype": "object",
+  "aspect_ratio": [
+   695,
+   783
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "lamp_post_haunted": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MFMKMQ28JD11PM6PJWWH1N_23a986b6-962a-4172-8cc4-4c87b25f4ca8_fbb2d349-2bb5-4582-b5d9-1f5a498bb3dc.webp",
+  "type": "image",
+  "prompt": "Game-ready low-poly haunted iron lamp post. Tall and thin (about 1:3), black-gray wrought iron pole with a slight curl, a small lantern on top glowing warm orange (#FFB347) with a soft emission glow. Hand-painted, clean geometric low-poly edges. Front view. Transparent background, soft glow.",
+  "description": "A tall wrought-iron lamp post with a glowing orange lantern.",
+  "subtype": "object",
+  "aspect_ratio": [
+   158,
+   815
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "wall_crypt_plain": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJHPTQFQETQEZZX1EFMW65_5afca468-45e2-4a99-be65-e07475cf9e37_42acf330-848f-4732-a004-bcccdb5c8b04.webp",
+  "type": "image",
+  "prompt": "A solid dark mossy stone crypt wall with a carved skull relief.",
+  "description": "A solid dark mossy stone crypt wall with a carved skull relief.",
+  "subtype": "object",
+  "aspect_ratio": [
+   1092,
+   798
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "door_crypt_iron": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJHS8NYJ6D45M1DSSZ6MG6_e14fc4e6-af59-4750-9d24-7c1ac864378f_fb3a9ac2-3b12-47ca-a112-1ae7e58ffc81.webp",
+  "type": "image",
+  "prompt": "A round-arch iron-barred crypt door with a faint green glow and a skull ornament.",
+  "description": "A round-arch iron-barred crypt door with a faint green glow and a skull ornament.",
+  "subtype": "object",
+  "aspect_ratio": [
+   731,
+   1289
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "gravestone_cross": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJHV6WDCV645WP0PWMD31M_fd09ca57-dbd9-42ef-b66e-39a940bf0255_15a142d2-0fa0-4d02-97c5-d97fad343d9b.webp",
+  "type": "image",
+  "prompt": "A mossy weathered gravestone topped with a cross.",
+  "description": "A mossy weathered gravestone topped with a cross.",
+  "subtype": "object",
+  "aspect_ratio": [
+   544,
+   945
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "dead_tree_twisted": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJHXXZZRSDEGR3RC1D5GPH_d483bdb9-c434-42ac-af88-6696a52e53ae_fb953809-e1cd-42fb-b29f-9ba421b2a591.webp",
+  "type": "image",
+  "prompt": "A bare twisted dead tree with hanging vines.",
+  "description": "A bare twisted dead tree with hanging vines.",
+  "subtype": "object",
+  "aspect_ratio": [
+   755,
+   1091
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "wall_swamp_plank": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJJ0F7C3D6WW0BB2RXGFY7_4222e3a8-2ae4-4164-a896-f896a2a51af0_1596e398-26ee-44f7-a069-950dd2bbdf50.webp",
+  "type": "image",
+  "prompt": "A rotting mossy plank wall with a glowing yellow-green porthole.",
+  "description": "A rotting mossy plank wall with a glowing yellow-green porthole.",
+  "subtype": "object",
+  "aspect_ratio": [
+   985,
+   722
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "lantern_green_hanging": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJJ3446EEZ3V55XBRDRGNV_557498b3-e2fd-4866-ae62-0c1740fb04b1_94ea890b-6d50-4dc1-aa73-6cbedb0f2aaa.webp",
+  "type": "image",
+  "prompt": "A hanging iron lantern with a glowing green flame.",
+  "description": "A hanging iron lantern with a glowing green flame.",
+  "subtype": "object",
+  "aspect_ratio": [
+   449,
+   1064
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "wall_castle_stone": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJJ74BPEHH7ZHKJQGEP91X_d5b4131c-310c-4950-95d5-dbd134d6181a_f855d3a3-f27b-4dc2-948a-701b7fff87e6.webp",
+  "type": "image",
+  "prompt": "A dark gothic castle keep wall with two glowing red arrow slits.",
+  "description": "A dark gothic castle keep wall with two glowing red arrow slits.",
+  "subtype": "object",
+  "aspect_ratio": [
+   1199,
+   711
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "door_castle_gate": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJJA59X92PH6AKCEWMKKAK_dc413028-ea31-4c94-a0f5-e678af44f02c_7fdc0cdc-445d-479d-bf0e-d1fe1b28cd20.webp",
+  "type": "image",
+  "prompt": "A huge pointed-arch castle gate with iron bands and a ring handle.",
+  "description": "A huge pointed-arch castle gate with iron bands and a ring handle.",
+  "subtype": "object",
+  "aspect_ratio": [
+   657,
+   1164
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ },
+ "banner_red": {
+  "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M8MJJDMBNKT9ZF3B2E9WHZNY_2d3a21ac-0cbc-485e-b96d-468e0bd07039_b8faaece-fa97-482a-9719-2f4291489e6a.webp",
+  "type": "image",
+  "prompt": "A crimson heraldic banner with a golden bat emblem.",
+  "description": "A crimson heraldic banner with a golden bat emblem.",
+  "subtype": "object",
+  "aspect_ratio": [
+   585,
+   1424
+  ],
+  "compression_suggestion": "original",
+  "duration_secs": null,
+  "loop": null,
+  "opus_url": null,
+  "animation": null
+ }
 }

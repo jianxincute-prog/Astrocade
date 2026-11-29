@@ -142,7 +142,7 @@
  * HAUNTED HAVEN
  * A 3D Halloween puzzle game where players drag and drop spooky house parts
  * onto holographic frames to assemble haunted structures.
- * 6 levels of increasing complexity with magnetic snapping mechanics.
+ * 10 levels of increasing complexity with magnetic snapping mechanics.
  */
 async function run(mode) {
   const container = document.getElementById('game-world');
@@ -198,7 +198,9 @@ async function run(mode) {
     'wall_front_window_double', 'roof_tower_peaked', 'jack_o_lantern',
     'particle_triangle_cyan', 'particle_square_cyan',
     'wall_stone_front_chapel', 'wall_stone_side_chapel', 'door_chapel_double',
-    'gate_iron_haunted', 'cauldron_green', 'lamp_post_haunted'
+    'gate_iron_haunted', 'cauldron_green', 'lamp_post_haunted',
+    'wall_crypt_plain', 'door_crypt_iron', 'gravestone_cross', 'dead_tree_twisted',
+    'wall_swamp_plank', 'lantern_green_hanging', 'wall_castle_stone', 'door_castle_gate', 'banner_red'
   ];
 
   await Promise.all(imageAssets.map(id => new Promise(resolve => {
@@ -257,13 +259,13 @@ async function run(mode) {
   //    so the eaves always rest on top of the walls
   //  - `cam` frames the finished house: distance, elevation (deg) and look-at height
   const WALL_T = 0.42;
-  function houseWalls(h, H, front, back, sideAsset = 'wall_side_basic') {
+  function houseWalls(h, H, front, back, sideAsset = 'wall_side_basic', y0 = 0) {
     const outer = 2 * h + WALL_T, inner = 2 * h - WALL_T;
     return [
-      Object.assign({ target: [0, H / 2, h], rot: [0, 0, 0], size: [outer, H] }, front),
-      Object.assign({ target: [0, H / 2, -h], rot: [0, Math.PI, 0], size: [outer, H], assetId: 'wall_back_basic' }, back || {}),
-      { assetId: sideAsset, target: [-h, H / 2, 0], rot: [0, -Math.PI / 2, 0], size: [inner, H] },
-      { assetId: sideAsset, target: [h, H / 2, 0], rot: [0, Math.PI / 2, 0], size: [inner, H] }
+      Object.assign({ target: [0, y0 + H / 2, h], rot: [0, 0, 0], size: [outer, H] }, front),
+      Object.assign({ target: [0, y0 + H / 2, -h], rot: [0, Math.PI, 0], size: [outer, H], assetId: 'wall_back_basic' }, back || {}),
+      { assetId: sideAsset, target: [-h, y0 + H / 2, 0], rot: [0, -Math.PI / 2, 0], size: [inner, H] },
+      { assetId: sideAsset, target: [h, y0 + H / 2, 0], rot: [0, Math.PI / 2, 0], size: [inner, H] }
     ];
   }
   const roofY = (H, rh) => H - 0.17 + 0.32 * rh;
@@ -353,6 +355,93 @@ async function run(mode) {
         { assetId: 'gate_iron_haunted', target: [0, 1.17, 5.6], rot: [0, 0, 0], size: [3.4, 2.33] },
         { assetId: 'lamp_post_haunted', target: [2.8, 1.29, 4.6], rot: [0, 0, 0], size: [0.5, 2.58] }
       ]
+    },
+    {
+      // Flat-roofed stone mausoleum in a sickly green graveyard, seen from a corner.
+      name: "Graveyard Crypt",
+      cam: { dist: 19, phi: 12, look: 2.3, theta: 28 },
+      env: {
+        skyTop: '#06140F', skyMid: '#10281F', horizon: '#1F4538', ground: 0x1B2A24, grass: 0x213A2E,
+        fogMul: 1.9, moonColor: 0xCFFFE0, moonEmissive: 0x1F3A2A, halo: 0xA8FFD0, fence: 0x2B2B35, ambient: 0x6E9A8E
+      },
+      parts: [
+        ...houseWalls(1.9, 2.8, { assetId: 'wall_crypt_plain' }, { assetId: 'wall_crypt_plain' }, 'wall_crypt_plain'),
+        { assetId: 'roof_flat_slab', target: [0, 3.0, 0], rot: [0, 0, 0], size: [4.8, 0.4], extra: { d: 4.8, cross: true } },
+        { assetId: 'door_crypt_iron', target: [0, 1.05, 2.16], rot: [0, 0, 0], size: [1.2, 2.1] },
+        { assetId: 'gravestone_cross', target: [-2.9, 0.65, 2.9], rot: [0, 0, 0], size: [0.9, 1.3] },
+        { assetId: 'gravestone_cross', target: [2.8, 0.65, 3.1], rot: [0, 0, 0], size: [0.9, 1.3] },
+        { assetId: 'gravestone_cross', target: [3.3, 0.65, 0.6], rot: [0, 0, 0], size: [0.9, 1.3] },
+        { assetId: 'dead_tree_twisted', target: [-3.6, 1.6, -1.0], rot: [0, 0, 0], size: [2.6, 3.2] }
+      ]
+    },
+    {
+      // A shack on stilts over black swamp water; the roof ridge runs sideways.
+      name: "Stilt Shack",
+      cam: { dist: 18, phi: 11, look: 2.9, theta: -30 },
+      env: {
+        skyTop: '#0A1409', skyMid: '#1B2A12', horizon: '#3A4A22', ground: 0x1E2A1A, grass: 0x2F3B1E,
+        fogMul: 2.4, moonColor: 0xE8E39A, moonEmissive: 0x3A3A18, halo: 0xE8E39A, fenceVisible: false, ambient: 0x8A9A6A
+      },
+      statics: [
+        { type: 'water', r: 14 },
+        { type: 'stilts', h: 1.5, posts: [[-1.9, -1.9], [1.9, -1.9], [-1.9, 1.9], [1.9, 1.9]], ladder: { x: 0, z: 2.95 } }
+      ],
+      parts: [
+        { assetId: 'deck_planks', target: [0, 1.35, 0.3], rot: [0, 0, 0], size: [4.6, 0.3], extra: { d: 5.2 } },
+        ...houseWalls(1.7, 2.3, { assetId: 'wall_swamp_plank' }, { assetId: 'wall_swamp_plank' }, 'wall_swamp_plank', 1.5),
+        { assetId: 'roof_basic_peaked', target: [0, 1.5 + roofY(2.3, 2.2), 0], rot: [0, Math.PI / 2, 0], size: [4.4, 2.2] },
+        { assetId: 'door_haunted_basic', target: [0, 2.4, 1.96], rot: [0, 0, 0], size: [1.0, 1.8] },
+        { assetId: 'lantern_green_hanging', target: [-1.4, 3.15, 2.1], rot: [0, 0, 0], size: [0.45, 0.9] },
+        { assetId: 'lantern_green_hanging', target: [1.4, 3.15, 2.1], rot: [0, 0, 0], size: [0.45, 0.9] }
+      ]
+    },
+    {
+      // A round warlock tower built in stacked stone drums under a cone roof; blood-red sky.
+      name: "Warlock Tower",
+      cam: { dist: 23, phi: 12, look: 4.6, theta: 0 },
+      env: {
+        skyTop: '#1A0508', skyMid: '#3A0C14', horizon: '#5E1A22', ground: 0x2A1A20, grass: 0x35222B,
+        fogMul: 1.5, moonColor: 0xFF9A7A, moonEmissive: 0x5A1A10, halo: 0xFF6A4A, moonScale: 1.45,
+        fence: 0x3A2A33, ambient: 0xA08090
+      },
+      parts: [
+        { assetId: 'tower_segment', target: [0, 1.1, 0], rot: [0, 0, 0], size: [3.0, 2.2], extra: { r: 1.5, taper: 0.93 } },
+        { assetId: 'tower_segment', target: [0, 3.2, 0], rot: [0, 0, 0], size: [2.8, 2.0], extra: { r: 1.395, taper: 0.93, windows: [-50, 50] } },
+        { assetId: 'tower_segment', target: [0, 5.1, 0], rot: [0, 0, 0], size: [2.6, 1.8], extra: { r: 1.30, taper: 0.93, windows: [0] } },
+        { assetId: 'balcony_ring', target: [0, 4.3, 0], rot: [0, 0, 0], size: [3.7, 0.22], extra: { r: 1.85 } },
+        { assetId: 'roof_cone', target: [0, 7.35, 0], rot: [0, 0, 0], size: [3.2, 2.7], extra: { r: 1.6 } },
+        { assetId: 'door_chapel_double', target: [0, 0.85, 1.52], rot: [0, 0, 0], size: [0.95, 1.7] },
+        { assetId: 'banner_red', target: [0, 3.1, 1.42], rot: [0, 0, 0], size: [0.75, 2.1] },
+        { assetId: 'lamp_post_haunted', target: [1.55, 1.29, 2.0], rot: [0, 0, 0], size: [0.5, 2.58] },
+        { assetId: 'cauldron_green', target: [-1.75, 0.5, 2.1], rot: [0, 0, 0], size: [0.9, 1.0] }
+      ]
+    },
+    {
+      // Finale: a walled keep with four round corner towers under a flickering storm sky.
+      name: "Dracula's Castle",
+      cam: { dist: 30, phi: 13, look: 3.6, theta: -18 },
+      env: {
+        skyTop: '#07060F', skyMid: '#150F26', horizon: '#33204A', ground: 0x1A1A22, grass: 0x22222D,
+        fogMul: 1.6, moonColor: 0xE6D9FF, moonEmissive: 0x2E2A44, halo: 0xC8B4FF, moonScale: 1.3,
+        fence: 0x30303A, ambient: 0x7A78B8, lightning: true
+      },
+      statics: [
+        { type: 'round_tower', x: -3.6, z: 3.6, r: 1.25, h: 5.4, windows: [-45] },
+        { type: 'round_tower', x: 3.6, z: 3.6, r: 1.25, h: 5.4, windows: [45] },
+        { type: 'round_tower', x: -3.6, z: -3.6, r: 1.25, h: 5.4, windows: [-135] },
+        { type: 'round_tower', x: 3.6, z: -3.6, r: 1.25, h: 5.4, windows: [135] }
+      ],
+      parts: [
+        ...houseWalls(3.4, 4.2, { assetId: 'wall_castle_stone' }, { assetId: 'wall_castle_stone' }, 'wall_castle_stone'),
+        { assetId: 'roof_flat_slab', target: [0, 4.4, 0], rot: [0, 0, 0], size: [7.8, 0.4], extra: { d: 7.8, merlons: true } },
+        { assetId: 'door_castle_gate', target: [0, 1.4, 3.66], rot: [0, 0, 0], size: [1.9, 2.8] },
+        { assetId: 'roof_cone', target: [-3.6, 6.65, 3.6], rot: [0, 0, 0], size: [3.1, 2.5], extra: { r: 1.55 } },
+        { assetId: 'roof_cone', target: [3.6, 6.65, 3.6], rot: [0, 0, 0], size: [3.1, 2.5], extra: { r: 1.55 } },
+        { assetId: 'roof_cone', target: [-3.6, 6.65, -3.6], rot: [0, 0, 0], size: [3.1, 2.5], extra: { r: 1.55 } },
+        { assetId: 'roof_cone', target: [3.6, 6.65, -3.6], rot: [0, 0, 0], size: [3.1, 2.5], extra: { r: 1.55 } },
+        { assetId: 'banner_red', target: [-2.3, 2.9, 3.66], rot: [0, 0, 0], size: [0.8, 2.2] },
+        { assetId: 'banner_red', target: [2.3, 2.9, 3.66], rot: [0, 0, 0], size: [0.8, 2.2] }
+      ]
     }
   ];
 
@@ -370,7 +459,7 @@ async function run(mode) {
   let gameTime = 0;
 
   // Camera
-  let camTheta = 0, camPhi = 14, camDist = 14, camLook = 1.9, homePhi = 14;
+  let camTheta = 0, camPhi = 14, camDist = 14, camLook = 1.9, homePhi = 14, homeTheta = 0;
   let targetCamTheta = 0, targetCamPhi = 14;
 
   // Input
@@ -451,6 +540,8 @@ async function run(mode) {
   // Night sky: a vertical gradient that settles into the same colour as the fog, so the far
   // edge of the ground melts into the horizon instead of ending in a hard line.
   const HORIZON_HEX = '#2E1D52';
+  let currentEnv = null;          // the active level's environment (see DEFAULT_ENV)
+  let horizonHex = HORIZON_HEX;
   const skyCanvas = document.createElement('canvas');
   skyCanvas.width = 4; skyCanvas.height = 256;
   const skyCtx = skyCanvas.getContext('2d');
@@ -489,7 +580,7 @@ async function run(mode) {
     scene.add(moonSphere);
   }
   function updateMoonSize(size) {
-    const s = size === 'small' ? 0.68 : size === 'large' ? 1.5 : 1;
+    const s = (size === 'small' ? 0.68 : size === 'large' ? 1.5 : 1) * (currentEnv ? currentEnv.moonScale : 1);
     if (moonSphere) moonSphere.scale.setScalar(s);
     haloMesh.scale.setScalar(s);
   }
@@ -510,10 +601,55 @@ async function run(mode) {
 
   // Fog (same colour as the sky horizon)
   function updateFog(density) {
-    const d = density === 'none' ? 0 : density === 'heavy' ? 0.04 : 0.018;
-    scene.fog = new THREE.FogExp2(new THREE.Color(HORIZON_HEX), d);
+    const d = (density === 'none' ? 0 : density === 'heavy' ? 0.04 : 0.018) * (currentEnv ? currentEnv.fogMul : 1);
+    scene.fog = new THREE.FogExp2(new THREE.Color(horizonHex), d);
   }
   updateFog(config.settings?.fogDensity || 'light');
+
+  // Each level can restyle the night: sky, fog, ground, moon, fence, lighting. Anything a
+  // level leaves out falls back to the cottage's moonlit defaults.
+  const DEFAULT_ENV = {
+    skyTop: '#0B0618', skyMid: '#1B1038', horizon: '#2E1D52',
+    ground: 0x1C3427, grass: 0x254437, fogMul: 1,
+    moonColor: 0xFFF8DC, moonEmissive: 0x393522, halo: 0xFFF1B8, moonScale: 1,
+    fence: 0xE5E5D7, fenceVisible: true, ambient: 0x7686BC, lightning: false
+  };
+  function paintSky(top, mid, horizon) {
+    const grad = skyCtx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, top);
+    grad.addColorStop(0.14, mid);
+    grad.addColorStop(0.26, horizon);
+    grad.addColorStop(1, horizon);
+    skyCtx.fillStyle = grad;
+    skyCtx.fillRect(0, 0, 4, 256);
+    skyTex.needsUpdate = true;
+  }
+  function applyEnvironment(over) {
+    const env = Object.assign({}, DEFAULT_ENV, over || {});
+    currentEnv = env;
+    horizonHex = env.horizon;
+    paintSky(env.skyTop, env.skyMid, env.horizon);
+    groundMat.color.setHex(env.ground);
+    innerGrass.material.color.setHex(env.grass);
+    fencePaint.color.setHex(env.fence);
+    fenceGroup.visible = env.fenceVisible;
+    ambientLight.color.setHex(env.ambient);
+    if (moonSphere) {
+      moonSphere.material.color.setHex(env.moonColor);
+      moonSphere.material.emissive.setHex(env.moonEmissive);
+    }
+    haloMesh.material.color.setHex(env.halo);
+    updateFog(config.settings?.fogDensity || 'light');
+    updateMoonSize(config.settings?.moonSize || 'medium');
+  }
+  // Keep the moon in the upper left of the screen however the level's camera is turned.
+  function placeMoon(thetaDeg) {
+    const t = THREE.MathUtils.degToRad(thetaDeg), c = Math.cos(t), sn = Math.sin(t);
+    const x = MOON_POS.x * c + MOON_POS.z * sn, z = -MOON_POS.x * sn + MOON_POS.z * c;
+    if (moonSphere) moonSphere.position.set(x, MOON_POS.y, z);
+    haloMesh.position.set(x, MOON_POS.y, z);
+  }
+  let lightningTimer = 4, lightningFlash = 0;
 
   scene.add(holoGroup);
   scene.add(partsGroup);
@@ -579,13 +715,238 @@ async function run(mode) {
   }
 
   // ==================== VOLUMETRIC COMPONENT MODELS ====================
+  // ---- Procedural structure parts -------------------------------------------------------
+  // Round towers, cone roofs, flat battlement roofs, a wooden deck and a balcony ring have no
+  // artwork: they are built from simple solids with canvas-painted stone, shingle and plank
+  // textures. `extra` carries the shape's own numbers (radius, depth, windows...).
+  const PROC_IDS = new Set(['roof_flat_slab', 'roof_cone', 'tower_segment', 'balcony_ring', 'deck_planks']);
+
+  function proceduralGeometry(assetId, w, h, ex) {
+    switch (assetId) {
+      case 'roof_flat_slab':
+      case 'deck_planks': return new THREE.BoxGeometry(w, h, ex.d);
+      case 'roof_cone': return new THREE.ConeGeometry(ex.r, h, 18);
+      case 'tower_segment': return new THREE.CylinderGeometry(ex.r * (ex.taper || 1), ex.r, h, 18);
+      default: return new THREE.CylinderGeometry(ex.r, ex.r, h, 28);   // balcony_ring
+    }
+  }
+
+  function paintedTexture(draw, repX, repY) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    draw(c.getContext('2d'));
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repX, repY);
+    return tex;
+  }
+  function makeStoneTexture(repX, repY) {
+    return paintedTexture(g => {
+      g.fillStyle = '#23232C';
+      g.fillRect(0, 0, 128, 128);
+      const tones = ['#4A4A58', '#3E3E4B', '#555566', '#44444F', '#4E4E5C'];
+      for (let row = 0; row < 8; row++) {
+        const off = (row % 2) * 16;
+        for (let x = -32; x < 128; x += 32) {
+          g.fillStyle = tones[(row * 5 + ((x + 32) / 32) * 3) % tones.length];
+          g.fillRect(x + off + 1, row * 16 + 1, 30, 14);
+          g.fillStyle = 'rgba(255,255,255,0.05)';
+          g.fillRect(x + off + 1, row * 16 + 1, 30, 3);
+          g.fillStyle = 'rgba(0,0,0,0.18)';
+          g.fillRect(x + off + 1, row * 16 + 11, 30, 4);
+        }
+      }
+    }, repX, repY);
+  }
+  function makeShingleTexture(repX, repY) {
+    return paintedTexture(g => {
+      g.fillStyle = '#2B2036';
+      g.fillRect(0, 0, 128, 128);
+      const tones = ['#51405F', '#443550', '#604766', '#3B3048', '#72505C'];
+      for (let row = 0; row < 8; row++) {
+        const off = (row % 2) * 12;
+        for (let x = -24; x < 128; x += 24) {
+          g.fillStyle = tones[(row * 3 + ((x + 24) / 24) * 2) % tones.length];
+          g.fillRect(x + off + 1, row * 16 + 1, 22, 14);
+          g.fillStyle = 'rgba(0,0,0,0.25)';
+          g.fillRect(x + off + 1, row * 16 + 11, 22, 4);
+        }
+      }
+    }, repX, repY);
+  }
+
+  function createProceduralMesh(assetId, w, h, ex) {
+    const group = new THREE.Group();
+    const textured = map => {
+      const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9, emissive: getHoloColor(), emissiveIntensity: BASE_EMISSIVE });
+      m.userData.ownMap = true;
+      return m;
+    };
+    const solid = hex => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.85, emissive: getHoloColor(), emissiveIntensity: BASE_EMISSIVE });
+
+    if (assetId === 'roof_flat_slab') {
+      const d = ex.d;
+      group.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), textured(makeStoneTexture(Math.max(1, Math.round(w / 1.2)), 1))));
+      const eave = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.12, d + 0.2), solid(0x2E2E38));
+      eave.position.y = -h / 2 + 0.06;
+      group.add(eave);
+      const stone = solid(0x34343F);
+      if (ex.merlons) {
+        // Crenellations: a ring of square teeth around the edge
+        const n = Math.max(3, Math.floor(w / 0.9));
+        for (let i = 0; i < n; i++) {
+          const t = -0.5 + i / (n - 1);
+          [[t * (w - 0.5), -(d / 2 - 0.25)], [t * (w - 0.5), d / 2 - 0.25]].forEach(([x, z]) => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), stone);
+            m.position.set(x, h / 2 + 0.25, z);
+            group.add(m);
+          });
+          if (i > 0 && i < n - 1) {
+            [[-(w / 2 - 0.25), t * (d - 0.5)], [w / 2 - 0.25, t * (d - 0.5)]].forEach(([x, z]) => {
+              const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), stone);
+              m.position.set(x, h / 2 + 0.25, z);
+              group.add(m);
+            });
+          }
+        }
+      } else {
+        const block = new THREE.Mesh(new THREE.BoxGeometry(w * 0.5, 0.25, d * 0.5), stone);
+        block.position.y = h / 2 + 0.125;
+        group.add(block);
+      }
+      if (ex.cross) {
+        const up = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.9, 0.14), stone);
+        up.position.y = h / 2 + 0.7;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.14), stone);
+        arm.position.y = h / 2 + 0.95;
+        group.add(up, arm);
+      }
+    } else if (assetId === 'deck_planks') {
+      group.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, ex.d), textured(makeWoodTexture(Math.max(1, Math.round(w / 0.9)), 1))));
+    } else if (assetId === 'roof_cone') {
+      group.add(new THREE.Mesh(new THREE.ConeGeometry(ex.r, h, 18), textured(makeShingleTexture(6, 2))));
+      const eave = new THREE.Mesh(new THREE.CylinderGeometry(ex.r * 1.03, ex.r * 1.03, 0.12, 18), solid(0x241B30));
+      eave.position.y = -h / 2 + 0.06;
+      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), solid(0x78515A));
+      finial.position.y = h / 2 + 0.04;
+      group.add(eave, finial);
+    } else if (assetId === 'tower_segment') {
+      const taper = ex.taper || 1;
+      group.add(new THREE.Mesh(new THREE.CylinderGeometry(ex.r * taper, ex.r, h, 18),
+        textured(makeStoneTexture(4, Math.max(1, Math.round(h / 1.3))))));
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(ex.r * taper * 1.05, ex.r * taper * 1.05, 0.14, 18), solid(0x2A2A34));
+      band.position.y = h / 2 - 0.07;
+      group.add(band);
+      const rr = ex.r * (1 + taper) / 2;
+      (ex.windows || []).forEach(deg => {
+        const a = THREE.MathUtils.degToRad(deg);
+        const glass = makeWindowGlass(0.45, 0.75, false);
+        glass.position.set(Math.sin(a) * (rr + 0.02), ex.windowY || 0, Math.cos(a) * (rr + 0.02));
+        glass.rotation.y = a;
+        group.add(glass);
+      });
+    } else {   // balcony_ring
+      group.add(new THREE.Mesh(new THREE.CylinderGeometry(ex.r, ex.r, h, 28), solid(0x3A3A46)));
+      const rail = solid(0x24242D);
+      for (let i = 0; i < 18; i++) {
+        const a = i / 18 * Math.PI * 2;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.07), rail);
+        post.position.set(Math.sin(a) * (ex.r - 0.09), h / 2 + 0.25, Math.cos(a) * (ex.r - 0.09));
+        group.add(post);
+      }
+      const top = new THREE.Mesh(new THREE.TorusGeometry(ex.r - 0.09, 0.035, 6, 28), rail);
+      top.rotation.x = Math.PI / 2;
+      top.position.y = h / 2 + 0.5;
+      group.add(top);
+    }
+    group.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+    return group;
+  }
+
+  // ---- Static scenery per level (never dragged) ------------------------------------------
+  function buildStatic(st) {
+    if (st.type === 'tower') return buildTower(st);
+    const g = new THREE.Group();
+    const own = map => {
+      const m = new THREE.MeshStandardMaterial({ map, roughness: 0.9 });
+      m.userData.ownMap = true;
+      return m;
+    };
+    const dark = hex => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.9 });
+    if (st.type === 'round_tower') {
+      const { x, z, r, h } = st;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.94, r, h, 20), own(makeStoneTexture(4, Math.round(h / 1.3))));
+      body.position.set(x, h / 2, z);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.1, r * 1.14, 0.35, 20), dark(0x2A2A34));
+      base.position.set(x, 0.175, z);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.0, r * 1.0, 0.16, 20), dark(0x2A2A34));
+      band.position.set(x, h - 0.08, z);
+      g.add(body, base, band);
+      (st.windows || []).forEach(deg => {
+        const a = THREE.MathUtils.degToRad(deg);
+        const glass = makeWindowGlass(0.4, 0.7, false);
+        glass.position.set(x + Math.sin(a) * (r * 0.97 + 0.02), h - 1.5, z + Math.cos(a) * (r * 0.97 + 0.02));
+        glass.rotation.y = a;
+        g.add(glass);
+      });
+    } else if (st.type === 'stilts') {
+      const wood = dark(0x3B2D22);
+      st.posts.forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, st.h, 8), wood);
+        post.position.set(px, st.h / 2, pz);
+        g.add(post);
+      });
+      const xs = st.posts.map(p => p[0]), zs = st.posts.map(p => p[1]);
+      const spanX = Math.max(...xs) - Math.min(...xs), spanZ = Math.max(...zs) - Math.min(...zs);
+      [Math.min(...zs), Math.max(...zs)].forEach(pz => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(spanX, 0.12, 0.12), wood);
+        beam.position.set(0, 0.55, pz);
+        g.add(beam);
+      });
+      [Math.min(...xs), Math.max(...xs)].forEach(px => {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, spanZ), wood);
+        beam.position.set(px, 0.55, 0);
+        g.add(beam);
+      });
+      if (st.ladder) {
+        const lx = st.ladder.x, lz = st.ladder.z;
+        [-0.3, 0.3].forEach(dx => {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.8, 0.07), wood);
+          rail.position.set(lx + dx, 0.8, lz);
+          rail.rotation.x = -0.28;
+          g.add(rail);
+        });
+        for (let i = 0; i < 6; i++) {
+          const rung = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.05, 0.05), wood);
+          const t = (i + 0.7) / 6.6;
+          rung.position.set(lx, 0.1 + t * 1.45, lz + 0.42 - t * 0.42 * 1.1);
+          g.add(rung);
+        }
+      }
+    } else if (st.type === 'water') {
+      const water = new THREE.Mesh(new THREE.CircleGeometry(st.r, 48),
+        new THREE.MeshStandardMaterial({ color: 0x10242A, roughness: 0.6, metalness: 0.1, transparent: true, opacity: 0.92 }));
+      water.rotation.x = -Math.PI / 2;
+      water.position.y = 0.06;
+      water.receiveShadow = true;
+      g.add(water);
+    }
+    g.traverse(c => { if (c.isMesh && st.type !== 'water') { c.castShadow = true; c.receiveShadow = true; } });
+    return g;
+  }
+
   // Yard props are flat artwork cut-outs. Most are two crossed cards so they read as solid
   // from any angle; the gate is a single double-sided card. `glow` self-lights lit artwork.
   const PROP_SPECS = {
     jack_o_lantern: { crossed: true, glow: 0.55, depth: 0.8 },
     cauldron_green: { crossed: true, glow: 0.45, depth: 0.8 },
     lamp_post_haunted: { crossed: true, glow: 0.5, depth: 1.0 },
-    gate_iron_haunted: { crossed: false, glow: 0.18, depth: 0.05 }
+    gate_iron_haunted: { crossed: false, glow: 0.18, depth: 0.05 },
+    gravestone_cross: { crossed: false, glow: 0.1, depth: 0.12 },
+    dead_tree_twisted: { crossed: true, glow: 0.06, depth: 0.5 },
+    lantern_green_hanging: { crossed: true, glow: 0.8, depth: 0.7 },
+    banner_red: { crossed: false, glow: 0.2, depth: 0.05 }
   };
 
   function createPropMesh(assetId, width, height, texture) {
@@ -614,7 +975,8 @@ async function run(mode) {
       : Math.max(1.5, Math.min(2.4, width * 0.82));
   }
 
-  function createComponentGeometry(assetId, width, height, doorway = false) {
+  function createComponentGeometry(assetId, width, height, doorway = false, extra = {}) {
+    if (PROC_IDS.has(assetId)) return proceduralGeometry(assetId, width, height, extra);
     if (PROP_SPECS[assetId]) return new THREE.BoxGeometry(width, height, Math.max(0.05, PROP_SPECS[assetId].depth * width));
     if (doorway) {
       // Extruded wall with an actual door aperture, rather than a door decal on a solid wall.
@@ -679,7 +1041,7 @@ async function run(mode) {
       const arch = new THREE.Shape();
       arch.moveTo(-r, -height / 2);
       arch.lineTo(r, -height / 2);
-      if (assetId === 'door_chapel_double') {
+      if (assetId === 'door_chapel_double' || assetId === 'door_castle_gate') {
         // Pointed (gothic) arch
         const shoulder = height / 2 - width * 0.75;
         arch.lineTo(r, shoulder);
@@ -1026,7 +1388,8 @@ async function run(mode) {
     return chimney;
   }
 
-  function createComponentMesh(assetId, width, height, texture, doorway = false) {
+  function createComponentMesh(assetId, width, height, texture, doorway = false, extra = {}) {
+    if (PROC_IDS.has(assetId)) return createProceduralMesh(assetId, width, height, extra);
     if (assetId === 'chimney_crooked') return createChimney(width, height);
     if (PROP_SPECS[assetId]) return createPropMesh(assetId, width, height, texture);
     if (assetId === 'roof_basic_peaked' || assetId === 'roof_tower_peaked') {
@@ -1162,13 +1525,16 @@ async function run(mode) {
     // Frame the finished house for this level.
     const cam = level.cam || { dist: 14, phi: 14, look: 1.9 };
     camDist = cam.dist; camLook = cam.look; homePhi = cam.phi;
-    camTheta = targetCamTheta = 0;
+    homeTheta = cam.theta || 0;
+    camTheta = targetCamTheta = homeTheta;
     camPhi = targetCamPhi = cam.phi;
+    applyEnvironment(level.env);
+    placeMoon(homeTheta);
     updateCamera(1);
     camera.updateMatrixWorld(true);
 
     (level.statics || []).forEach(st => {
-      if (st.type === 'tower') staticGroup.add(buildTower(st));
+      staticGroup.add(buildStatic(st));
     });
 
     // Tutorial
@@ -1189,9 +1555,9 @@ async function run(mode) {
     const spawns = mode === 'play' ? computeSpawns(level) : null;
 
     level.parts.forEach((def, i) => {
-      const { assetId, target, rot, size, doorway = false } = def;
+      const { assetId, target, rot, size, doorway = false, extra = {} } = def;
       const tex = textures[assetId];
-      const holoGeometry = createComponentGeometry(assetId, size[0], size[1], doorway);
+      const holoGeometry = createComponentGeometry(assetId, size[0], size[1], doorway, extra);
       const outline = new THREE.LineSegments(
         new THREE.EdgesGeometry(holoGeometry),
         new THREE.LineBasicMaterial({ color: holoColor, transparent: true, opacity: 0.5 })
@@ -1212,7 +1578,7 @@ async function run(mode) {
       // Each draggable prop is a textured, solid 3D mesh—not a billboard plane.
       const spawnPos = spawns ? spawns[i].pos.clone() : new THREE.Vector3(0, 1.2, 6);
       const displayScale = spawns ? spawns[i].scale : 1;
-      const partMesh = createComponentMesh(assetId, size[0], size[1], tex, doorway);
+      const partMesh = createComponentMesh(assetId, size[0], size[1], tex, doorway, extra);
       const partData = {
         mesh: partMesh,
         outline: outline,
@@ -1518,7 +1884,7 @@ async function run(mode) {
   // Keyboard
   document.addEventListener('keydown', e => {
     if (e.key === 'r' || e.key === 'R') loadLevel(currentLevel);
-    if (e.key === ' ') { targetCamTheta = 0; targetCamPhi = homePhi; }
+    if (e.key === ' ') { targetCamTheta = homeTheta; targetCamPhi = homePhi; }
   });
 
   // Window blur
@@ -1684,6 +2050,16 @@ async function run(mode) {
         }
       }
     });
+
+    // Distant lightning (finale only): a brief, soft brightening every 6-10 seconds.
+    if (currentEnv && currentEnv.lightning) {
+      lightningTimer -= dt;
+      if (lightningTimer <= 0) { lightningFlash = 1; lightningTimer = 6 + Math.random() * 4; }
+      lightningFlash = Math.max(0, lightningFlash - dt * 2.5);
+      ambientLight.intensity = 0.5 + lightningFlash * 0.9;
+    } else {
+      ambientLight.intensity = 0.5;
+    }
 
     // Hide the fence sections between the camera and the house so they never cover the
     // loose parts at the bottom of the screen
