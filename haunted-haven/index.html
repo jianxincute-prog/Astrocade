@@ -142,7 +142,7 @@
  * HAUNTED HAVEN
  * A 3D Halloween puzzle game where players drag and drop spooky house parts
  * onto holographic frames to assemble haunted structures.
- * 3 levels of increasing complexity with magnetic snapping mechanics.
+ * 6 levels of increasing complexity with magnetic snapping mechanics.
  */
 async function run(mode) {
   const container = document.getElementById('game-world');
@@ -196,7 +196,9 @@ async function run(mode) {
     'roof_basic_peaked', 'door_haunted_basic', 'chimney_crooked',
     'window_glowing', 'fence_picket_section', 'moon_textured',
     'wall_front_window_double', 'roof_tower_peaked', 'jack_o_lantern',
-    'particle_triangle_cyan', 'particle_square_cyan'
+    'particle_triangle_cyan', 'particle_square_cyan',
+    'wall_stone_front_chapel', 'wall_stone_side_chapel', 'door_chapel_double',
+    'gate_iron_haunted', 'cauldron_green', 'lamp_post_haunted'
   ];
 
   await Promise.all(imageAssets.map(id => new Promise(resolve => {
@@ -255,13 +257,13 @@ async function run(mode) {
   //    so the eaves always rest on top of the walls
   //  - `cam` frames the finished house: distance, elevation (deg) and look-at height
   const WALL_T = 0.42;
-  function houseWalls(h, H, front, back) {
+  function houseWalls(h, H, front, back, sideAsset = 'wall_side_basic') {
     const outer = 2 * h + WALL_T, inner = 2 * h - WALL_T;
     return [
       Object.assign({ target: [0, H / 2, h], rot: [0, 0, 0], size: [outer, H] }, front),
       Object.assign({ target: [0, H / 2, -h], rot: [0, Math.PI, 0], size: [outer, H], assetId: 'wall_back_basic' }, back || {}),
-      { assetId: 'wall_side_basic', target: [-h, H / 2, 0], rot: [0, -Math.PI / 2, 0], size: [inner, H] },
-      { assetId: 'wall_side_basic', target: [h, H / 2, 0], rot: [0, Math.PI / 2, 0], size: [inner, H] }
+      { assetId: sideAsset, target: [-h, H / 2, 0], rot: [0, -Math.PI / 2, 0], size: [inner, H] },
+      { assetId: sideAsset, target: [h, H / 2, 0], rot: [0, Math.PI / 2, 0], size: [inner, H] }
     ];
   }
   const roofY = (H, rh) => H - 0.17 + 0.32 * rh;
@@ -301,6 +303,55 @@ async function run(mode) {
         { assetId: 'door_haunted_basic', target: [0, 0.93, 2.76], rot: [0, 0, 0], size: [1.0, 1.85] },
         { assetId: 'chimney_crooked', target: [-1.7, 4.73, -1.2], rot: [0, 0, 0], size: [1.0, 2.1] },
         { assetId: 'roof_tower_peaked', target: [1.9, 5.82, -1.6], rot: [0, 0, 0], size: [2.3, 2.1] }
+      ]
+    },
+    {
+      name: "Witch's Hut",
+      cam: { dist: 15, phi: 14, look: 2.3 },
+      parts: [
+        // Small, steep-roofed hut: door at the front, a window at the back.
+        ...houseWalls(1.5, 2.3, { assetId: 'wall_back_basic', doorway: true }, { assetId: 'wall_front_basic' }),
+        { assetId: 'roof_basic_peaked', target: [0, roofY(2.3, 2.9), 0], rot: [0, 0, 0], size: [3.8, 2.9] },
+        { assetId: 'door_haunted_basic', target: [0, 0.93, 1.76], rot: [0, 0, 0], size: [1.08, 1.86] },
+        { assetId: 'chimney_crooked', target: [-0.9, 3.97, -0.5], rot: [0, 0, 0], size: [0.9, 1.7] },
+        // Yard props: the witch's cauldron and a jack-o'-lantern by the door.
+        { assetId: 'cauldron_green', target: [-1.55, 0.5, 2.7], rot: [0, 0, 0], size: [0.9, 1.0] },
+        { assetId: 'jack_o_lantern', target: [1.4, 0.37, 2.6], rot: [0, 0, 0], size: [0.72, 0.74] }
+      ]
+    },
+    {
+      name: "Haunted Chapel",
+      cam: { dist: 24, phi: 14, look: 3.6 },
+      // Bell tower at the front left; its roof is the part to place.
+      statics: [{ type: 'tower', x: -1.9, z: 1.7, w: 1.9, h: 6.0 }],
+      parts: [
+        // Stone chapel: slit windows front and back, tall stained-glass windows down both sides.
+        ...houseWalls(2.2, 3.4, { assetId: 'wall_stone_side_chapel' }, { assetId: 'wall_stone_side_chapel' }, 'wall_stone_front_chapel'),
+        { assetId: 'roof_basic_peaked', target: [0, roofY(3.4, 2.8), 0], rot: [0, 0, 0], size: [5.2, 2.8] },
+        { assetId: 'door_chapel_double', target: [0, 1.03, 2.46], rot: [0, 0, 0], size: [1.15, 2.06] },
+        { assetId: 'roof_tower_peaked', target: [-1.9, roofY(6.0, 2.4), 1.7], rot: [0, 0, 0], size: [2.6, 2.4] },
+        { assetId: 'lamp_post_haunted', target: [-1.5, 1.29, 3.4], rot: [0, 0, 0], size: [0.5, 2.58] },
+        { assetId: 'lamp_post_haunted', target: [1.7, 1.29, 3.4], rot: [0, 0, 0], size: [0.5, 2.58] },
+        { assetId: 'jack_o_lantern', target: [0.95, 0.37, 3.0], rot: [0, 0, 0], size: [0.72, 0.74] }
+      ]
+    },
+    {
+      name: "Grand Haunted Haven",
+      cam: { dist: 26, phi: 14, look: 3.7 },
+      // Two corner towers at the back; both roofs are parts to place.
+      statics: [
+        { type: 'tower', x: -2.3, z: -2.3, w: 1.8, h: 5.6 },
+        { type: 'tower', x: 2.3, z: -2.3, w: 1.8, h: 5.6 }
+      ],
+      parts: [
+        ...houseWalls(3.0, 3.4, { assetId: 'wall_front_window_double' }),
+        { assetId: 'roof_basic_peaked', target: [0, roofY(3.4, 3.6), 0], rot: [0, 0, 0], size: [7.0, 3.6] },
+        { assetId: 'door_haunted_basic', target: [0, 1.05, 3.26], rot: [0, 0, 0], size: [1.1, 2.1] },
+        { assetId: 'chimney_crooked', target: [-0.9, 6.1, 0.4], rot: [0, 0, 0], size: [1.0, 1.9] },
+        { assetId: 'roof_tower_peaked', target: [-2.3, roofY(5.6, 2.2), -2.3], rot: [0, 0, 0], size: [2.4, 2.2] },
+        { assetId: 'roof_tower_peaked', target: [2.3, roofY(5.6, 2.2), -2.3], rot: [0, 0, 0], size: [2.4, 2.2] },
+        { assetId: 'gate_iron_haunted', target: [0, 1.17, 5.6], rot: [0, 0, 0], size: [3.4, 2.33] },
+        { assetId: 'lamp_post_haunted', target: [2.8, 1.29, 4.6], rot: [0, 0, 0], size: [0.5, 2.58] }
       ]
     }
   ];
@@ -351,7 +402,7 @@ async function run(mode) {
 
   // Inner grass circle (lighter)
   const innerGrass = new THREE.Mesh(
-    new THREE.CircleGeometry(10.6, 40),
+    new THREE.CircleGeometry(17, 48),
     new THREE.MeshStandardMaterial({ color: 0x254437, roughness: 0.9 })
   );
   innerGrass.rotation.x = -Math.PI / 2;
@@ -528,6 +579,34 @@ async function run(mode) {
   }
 
   // ==================== VOLUMETRIC COMPONENT MODELS ====================
+  // Yard props are flat artwork cut-outs. Most are two crossed cards so they read as solid
+  // from any angle; the gate is a single double-sided card. `glow` self-lights lit artwork.
+  const PROP_SPECS = {
+    jack_o_lantern: { crossed: true, glow: 0.55, depth: 0.8 },
+    cauldron_green: { crossed: true, glow: 0.45, depth: 0.8 },
+    lamp_post_haunted: { crossed: true, glow: 0.5, depth: 1.0 },
+    gate_iron_haunted: { crossed: false, glow: 0.18, depth: 0.05 }
+  };
+
+  function createPropMesh(assetId, width, height, texture) {
+    const spec = PROP_SPECS[assetId];
+    const group = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture || null, color: texture ? 0xFFFFFF : 0x66524A,
+      transparent: !!texture, alphaTest: texture ? 0.3 : 0, side: THREE.DoubleSide,
+      roughness: 0.85, emissive: 0xFFFFFF, emissiveMap: texture || null, emissiveIntensity: spec.glow
+    });
+    mat.userData.keepEmissive = true;
+    const card = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+    group.add(card);
+    if (spec.crossed) {
+      const cross = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+      cross.rotation.y = Math.PI / 2;
+      group.add(cross);
+    }
+    return group;
+  }
+
   // Shared by the hologram and the real roof so both always have the same footprint.
   function roofDepth(assetId, width) {
     return assetId === 'roof_basic_peaked'
@@ -536,6 +615,7 @@ async function run(mode) {
   }
 
   function createComponentGeometry(assetId, width, height, doorway = false) {
+    if (PROP_SPECS[assetId]) return new THREE.BoxGeometry(width, height, Math.max(0.05, PROP_SPECS[assetId].depth * width));
     if (doorway) {
       // Extruded wall with an actual door aperture, rather than a door decal on a solid wall.
       const wall = new THREE.Shape();
@@ -599,8 +679,16 @@ async function run(mode) {
       const arch = new THREE.Shape();
       arch.moveTo(-r, -height / 2);
       arch.lineTo(r, -height / 2);
-      arch.lineTo(r, height / 2 - r);
-      arch.absarc(0, height / 2 - r, r, 0, Math.PI, false);
+      if (assetId === 'door_chapel_double') {
+        // Pointed (gothic) arch
+        const shoulder = height / 2 - width * 0.75;
+        arch.lineTo(r, shoulder);
+        arch.quadraticCurveTo(r, height / 2 - width * 0.12, 0, height / 2);
+        arch.quadraticCurveTo(-r, height / 2 - width * 0.12, -r, shoulder);
+      } else {
+        arch.lineTo(r, height / 2 - r);
+        arch.absarc(0, height / 2 - r, r, 0, Math.PI, false);
+      }
       arch.lineTo(-r, -height / 2);
       const geometry = new THREE.ExtrudeGeometry(arch, { depth: 0.1, steps: 1, bevelEnabled: false, curveSegments: 10 });
       geometry.translate(0, 0, -0.05);
@@ -940,6 +1028,7 @@ async function run(mode) {
 
   function createComponentMesh(assetId, width, height, texture, doorway = false) {
     if (assetId === 'chimney_crooked') return createChimney(width, height);
+    if (PROP_SPECS[assetId]) return createPropMesh(assetId, width, height, texture);
     if (assetId === 'roof_basic_peaked' || assetId === 'roof_tower_peaked') {
       return createDetailedRoof(assetId, width, height);
     }
