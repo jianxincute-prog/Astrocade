@@ -4,12 +4,16 @@
  */
 import { SKINS } from './progression.js';
 
-export function createMetaUi({ i18n, onSkin, onClaim }) {
+const SKIN_ICONS = { classic: '🕶️', sunny: '☀️', ocean: '🌊', candy: '🍬', neon: '⚡', golden: '👑' };
+
+export function createMetaUi({ i18n, onSkin, onAction, onClaim }) {
   const els = {
     shopCoins: document.getElementById('shop-coins'),
     shopGrid: document.getElementById('shop-grid'),
     missionList: document.getElementById('mission-list'),
+    btnAction: document.getElementById('btn-skin-action'),
   };
+  els.btnAction.addEventListener('click', () => onAction());
 
   els.shopGrid.addEventListener('click', (e) => {
     const card = e.target.closest ? e.target.closest('.skin-card') : null;
@@ -27,16 +31,19 @@ export function createMetaUi({ i18n, onSkin, onClaim }) {
     return node;
   }
 
-  /** classicColors: the creator's edit-mode colours, used by the free 'classic' skin. */
-  function renderShop({ wallet, owned, selected, classicColors }) {
+  /**
+   * equipped = skin in use, preview = skin shown on the 3D model. classicColors: the creator's
+   * edit-mode colours, used by the free 'classic' skin.
+   */
+  function renderShop({ wallet, owned, equipped, preview, classicColors }) {
     els.shopCoins.textContent = String(wallet);
     els.shopGrid.textContent = '';
     for (const skin of SKINS) {
       const isOwned = owned.includes(skin.id);
-      const isSelected = selected === skin.id;
+      const isEquipped = equipped === skin.id;
       const card = el('button', 'skin-card');
       card.dataset.skin = skin.id;
-      card.classList.toggle('on', isSelected);
+      card.classList.toggle('on', preview === skin.id);
       card.classList.toggle('locked', !isOwned && wallet < skin.price);
       const swatch = el('span', 'sw');
       const shirt = el('i', 'sw-shirt');
@@ -44,8 +51,28 @@ export function createMetaUi({ i18n, onSkin, onClaim }) {
       shirt.style.background = skin.shirt || classicColors.shirt;
       chair.style.background = skin.chair || classicColors.chair;
       swatch.append(shirt, chair);
-      card.append(swatch, el('span', 'skin-tag', isSelected ? '✓' : isOwned ? '' : `🪙 ${skin.price}`));
+      card.append(
+        swatch,
+        el('span', 'badge', SKIN_ICONS[skin.id] || ''),
+        el('span', 'skin-tag', isEquipped ? '✓' : isOwned ? '' : `🪙 ${skin.price}`)
+      );
       els.shopGrid.append(card);
+    }
+
+    // Action button for the previewed skin: equip, buy, or already equipped
+    const previewSkin = SKINS.find((s) => s.id === preview) || SKINS[0];
+    const ownsPreview = owned.includes(previewSkin.id);
+    els.btnAction.classList.remove('locked');
+    if (equipped === previewSkin.id) {
+      els.btnAction.textContent = '✓';
+      els.btnAction.disabled = true;
+    } else if (ownsPreview) {
+      els.btnAction.textContent = i18n.t('equip');
+      els.btnAction.disabled = false;
+    } else {
+      els.btnAction.textContent = `🪙 ${previewSkin.price}`;
+      els.btnAction.disabled = false;
+      els.btnAction.classList.toggle('locked', wallet < previewSkin.price);
     }
   }
 

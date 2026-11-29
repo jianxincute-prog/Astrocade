@@ -350,3 +350,11 @@ test('windPushAt pushes only inside the gust zone', () => {
   assert.equal(windPushAt(seg, -120), 0);
   assert.equal(windPushAt({ wind: null }, -110), 0);
 });
+
+test('skins: every skin has its own accessory style and a valid glow colour', () => {
+  const styles = SKINS.map((s) => s.style);
+  assert.equal(new Set(styles).size, SKINS.length, 'each skin needs a distinct style');
+  assert.deepEqual(styles, SKINS.map((s) => s.id), 'style ids match skin ids (the rig has one accessory set per id)');
+  for (const skin of SKINS) assert.match(skin.accent, /^#[0-9a-f]{6}$/i);
+  for (const skin of SKINS.slice(1)) assert.ok(skin.chair && skin.shirt, 'non-classic skins define their own colours');
+});

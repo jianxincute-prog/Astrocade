@@ -9,13 +9,14 @@ export const CHECKPOINT_INTERVAL = 300; // metres between checkpoints
 export const CHECKPOINT_BONUS_COINS = 10;
 
 // 'classic' uses the creator's edit-mode colours (cfg.editor), so it has no fixed colours here.
+// style picks the accessory set in the rig (cap, fins, headphones, helmet, wings, ...); accent is the glow colour.
 export const SKINS = [
-  { id: 'classic', price: 0, chair: null, shirt: null, trail: 0xffffff },
-  { id: 'sunny', price: 100, chair: '#ffd32a', shirt: '#1e90ff', trail: 0xffe066 },
-  { id: 'ocean', price: 250, chair: '#00b4d8', shirt: '#ffffff', trail: 0x90e0ef },
-  { id: 'candy', price: 500, chair: '#ff6bcb', shirt: '#7bed9f', trail: 0xffa6e7 },
-  { id: 'neon', price: 900, chair: '#00f5d4', shirt: '#7b2cbf', trail: 0x00f5d4 },
-  { id: 'golden', price: 1500, chair: '#ffd700', shirt: '#ff9f1a', trail: 0xffd700 },
+  { id: 'classic', style: 'classic', price: 0, chair: null, shirt: null, accent: '#ffd32a', trail: 0xffffff },
+  { id: 'sunny', style: 'sunny', price: 100, chair: '#ffd32a', shirt: '#1e90ff', accent: '#ff9f1a', trail: 0xffe066 },
+  { id: 'ocean', style: 'ocean', price: 250, chair: '#00b4d8', shirt: '#ffffff', accent: '#caf0f8', trail: 0x90e0ef },
+  { id: 'candy', style: 'candy', price: 500, chair: '#ff6bcb', shirt: '#7bed9f', accent: '#ffe14d', trail: 0xffa6e7 },
+  { id: 'neon', style: 'neon', price: 900, chair: '#00f5d4', shirt: '#7b2cbf', accent: '#ff2bd6', trail: 0x00f5d4 },
+  { id: 'golden', style: 'golden', price: 1500, chair: '#ffd700', shirt: '#ff9f1a', accent: '#ffe066', trail: 0xffd700 },
 ];
 
 export function getSkin(id) {

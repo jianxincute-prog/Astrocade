@@ -174,6 +174,10 @@ function createUI() {
         b.classList.toggle('on', b.dataset.lang === lang);
       });
     },
+    showShopMode(on) {
+      el.startScreen.classList.toggle('hidden', on);
+      if (on) el.gameoverScreen.classList.add('hidden');
+    },
     setQualityButtons(setting) {
       el.segQuality.querySelectorAll('.seg-btn').forEach((b) => {
         b.classList.toggle('on', b.dataset.q === setting);
@@ -461,6 +465,8 @@ async function run(mode = 'play') {
 
   // Meta progression (wallet, skins, daily missions), saved with the player's state.
   const progress = normalizeProgress(saved);
+  let shopOpen = false;
+  let previewSkin = progress.skinSelected;
   const classicColors = () => ({ chair: cfg.editor.wheelchairColor, shirt: cfg.editor.shirtColor });
 
   // Per-run stats and effects
@@ -504,9 +510,14 @@ async function run(mode = 'play') {
   const currentScore = () =>
     computeScore({ distance: Math.max(0, -pz), coins: coinsCollected, airBonus }) + Math.floor(comboBonus);
 
-  function applySkin() {
-    const skin = getSkin(progress.skinSelected);
-    rig.setColors(skin.chair || cfg.editor.wheelchairColor, skin.shirt || cfg.editor.shirtColor);
+  function applySkin(id = progress.skinSelected) {
+    const skin = getSkin(id);
+    rig.setSkin({
+      style: skin.style,
+      chair: skin.chair || cfg.editor.wheelchairColor,
+      shirt: skin.shirt || cfg.editor.shirtColor,
+      accent: skin.accent,
+    });
   }
 
   // FTUE: first-run tutorial (steer -> jump -> boost). Persisted once finished.
@@ -853,17 +864,23 @@ async function run(mode = 'play') {
     meta.renderShop({
       wallet: progress.wallet,
       owned: progress.skinsOwned,
-      selected: progress.skinSelected,
+      equipped: progress.skinSelected,
+      preview: previewSkin,
       classicColors: classicColors(),
     });
     meta.renderMissions(progress.missions);
   }
   const meta = createMetaUi({
     i18n,
+    // Tapping a card only previews the skin on the 3D model; the action button equips or buys.
     onSkin: (id) => {
-      if (progress.skinsOwned.includes(id)) {
-        progress.skinSelected = id;
-      } else {
+      previewSkin = id;
+      applySkin(id);
+      refreshMeta();
+    },
+    onAction: () => {
+      const id = previewSkin;
+      if (!progress.skinsOwned.includes(id)) {
         const r = buySkin(progress.wallet, progress.skinsOwned, id);
         if (!r.ok) {
           meta.flashNotEnough();
@@ -872,11 +889,10 @@ async function run(mode = 'play') {
         }
         progress.wallet = r.wallet;
         progress.skinsOwned = r.owned;
-        progress.skinSelected = id;
         audio.playSfx('sfx_coin');
         if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('success');
       }
-      applySkin();
+      progress.skinSelected = id;
       saveState();
       refreshMeta();
     },
@@ -891,13 +907,32 @@ async function run(mode = 'play') {
       refreshMeta();
     },
   });
+  // The shop shows the skin on the live 3D model (orbit view); from the game-over card it goes
+  // back to the menu first so the model is whole again.
   const openShop = () => {
+    if (gameState === 'gameover') {
+      resetRun();
+      gameState = 'start';
+    }
+    if (gameState !== 'start') return;
+    shopOpen = true;
+    previewSkin = progress.skinSelected;
+    applySkin(previewSkin);
+    ui.showShopMode(true);
     refreshMeta();
     ui.el.shopModal.classList.remove('hidden');
   };
+  const closeShop = () => {
+    shopOpen = false;
+    applySkin();
+    rig.root.rotation.y = 0;
+    ui.el.shopModal.classList.add('hidden');
+    ui.showStart(bestScore);
+    refreshMeta();
+  };
   ui.el.btnShop.onclick = openShop;
   ui.el.btnGoShop.onclick = openShop;
-  ui.el.btnCloseShop.onclick = () => ui.el.shopModal.classList.add('hidden');
+  ui.el.btnCloseShop.onclick = closeShop;
   ui.el.btnMissions.onclick = () => {
     refreshMeta();
     ui.el.missionsModal.classList.remove('hidden');
@@ -1063,6 +1098,16 @@ async function run(mode = 'play') {
 
     world.updateParticles(dt);
     world.updateTheme(dt);
+
+    if (gameState === 'start' && shopOpen) {
+      // Skin preview: the model spins on the spot, camera in front and slightly above
+      rig.root.rotation.y = timeSec * 0.8;
+      rig.updateAnimation(dt, 18, 0, false, timeSec, true);
+      world.camera.position.set(0, 1.8, 5.2);
+      world.camera.lookAt(0, -0.15, 0);
+      world.render();
+      return;
+    }
 
     if (gameState === 'start') {
       world.camera.position.set(Math.sin(timeSec * 0.5) * 3.5, 4.2, 6.5);
@@ -1347,7 +1392,7 @@ async function run(mode = 'play') {
 
     // Update rig, clouds, light & camera
     rig.root.position.set(px, py, pz);
-    rig.updateAnimation(dt, forwardSpeed, steerTilt, !grounded, timeSec);
+    rig.updateAnimation(dt, forwardSpeed, steerTilt, !grounded, timeSec, isBoosting || speedPadTimer > 0);
     world.updateClouds(pz);
 
     // Wheel trail at high speed, in the skin's colour.

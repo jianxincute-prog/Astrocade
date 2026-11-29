@@ -194,9 +194,19 @@
     @keyframes shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
     #shop-modal, #missions-modal, #revive-screen, #pause-screen { background: rgba(10, 18, 36, 0.72); z-index: 30; }
     #revive-screen { z-index: 25; }
+    /* Shop: card sits at the bottom so the live 3D preview of the skin shows above it */
+    #shop-modal {
+      justify-content: flex-end; padding-bottom: 36px;
+      background: linear-gradient(to top, rgba(10,18,36,0.92) 0%, rgba(10,18,36,0.72) 52%, rgba(10,18,36,0) 100%);
+    }
+    #shop-modal .card { padding: 24px 28px; }
+    #shop-modal .wallet-box { margin-bottom: 12px; font-size: 34px; }
+    .skin-card { position: relative; }
+    .skin-card .badge { position: absolute; top: 4px; right: 8px; font-size: 24px; }
+    .big-btn.locked { filter: grayscale(0.7); }
     .skin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 26px; }
     .skin-card {
-      min-height: 150px; border-radius: 22px; border: 3px solid rgba(255,255,255,0.3);
+      min-height: 132px; border-radius: 22px; border: 3px solid rgba(255,255,255,0.3);
       background: rgba(255,255,255,0.08); color: #fff; cursor: pointer; padding: 10px 4px;
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
       font-size: 24px; font-weight: 800;
@@ -375,7 +385,10 @@
       <div class="card rtl-aware">
         <div class="wallet-box" dir="ltr">🪙 <span id="shop-coins">0</span></div>
         <div id="shop-grid" class="skin-grid"></div>
-        <button id="btn-close-shop" class="big-btn" data-i18n="ok">OK</button>
+        <div class="card-row">
+          <button id="btn-close-shop" class="icon-btn big" aria-label="Close">✕</button>
+          <button id="btn-skin-action" class="big-btn">EQUIP</button>
+        </div>
       </div>
     </div>
 

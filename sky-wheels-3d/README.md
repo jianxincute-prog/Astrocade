@@ -9,6 +9,7 @@ An absurd 3D physics-based endless wheelchair sky-parkour arcade game built with
 - `src/wheelchairRig.js` — 3D articulated wheelchair & rider rig with cannon-es ragdoll wipeout physics.
 - `src/world3d.js` — Three.js scene, sky themes, clouds, wooden planks, obstacles, coins, and particle bursts.
 - `src/audio.js` — Audio manager for BGM and SFX via `lib.getAsset()`.
+- `src/wheelchairRig.js` — Rider + sport wheelchair model (goggles, scarf, thrusters with boost flames, glowing rims), one accessory set per skin (`setSkin`), ragdoll wipeout.
 - `src/progression.js` — Pure meta rules: coin wallet, 6 skins, daily missions, revive cost, checkpoint bonus.
 - `src/metaUi.js` — DOM rendering for the skin shop and missions panel.
 - `src/i18n.js` — Player-facing text in English (default), Indonesian and Arabic; `t(key, params)`, RTL flag.
@@ -43,3 +44,6 @@ Visible joystick (bottom-left) steers left/right with an analog dead zone; JUMP 
 
 ## Polish
 Revive once per run for 40 coins (5s prompt, back on the last solid plank with 2.2s of grace; only after 50 m). Pause (button, Esc/P, or when the tab hides). Boost widens the field of view and shakes the camera slightly. Speed trail behind the wheels. Share button on the game-over card (`lib.share`).
+
+## Character and shop visuals
+The rider is a sky-parkour pilot (goggles, windswept hair, fluttering scarf, jacket stripes) on a sport chair with glowing rims, chrome push-rims, rear thrusters and boost flames. Players see the back most of the time, so the backrest, jacket back, wings and scarf carry the detail. Each shop skin has its own accessories: sunny (visor cap + sun emblem), ocean (bandana + fins), candy (headphones + star), neon (glass helmet, LED strips, underglow), golden (wings, halo, gem). In the shop, tapping a card previews the skin on the live spinning 3D model; the action button equips or buys it. Note: the scene has no environment map, so metal materials use low metalness to avoid rendering black.
