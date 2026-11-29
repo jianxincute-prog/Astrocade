@@ -5,6 +5,9 @@
     "fogDensity": "light",
     "holoColor": "#42FFD9"
   },
+  "speedrun": {
+    "minValidSeconds": 30
+  },
   "strings": {
     "en": {
       "menu.play": "PLAY",
