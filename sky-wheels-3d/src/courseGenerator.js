@@ -49,6 +49,60 @@ export function getMaxSafeGap(speed, jumpVel = 12.5, gravity = 26) {
   return Math.max(3.2, Math.min(9.5, speed * airTime * 0.62));
 }
 
+export const FTUE_SEGMENT_COUNT = 4;
+// Gap in the FTUE jump lesson. Falling 0.85 units takes ~0.26s, so at 14 u/s
+// any gap above ~3.7 forces a jump; 5.0 is well below getMaxSafeGap (>= 8).
+export const FTUE_GAP = 5.0;
+
+/**
+ * Scripted first-time-user segments: wide, obstacle-free planks that teach
+ * steering (zigzag coins), jumping (one gap), and boosting (coin line).
+ */
+export function generateFtueSegment({ index, zStart, xCursor }) {
+  const plans = [
+    { type: 'straight', length: 60, width: 7, gapAfter: 0 }, // steer lesson
+    { type: 'straight', length: 24, width: 6.5, gapAfter: FTUE_GAP }, // jump lesson
+    { type: 'straight', length: 36, width: 6.5, gapAfter: 0 }, // boost lesson
+    { type: 'straight', length: 28, width: 6, gapAfter: 0 }, // breathing room
+  ];
+  const plan = plans[index];
+  const coins = [];
+  if (index === 0) {
+    for (let i = 0; i < 4; i++) {
+      coins.push({ x: xCursor + (i % 2 === 0 ? -1.8 : 1.8), y: 1.1, z: zStart - 14 - i * 9 });
+    }
+  } else if (index === 1) {
+    for (let i = 0; i < 3; i++) {
+      coins.push({
+        x: xCursor,
+        y: 2.0 + Math.sin(((i + 1) / 4) * Math.PI) * 2.1,
+        z: zStart - plan.length - (plan.gapAfter * (i + 1)) / 4,
+      });
+    }
+  } else if (index === 2) {
+    for (let i = 0; i < 6; i++) coins.push({ x: xCursor, y: 1.1, z: zStart - 6 - i * 4.5 });
+  }
+  const segment = {
+    index,
+    type: plan.type,
+    x: xCursor,
+    y: 0,
+    z: zStart - plan.length * 0.5,
+    width: plan.width,
+    length: plan.length,
+    thickness: 0.6,
+    rampAngle: 0,
+    gapAfter: plan.gapAfter,
+    movingAmp: 0,
+    movingSpeed: 0,
+    phase: 0,
+    hasSpeedPad: false,
+    obstacles: [],
+    coins,
+  };
+  return { segment, nextZ: zStart - plan.length - plan.gapAfter, nextX: xCursor };
+}
+
 /**
  * Generates the next course segment starting at zStart (moving toward -Z) and xCursor.
  * Returns { segment, nextZ, nextX }.
@@ -62,7 +116,11 @@ export function generateNextSegment({
   gravity = 26,
   obstacleDensity = 0.65,
   rng = Math.random,
+  ftue = false,
 }) {
+  if (ftue && index < FTUE_SEGMENT_COUNT) {
+    return generateFtueSegment({ index, zStart, xCursor });
+  }
   const dist = Math.abs(zStart);
   const diff = getDifficulty(dist);
   const effectiveSpeed = baseSpeed + diff * 10;

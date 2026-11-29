@@ -4,6 +4,8 @@ import {
   createRng,
   generateNextSegment,
   getMaxSafeGap,
+  FTUE_GAP,
+  FTUE_SEGMENT_COUNT,
   MIN_CLEAR_LANE,
   WHEELCHAIR_WIDTH,
 } from '../src/courseGenerator.js';
@@ -86,4 +88,32 @@ test('Physics math computes speed, steering, score, and ramp support accurately'
 
   const offSide = evaluateSegmentSupport(rampSeg, 4.5, -10, 0);
   assert.equal(offSide.supported, false);
+});
+
+test('FTUE segments are wide, obstacle-free, and the single gap needs a jump but is safe', () => {
+  let zStart = 8;
+  let xCursor = 0;
+  let gaps = 0;
+  for (let i = 0; i < FTUE_SEGMENT_COUNT; i++) {
+    const { segment, nextZ, nextX } = generateNextSegment({ index: i, zStart, xCursor, ftue: true });
+    assert.ok(segment.width >= 6, `FTUE segment ${i} too narrow`);
+    assert.equal(segment.obstacles.length, 0);
+    assert.equal(segment.movingAmp, 0);
+    if (segment.gapAfter > 0) {
+      gaps++;
+      assert.equal(segment.gapAfter, FTUE_GAP);
+      assert.ok(FTUE_GAP > 14 * 0.27, 'gap must be too wide to cross without jumping');
+      assert.ok(FTUE_GAP <= getMaxSafeGap(14, 13.5, 26));
+    }
+    zStart = nextZ;
+    xCursor = nextX;
+  }
+  assert.equal(gaps, 1);
+  const after = generateNextSegment({ index: FTUE_SEGMENT_COUNT, zStart, xCursor, ftue: true, rng: createRng(1) });
+  assert.ok(after.segment.type);
+});
+
+test('ftue=false keeps the original index<2 straight behaviour', () => {
+  const { segment } = generateNextSegment({ index: 0, zStart: 8, xCursor: 0, rng: createRng(3) });
+  assert.equal(segment.type, 'straight');
 });

@@ -6,7 +6,7 @@
  * while dodging absurd obstacles high above the clouds.
  */
 
-import { generateNextSegment } from './src/courseGenerator.js';
+import { generateNextSegment, FTUE_GAP } from './src/courseGenerator.js';
 import {
   clamp,
   computeTargetSpeed,
@@ -45,6 +45,7 @@ function createUI() {
     editBar: document.getElementById('edit-bar'),
     btnEditChair: document.getElementById('btn-edit-chair'),
     btnEditShirt: document.getElementById('btn-edit-shirt'),
+    ftueHint: document.getElementById('ftue-hint'),
   };
 
   const titleAsset = typeof lib !== 'undefined' && lib.getAsset ? lib.getAsset('title_art') : null;
@@ -60,6 +61,7 @@ function createUI() {
       el.hud.classList.add('hidden');
       el.touchControls.classList.add('hidden');
       el.editBar.classList.add('hidden');
+      el.ftueHint.classList.add('hidden');
       if (bestScore > 0) {
         el.startBest.textContent = `BEST: ${bestScore}`;
         el.startBest.classList.remove('hidden');
@@ -77,6 +79,8 @@ function createUI() {
     showGameOver(score, bestScore, lbEntries) {
       el.hud.classList.add('hidden');
       el.touchControls.classList.add('hidden');
+      el.ftueHint.classList.add('hidden');
+      el.btnJump.classList.remove('pulse');
       el.gameoverScreen.classList.remove('hidden');
       el.goScore.textContent = String(score);
       el.goBest.textContent = `BEST: ${bestScore}`;
@@ -92,6 +96,13 @@ function createUI() {
       } else {
         el.goLb.classList.add('hidden');
       }
+    },
+    setHint(text) {
+      el.ftueHint.textContent = text || '';
+      el.ftueHint.classList.toggle('hidden', !text);
+    },
+    pulseButton(btn, on) {
+      btn.classList.toggle('pulse', !!on);
     },
     showEditOverlay(visible) {
       el.startScreen.classList.add('hidden');
@@ -110,6 +121,17 @@ function createUI() {
     },
   };
 }
+
+// FTUE copy (kept in one place so it can be localised later).
+const IS_TOUCH =
+  typeof lib !== 'undefined' && lib.shouldUseTouchControls
+    ? lib.shouldUseTouchControls()
+    : 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const FTUE_TEXT = {
+  steer: IS_TOUCH ? '👈 Drag to steer 👉' : '👈 Press A / D to steer 👉',
+  jump: IS_TOUCH ? '⬇️ Tap JUMP before the gap!' : '⬆️ Press SPACE before the gap!',
+  boost: IS_TOUCH ? '🔥 Hold BOOST to go faster!' : '🔥 Hold W to go faster!',
+};
 
 function escapeHtml(str) {
   return String(str)
@@ -212,6 +234,55 @@ async function run(mode = 'play') {
   let timeSec = 0;
   let wasBoosting = false;
 
+  // FTUE: first-run tutorial (steer -> jump -> boost). Persisted once finished.
+  let ftueDone = false;
+  let ftueStage = 'done'; // 'steer' | 'jump' | 'boost' | 'done'
+  let ftueStageTime = 0;
+  let ftueJumpedInStage = false;
+  let ftueBoostedInStage = false;
+  const FTUE_JUMP_ZONE_START = 8 - 60 - 24; // z where the tutorial gap begins
+
+  function setFtueStage(stage) {
+    ftueStage = stage;
+    ftueStageTime = 0;
+    ui.setHint(FTUE_TEXT[stage] || '');
+    ui.pulseButton(ui.el.btnJump, stage === 'jump' && IS_TOUCH);
+    ui.pulseButton(ui.el.btnBoost, stage === 'boost' && IS_TOUCH);
+  }
+
+  function saveState() {
+    if (typeof lib !== 'undefined' && lib.saveUserGameState) {
+      lib.saveUserGameState({ bestScore, ftueDone }).catch(() => {});
+    }
+  }
+
+  function finishFtue() {
+    setFtueStage('done');
+    if (!ftueDone) {
+      ftueDone = true;
+      saveState();
+    }
+  }
+
+  function updateFtue(dt) {
+    if (ftueStage === 'done') return;
+    ftueStageTime += dt;
+    if (ftueStage === 'steer') {
+      const steered = Math.abs(px - (cfg.editor.startOffsetX || 0)) > 1.2;
+      if (steered || pz < -48) setFtueStage('jump');
+    } else if (ftueStage === 'jump') {
+      // Hint appears 20 units before the gap and clears after the landing.
+      ui.el.ftueHint.classList.toggle('hidden', pz > FTUE_JUMP_ZONE_START + 20);
+      if (pz < FTUE_JUMP_ZONE_START - FTUE_GAP - 3) setFtueStage('boost');
+    } else if (ftueStage === 'boost') {
+      // Wait for 5 coins (or 4s) before introducing boost; clear on boost or 6s.
+      const ready = coinsCollected >= 5 || ftueStageTime > 4;
+      ui.el.ftueHint.classList.toggle('hidden', !ready);
+      ui.pulseButton(ui.el.btnBoost, ready && IS_TOUCH);
+      if (ready && (ftueBoostedInStage || ftueStageTime > 10)) finishFtue();
+    }
+  }
+
   // Input state
   const keys = { left: false, right: false, boost: false, jump: false };
   let touchSteer = 0;
@@ -224,8 +295,9 @@ async function run(mode = 'play') {
     lib
       .getUserGameState()
       .then((res) => {
-        if (res && res.state && typeof res.state.bestScore === 'number') {
-          bestScore = res.state.bestScore;
+        if (res && res.state) {
+          if (typeof res.state.bestScore === 'number') bestScore = res.state.bestScore;
+          if (res.state.ftueDone === true) ftueDone = true;
           if (gameState === 'start') ui.showStart(bestScore);
         }
       })
@@ -247,6 +319,7 @@ async function run(mode = 'play') {
         baseSpeed: cfg.settings.baseSpeed,
         gravity: cfg.settings.gravity,
         obstacleDensity: cfg.settings.obstacleDensity,
+        ftue: !ftueDone,
       });
       bundles.push(world.buildSegmentMesh(segment));
       nextSegIndex++;
@@ -276,6 +349,11 @@ async function run(mode = 'play') {
     speedPadTimer = 0;
     wipeoutTimer = 0;
     wasBoosting = false;
+    ftueBoostedInStage = false;
+    ui.pulseButton(ui.el.btnJump, false);
+    ui.pulseButton(ui.el.btnBoost, false);
+    ui.setHint('');
+    ftueStage = 'done';
     rig.root.position.set(px, py, pz);
     ui.updateHud(0, 0);
   }
@@ -285,6 +363,7 @@ async function run(mode = 'play') {
     resetRun();
     gameState = 'playing';
     ui.showPlaying();
+    if (!ftueDone) setFtueStage('steer');
     if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.play('tap');
   }
 
@@ -318,9 +397,7 @@ async function run(mode = 'play') {
     });
     if (finalScore > bestScore) {
       bestScore = finalScore;
-      if (typeof lib !== 'undefined' && lib.saveUserGameState) {
-        lib.saveUserGameState({ bestScore }).catch(() => {});
-      }
+      saveState();
     }
 
     let lbEntries = [];
@@ -462,6 +539,7 @@ async function run(mode = 'play') {
       if (typeof lib !== 'undefined' && lib.haptics) lib.haptics.stop();
     }
     wasBoosting = isBoosting;
+    if (isBoosting && ftueStage === 'boost') ftueBoostedInStage = true;
 
     const distance = Math.max(0, -pz);
     const forwardSpeed = computeTargetSpeed({
@@ -614,6 +692,8 @@ async function run(mode = 'play') {
     world.camera.position.y += (targetCamY - world.camera.position.y) * Math.min(1, dt * 6);
     world.camera.position.z = targetCamZ;
     world.camera.lookAt(px * 0.85, py + 1.2, pz - 8);
+
+    updateFtue(dt);
 
     const score = computeScore({ distance, coins: coinsCollected, airBonus });
     ui.updateHud(score, coinsCollected);
