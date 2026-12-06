@@ -1,0 +1,27 @@
+// Tunable numbers with their defaults and limits. game_config.json overrides them (key "cfg").
+
+export const PARAMS = {
+  arrivalEvery: { def: 15, min: 5, max: 60, step: 1, label: "Tenant arrives every (s)" },
+  maxWaiting: { def: 3, min: 1, max: 3, step: 1, label: "Max tenants waiting" },
+  coinEvery: { def: 12, min: 4, max: 40, step: 1, label: "Rent coin every (s)" },
+  autoCollectAfter: { def: 8, min: 3, max: 30, step: 1, label: "Coin auto-collects after (s)" },
+  autoCollectRatio: { def: 0.5, min: 0, max: 1, step: 0.05, label: "Auto-collect share" },
+  coinShare: { def: 0.25, min: 0.1, max: 1, step: 0.05, label: "Coin = share of rent" },
+  welcomeCoins: { def: 5, min: 0, max: 50, step: 1, label: "Move-in coins" },
+  rentBase: { def: 8, min: 1, max: 40, step: 1, label: "Base rent" },
+  rentPerAppeal: { def: 2, min: 0, max: 10, step: 1, label: "Rent per appeal" },
+  unlockCost: { def: 30, min: 0, max: 200, step: 5, label: "Unlock room cost" },
+  moodGreen: { def: 4, min: 1, max: 5, step: 1, label: "Mood on perfect match" },
+  moodYellow: { def: 3, min: 1, max: 5, step: 1, label: "Mood on plain match" }
+};
+
+export function readConfig(gameConfig) {
+  const source = (gameConfig && gameConfig.cfg) || {};
+  const cfg = {};
+  for (const [key, spec] of Object.entries(PARAMS)) {
+    const value = Number(source[key]);
+    cfg[key] = Number.isFinite(value) ? Math.min(spec.max, Math.max(spec.min, value)) : spec.def;
+  }
+  cfg.maxWaiting = Math.round(cfg.maxWaiting);
+  return cfg;
+}

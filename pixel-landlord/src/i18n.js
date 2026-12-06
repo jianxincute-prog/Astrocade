@@ -1,0 +1,39 @@
+// In-game language: auto-detected from the device (en, id, ar, es, fr; fallback en).
+// Strings live in game_config.json under "strings"; DEFAULT_STRINGS is the fallback copy.
+
+export const LANGS = ["en", "id", "ar", "es", "fr"];
+
+export function detectLanguage(list) {
+  for (const tag of Array.isArray(list) ? list : []) {
+    const primary = String(tag || "").toLowerCase().split(/[-_]/)[0];
+    if (primary === "in" || primary === "id") return "id";
+    if (LANGS.includes(primary)) return primary;
+  }
+  return "en";
+}
+
+export function deviceLanguage() {
+  try {
+    const list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+    return detectLanguage(list);
+  } catch (error) {
+    return "en";
+  }
+}
+
+export function makeT(strings, lang) {
+  return function t(key, vars) {
+    const table = (strings && strings[lang]) || {};
+    let text = table[key] ?? (strings && strings.en && strings.en[key]) ?? key;
+    if (vars) for (const [name, value] of Object.entries(vars)) text = text.split("{" + name + "}").join(String(value));
+    return text;
+  };
+}
+
+export const DEFAULT_STRINGS = {
+  en: { play: "PLAY", tipDrag: "Drag tenants into rooms they like", tipCoins: "Tap coins before they fade", tooExpensive: "Too pricey for them!", needCoins: "Need {n} coins", unlocked: "New room open!", movedIn: "Moved in!", perfect: "Perfect match!", loading: "Loading" },
+  id: { play: "MAIN", tipDrag: "Seret penghuni ke kamar yang mereka suka", tipCoins: "Ketuk koin sebelum memudar", tooExpensive: "Terlalu mahal untuknya!", needCoins: "Butuh {n} koin", unlocked: "Kamar baru terbuka!", movedIn: "Pindah masuk!", perfect: "Cocok sekali!", loading: "Memuat" },
+  ar: { play: "العب", tipDrag: "اسحب السكان إلى الغرف التي يحبونها", tipCoins: "اضغط على العملات قبل أن تختفي", tooExpensive: "غالية جدًا عليه!", needCoins: "تحتاج {n} عملة", unlocked: "غرفة جديدة مفتوحة!", movedIn: "انتقل للسكن!", perfect: "تطابق مثالي!", loading: "جارٍ التحميل" },
+  es: { play: "JUGAR", tipDrag: "Arrastra inquilinos a las habitaciones que les gustan", tipCoins: "Toca las monedas antes de que se desvanezcan", tooExpensive: "¡Demasiado caro para ellos!", needCoins: "Necesitas {n} monedas", unlocked: "¡Nueva habitación abierta!", movedIn: "¡Se mudó!", perfect: "¡Combinación perfecta!", loading: "Cargando" },
+  fr: { play: "JOUER", tipDrag: "Glisse les locataires dans les chambres qu'ils aiment", tipCoins: "Touche les pièces avant qu'elles disparaissent", tooExpensive: "Trop cher pour eux !", needCoins: "Il faut {n} pièces", unlocked: "Nouvelle chambre ouverte !", movedIn: "Emménagé !", perfect: "Accord parfait !", loading: "Chargement" }
+};
