@@ -530,3 +530,70 @@ export function rushResult(collected, total, left, bestCombo, cfg) {
   const stars = share >= 0.9 ? 3 : share >= 0.6 ? 2 : 1;
   return { collected, auto, comboBonus, perfectBonus, perfect, stars, payout: collected + auto + comboBonus + perfectBonus };
 }
+
+// ---- random events (one at a time on the shown floor, every eventEvery seconds give or take 25%) ----
+//  roach     a cockroach runs around an occupied room: tap it for coins, or the tenant loses a heart
+//  parcel    a parcel at the entrance: tap it for coins (more with more floors)
+//  birthday  a tenant's birthday cake: tap it for +1 heart and a tip of one rent
+//  outage    a floor's power cuts out (no rent coins there): tap the fuse box, or every tenant there loses a heart
+//  boom      the building is trending: tenants arrive twice as fast with a bigger budget for a while
+export const EVENT_KINDS = ["roach", "parcel", "birthday", "outage", "boom"];
+
+export function eventDuration(kind, cfg) {
+  return { roach: cfg.roachTime, parcel: cfg.parcelTime, birthday: cfg.birthdayTime, outage: cfg.outageTime, boom: cfg.boomTime }[kind];
+}
+
+// Advances the event clock; true when an event is due. clock: { timer, next }.
+export function eventStep(clock, dt, cfg, rng) {
+  if (!(clock.next > 0)) clock.next = cfg.eventEvery * (0.75 + rng() * 0.5);
+  clock.timer += dt;
+  if (clock.timer < clock.next) return false;
+  clock.timer = 0;
+  clock.next = cfg.eventEvery * (0.75 + rng() * 0.5);
+  return true;
+}
+
+// Picks an event that fits the shown floor: { kind, room, floor }. Room events need an occupied room
+// there; an outage needs two. skip: kinds not to pick (one already running).
+export function pickEvent(rooms, floor, rng, skip = []) {
+  const occupied = [];
+  for (let k = 0; k < ROOMS_PER_FLOOR; k++) {
+    const i = floor * ROOMS_PER_FLOOR + k;
+    if (rooms[i] && rooms[i].open && rooms[i].tenant) occupied.push(i);
+  }
+  const options = [];
+  if (occupied.length) options.push(["roach", 3], ["birthday", 2]);
+  if (occupied.length >= 2) options.push(["outage", 1.5]);
+  options.push(["parcel", 2], ["boom", 1]);
+  const pool = options.filter(([kind]) => !skip.includes(kind));
+  if (!pool.length) return null;
+  let pick = rng() * pool.reduce((sum, [, w]) => sum + w, 0);
+  let kind = pool[pool.length - 1][0];
+  for (const [k, w] of pool) {
+    pick -= w;
+    if (pick < 0) { kind = k; break; }
+  }
+  const room = kind === "roach" || kind === "birthday" ? occupied[Math.floor(rng() * occupied.length)] : -1;
+  return { kind, room, floor };
+}
+
+// A missed event costs a heart, but never makes a tenant move out. Returns the rooms that lost one.
+export function eventHeartLoss(rooms, indices) {
+  const hit = [];
+  for (const i of indices) {
+    const tenant = rooms[i] && rooms[i].tenant;
+    if (tenant && tenant.mood > 1) { tenant.mood -= 1; hit.push(i); }
+  }
+  return hit;
+}
+
+export function parcelCoins(rooms, cfg) {
+  return Math.round(cfg.parcelCoins * (1 + 0.5 * (floorsOf(rooms) - 1)));
+}
+
+// Birthday: +1 heart and a tip of one rent.
+export function birthdayGift(room, cfg) {
+  if (!room.tenant) return 0;
+  room.tenant.mood = Math.min(MAX_MOOD, room.tenant.mood + 1);
+  return roomRent(room, cfg);
+}

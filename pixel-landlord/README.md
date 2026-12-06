@@ -90,13 +90,32 @@ drag each one into a room they like, then tap the rent coins that pop out before
 - Tenant Album (book button, bottom right): 12 slots, a type is collected the first time it moves in;
   others show a silhouette (with the stars they need). A "!" marks new entries.
 
+## Stage 7: loading, menu, language, random events
+- Loading: pixel logo, a floor plan that fills with the real sprite-cache progress, and a rotating tip
+  (4 tips, 2.2 s each). The menu appears in about 0.4 s.
+- Menu: the live building with four tenants walking about behind the logo band, PLAY below, and 104x104
+  buttons for settings, sound and the album. PLAY replaces the demo with the real starting building.
+- Settings (menu, or the gear in the bottom panel during play; game paused): Language opens a 5-option
+  list (English, Indonesia, العربية, Español, Français) and Sound toggles mute. Both are saved with
+  `lib.saveUserGameState` ({ language, muted }, merged) and a saved language beats the device language.
+- Random events after the tutorial, one at a time on the shown floor, every `eventEvery` (40 s, ±25%):
+  - Cockroach: runs around an occupied room; tap it for `roachCoins`, or the tenant loses a heart.
+  - Parcel: a box inside the entrance; tap for `parcelCoins` (+50% per extra floor).
+  - Birthday: a cake and balloons in a tenant's room; tap for +1 heart and a tip of one rent.
+  - Power cut: the floor goes dark (no rent coins); tap the sparking fuse box in the corridor, or every tenant
+    there loses a heart.
+  - Trending boom: tenants arrive twice as fast with `boomBudget` (+40%) budget for `boomTime` (30 s).
+  A missed event never makes anyone move out (hearts stop at 1). Floor arrows show "!" when an event runs
+  on another floor. Events pause in the room view, on Rent Day and behind panels.
+
 ## Controls
 - Mobile / mouse: drag tenants (holding over a floor arrow switches floor), tap coins, rooms and arrows;
   mouse wheel switches floor.
 - Keyboard: 1-4 send the first waiting tenant to that room on the shown floor (or unlock / zoom it),
   Up / Down (PageUp / PageDown) switch floor, C collects all coins, Enter / Space starts from the menu.
 - F fixes the first complaint on the shown floor (or in the zoomed room). A opens the album; B / Enter builds
-  the floor on a building site; Enter / Esc closes the rating card (S shares).
+  the floor on a building site; Enter / Esc closes the rating card (S shares). O opens settings (1-5 pick a
+  language there), M toggles sound.
 - Zoom view: 1-6 pick a slot; with an empty slot picked, 1-3 buy that shop card (Q / E switch tab); Delete / Backspace / S
   sells the picked item; Esc deselects, then closes the zoom.
 

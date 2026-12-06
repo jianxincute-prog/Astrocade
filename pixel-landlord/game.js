@@ -9,14 +9,15 @@
 // 6 slots drawn back to front, 15 furniture items of different sizes, a favourite item per tenant type,
 // and a shop sorted into tag tabs.
 import { PARAMS, readConfig } from "./src/config.js";
-import { DEFAULT_STRINGS, LANGS, deviceLanguage, makeT } from "./src/i18n.js";
+import { DEFAULT_STRINGS, LANGS, LANG_NAMES, deviceLanguage, makeT } from "./src/i18n.js";
 import {
   startingRooms, makeRng, roomRent, roomUnlockCost, matchRoom, makeTenant, firstTenant, arrivalStep,
   roomCoinStep, collectCoin, moveIn, unlockRoom, roomTags, budgetBonus, placeFurniture, sellFurniture,
   furnitureById, FURNITURE, SLOTS, moodStep, fixComplaint, rentLimit, REPAIRS,
   rentDayStep, rentDayCoins, comboAfter, rushResult,
   WISHES, itemsWithTag, favoriteOf, tenantType, neighbourRooms, neighbourMood, neighbourHearts, relation,
-  TENANT_TYPES, buildingScore, starsFor, starProgress, floorCost, buildFloor, floorsOf, MAX_FLOORS
+  TENANT_TYPES, buildingScore, starsFor, starProgress, floorCost, buildFloor, floorsOf, MAX_FLOORS,
+  eventStep, pickEvent, eventDuration, eventHeartLoss, parcelCoins, birthdayGift
 } from "./src/logic.js";
 import {
   PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, FURN_SIZE, FURN_MAX_W, FURN_MAX_H, makeCanvas, buildSprites,
@@ -159,8 +160,25 @@ function createGame(mode) {
     album: {}, // tenant types that have moved in at least once
     albumOpen: false,
     albumNew: false,
-    floorSwitchAt: -9
+    floorSwitchAt: -9,
+    event: null, // { kind, room, floor, time, total, x, y, tx, ty, dir } for the running random event
+    eventClock: { timer: 0, next: 0 },
+    boom: 0, // seconds left of a "trending" boom
+    settings: null, // null | "main" | "lang": the settings panel
+    muted: false,
+    tipIndex: 0
   };
+  // Settings and progress saved with lib.saveUserGameState (merged, so stage 8 can add more keys).
+  let saved = {};
+  function persist(patch) {
+    Object.assign(saved, patch);
+    try {
+      if (typeof lib.saveUserGameState === "function") {
+        const result = lib.saveUserGameState({ ...saved });
+        if (result && typeof result.catch === "function") result.catch(() => {});
+      }
+    } catch (error) { /* saving is best effort */ }
+  }
   const floorCount = () => floorsOf(state.rooms);
   // Floors the player can look at: every built floor, plus the next one as a building site.
   const viewFloors = () => Math.min(MAX_FLOORS, floorCount() + (state.ftue === "done" ? 1 : 0));
@@ -179,6 +197,7 @@ function createGame(mode) {
 
   let audio = null;
   function blip(freq, dur = 0.08, type = "square", vol = 0.05) {
+    if (state.muted) return;
     try {
       if (!audio) {
         const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -216,6 +235,9 @@ function createGame(mode) {
     rentDay: () => { [523, 659, 784, 1047, 1319].forEach((f, k) => later(k * 90, () => blip(f, 0.12, "square", 0.05))); },
     rushCoin: (combo) => blip(880 + Math.min(combo, 24) * 28, 0.05, "square", 0.04),
     results: () => { [784, 988, 1175, 1568].forEach((f, k) => later(k * 110, () => blip(f, 0.14, "triangle", 0.06))); },
+    squash: () => { blip(200, 0.05, "sawtooth", 0.05); later(40, () => blip(1200, 0.06, "square", 0.04)); },
+    alarm: () => { blip(660, 0.09, "square", 0.04); later(120, () => blip(523, 0.09, "square", 0.04)); later(240, () => blip(660, 0.09, "square", 0.04)); },
+    gift: () => { [659, 784, 988, 1319].forEach((f, k) => later(k * 70, () => blip(f, 0.08, "triangle", 0.05))); },
     fanfare: () => {
       [[523, 0], [523, 120], [523, 240], [659, 380], [784, 560], [659, 760], [784, 880], [1047, 1040]].forEach(([f, ms]) =>
         later(ms, () => { blip(f, 0.16, "square", 0.05); blip(f / 2, 0.16, "triangle", 0.04); }));
@@ -371,6 +393,142 @@ function createGame(mode) {
     haptic("tap");
   }
 
+  // ---- random events ----
+  const FUSE = { x: CORRIDOR.x + CORRIDOR.w / 2, y: 101 }; // fuse box on the corridor wall (world pixels)
+  const PARCEL = { x: CORRIDOR.x + CORRIDOR.w / 2, y: BUILDING_BOTTOM - 7 }; // parcel just inside the entrance
+  const CAKE = { x: 38, y: 58 }; // birthday cake on the room's rug (room pixels)
+  const eventOn = (kind) => state.event && state.event.kind === kind;
+  const isDark = (i) => eventOn("outage") && floorOf(i) === state.event.floor;
+
+  function startEvent() {
+    const ev = pickEvent(state.rooms, state.floor, rng, state.boom > 0 ? ["boom"] : []);
+    if (!ev) return;
+    if (ev.kind === "boom") {
+      state.boom = cfg.boomTime;
+      toast(t("evBoom", { n: Math.round(cfg.boomTime) }), C.red);
+      sfx.gift();
+      haptic("success");
+      return;
+    }
+    const total = eventDuration(ev.kind, cfg);
+    state.event = { ...ev, time: total, total, x: 10, y: 50, tx: 40, ty: 50, dir: 1 };
+    if (ev.kind === "roach") {
+      Object.assign(state.event, { x: rng() < 0.5 ? 6 : ROOM_W - 6, y: 44 + rng() * 26 });
+      pickRoachTarget(state.event);
+      toast(t("evRoach"), C.red);
+      sfx.alarm();
+    } else if (ev.kind === "outage") {
+      toast(t("evOutage"), C.red);
+      sfx.alarm();
+    } else if (ev.kind === "parcel") {
+      toast(t("evParcel"), C.ink);
+      sfx.pop();
+    } else if (ev.kind === "birthday") {
+      toast(t("evBirthday"), C.ink);
+      sfx.gift();
+    }
+    state.toast.life = 3;
+    haptic("warning");
+  }
+
+  function pickRoachTarget(ev) {
+    ev.tx = 6 + rng() * (ROOM_W - 12);
+    ev.ty = BACK_WALL + 26 + rng() * (ROOM_H - BACK_WALL - 30);
+  }
+
+  function endEvent(success) {
+    const ev = state.event;
+    if (!ev) return;
+    state.event = null;
+    const flash = (hit) => hit.forEach((i) => {
+      state.heartFlash[i] = { life: 1, up: false };
+      if (floorOf(i) === state.floor) { const r = roomRect(i); addFloat(r.x + ROOM_W - 18, r.y + 12, "-1", C.red); }
+    });
+    if (ev.kind === "roach") {
+      if (success) {
+        state.coins += cfg.roachCoins;
+        const r = roomRect(ev.room);
+        addPuff(r.x + ev.x, r.y + ev.y, C.woodDark);
+        addFloat(r.x + ev.x, r.y + ev.y - 6, "+" + cfg.roachCoins, C.gold);
+        if (state.rooms[ev.room].tenant) state.rooms[ev.room].tenant.happy = 1;
+        toast(t("evRoachHit", { n: cfg.roachCoins }), C.green);
+        sfx.squash();
+        haptic("success");
+      } else {
+        flash(eventHeartLoss(state.rooms, [ev.room]));
+        toast(t("evRoachGone"), C.red);
+        sfx.heartLost();
+      }
+    } else if (ev.kind === "outage") {
+      const rooms = [0, 1, 2, 3].map((k) => ev.floor * ROOMS_PER_FLOOR + k);
+      if (success) {
+        addPuff(FUSE.x, FUSE.y, C.yellow);
+        toast(t("evOutageFix"), C.green);
+        sfx.fix();
+        haptic("success");
+      } else {
+        flash(eventHeartLoss(state.rooms, rooms));
+        toast(t("evOutageFail"), C.red);
+        sfx.heartLost();
+      }
+    } else if (ev.kind === "parcel" && success) {
+      const value = parcelCoins(state.rooms, cfg);
+      state.coins += value;
+      state.coinShake = 0.25;
+      addPuff(PARCEL.x, PARCEL.y - 4, C.wood);
+      addFloat(PARCEL.x, PARCEL.y - 12, "+" + value, C.gold);
+      toast(t("evParcelGot", { n: value }), C.green);
+      sfx.coin();
+      haptic("success");
+    } else if (ev.kind === "birthday" && success) {
+      const room = state.rooms[ev.room];
+      const tip = birthdayGift(room, cfg);
+      state.coins += tip;
+      state.heartFlash[ev.room] = { life: 1, up: true };
+      if (room.tenant) room.tenant.happy = 1.5;
+      const r = roomRect(ev.room);
+      addPuff(r.x + CAKE.x, r.y + CAKE.y - 6, C.yellow);
+      addPuff(r.x + CAKE.x, r.y + CAKE.y - 6, C.red);
+      addFloat(r.x + CAKE.x, r.y + CAKE.y - 14, "+" + tip, C.gold);
+      toast(t("evBirthdayGot", { n: tip }), C.green);
+      sfx.gift();
+      haptic("success");
+    }
+  }
+
+  function updateEvents(dt) {
+    if (state.boom > 0) state.boom = Math.max(0, state.boom - dt);
+    const ev = state.event;
+    if (!ev) {
+      if (eventStep(state.eventClock, dt, cfg, rng)) startEvent();
+      return;
+    }
+    if ((ev.kind === "roach" || ev.kind === "birthday") && !state.rooms[ev.room].tenant) { state.event = null; return; }
+    ev.time -= dt;
+    if (ev.kind === "roach") {
+      const dx = ev.tx - ev.x;
+      const dy = ev.ty - ev.y;
+      const dist = Math.hypot(dx, dy);
+      const step = 34 * dt;
+      if (dist <= step) pickRoachTarget(ev);
+      else { ev.x += (dx / dist) * step; ev.y += (dy / dist) * step; ev.dir = dx < 0 ? -1 : 1; }
+    }
+    if (ev.time <= 0) endEvent(false);
+  }
+
+  // Tap on the running event (world pixels). True when it was hit.
+  function tapEvent(bx, by) {
+    const ev = state.event;
+    if (!ev) return false;
+    if (ev.kind === "parcel") return Math.abs(bx - PARCEL.x) <= 11 && Math.abs(by - (PARCEL.y - 5)) <= 11 && (endEvent(true), true);
+    if (ev.floor !== state.floor) return false;
+    if (ev.kind === "outage") return Math.abs(bx - FUSE.x) <= 12 && Math.abs(by - FUSE.y) <= 12 && (endEvent(true), true);
+    const r = roomRect(ev.room);
+    if (ev.kind === "roach") return Math.abs(bx - (r.x + ev.x)) <= 11 && Math.abs(by - (r.y + ev.y)) <= 11 && (endEvent(true), true);
+    if (ev.kind === "birthday") return Math.abs(bx - (r.x + CAKE.x)) <= 11 && Math.abs(by - (r.y + CAKE.y - 5)) <= 12 && (endEvent(true), true);
+    return false;
+  }
+
   // ---- building rating, floors, album ----
   function tryBuildFloor() {
     const result = buildFloor(state.rooms, state.coins, state.stars, cfg);
@@ -455,6 +613,43 @@ function createGame(mode) {
     } catch (error) { /* sharing is optional */ }
     sfx.pick();
     haptic("tap");
+  }
+
+  function openSettings() {
+    state.settings = "main";
+    if (state.zoom >= 0) closeZoom();
+    sfx.swoosh();
+    haptic("tap");
+  }
+
+  function setLanguage(code) {
+    if (!LANGS.includes(code)) return;
+    lang = code;
+    t = makeT(strings(), lang);
+    persist({ language: code });
+    state.settings = "main";
+    sfx.pick();
+    haptic("tap");
+  }
+
+  function toggleSound() {
+    state.muted = !state.muted;
+    persist({ muted: state.muted });
+    sfx.pick();
+    haptic("tap");
+  }
+
+  // Settings panel taps (canvas pixels): language rows, sound toggle, close; a tap outside goes back.
+  function settingsTap(p) {
+    if (state.settings === "lang") {
+      const k = LANGS.findIndex((code, n) => inRect(p.x, p.y, langRow(n), 4));
+      if (k >= 0) setLanguage(LANGS[k]);
+      else if (!inRect(p.x, p.y, LANG_PANEL)) { state.settings = "main"; sfx.swoosh(); }
+      return;
+    }
+    if (inRect(p.x, p.y, SET_LANG, 4)) { state.settings = "lang"; sfx.pick(); haptic("tap"); }
+    else if (inRect(p.x, p.y, SET_SOUND, 4)) toggleSound();
+    else if (inRect(p.x, p.y, SET_CLOSE, 6) || !inRect(p.x, p.y, SET_PANEL)) { state.settings = null; sfx.swoosh(); }
   }
 
   function openAlbum() {
@@ -628,6 +823,7 @@ function createGame(mode) {
 
   function startRentDay() {
     if (state.zoom >= 0) closeZoom();
+    state.event = null;
     state.drag = null;
     state.hoverRoom = -1;
     const lifted = neighbourHearts(state.rooms);
@@ -734,6 +930,8 @@ function createGame(mode) {
   function startGame() {
     if (state.screen !== "menu") return;
     state.screen = "play";
+    state.albumOpen = false;
+    state.rooms = startingRooms(); // the menu showed a demo building
     state.arrival.timer = 0;
     addTenantToQueue({ ...firstTenant() }, 120);
     sfx.unlock();
@@ -746,6 +944,16 @@ function createGame(mode) {
   const FLOOR_UP = { x: 632, y: 10, w: 76, h: 68 };
   const BUILD_BTN = { x: 190, y: 470, w: 340, h: 110 };
   const ALBUM_BTN = { x: CW - 164, y: PANEL_TOP + 26, w: 128, h: 104 };
+  const SETTINGS_BTN = { x: CW - 288, y: PANEL_TOP + 26, w: 108, h: 104 };
+  const MENU_SETTINGS = { x: 164, y: 896, w: 104, h: 104 };
+  const MENU_SOUND = { x: 308, y: 896, w: 104, h: 104 };
+  const MENU_ALBUM = { x: 452, y: 896, w: 104, h: 104 };
+  const SET_PANEL = { x: 80, y: 330, w: 560, h: 520 };
+  const SET_LANG = { x: 130, y: 440, w: 460, h: 110 };
+  const SET_SOUND = { x: 130, y: 580, w: 460, h: 110 };
+  const SET_CLOSE = { x: 230, y: 730, w: 260, h: 96 };
+  const LANG_PANEL = { x: 80, y: 270, w: 560, h: 680 };
+  const langRow = (k) => ({ x: 130, y: 380 + k * 104, w: 460, h: 88 });
   const STAR_SHARE = { x: 96, y: 0, w: 248, h: 100 };
   const STAR_CONT = { x: 376, y: 0, w: 248, h: 100 };
   const CLOSE_BTN = { x: 600, y: 92, w: 108, h: 72 };
@@ -799,8 +1007,13 @@ function createGame(mode) {
     if (isEdit) return;
     event.preventDefault();
     const p = toCanvas(event);
+    if (state.settings) { settingsTap(p); return; }
     if (state.screen === "menu") {
-      if (inRect(p.x, p.y, PLAY_BTN, 20)) startGame();
+      if (state.albumOpen) closeAlbum();
+      else if (inRect(p.x, p.y, PLAY_BTN, 20)) startGame();
+      else if (inRect(p.x, p.y, MENU_SETTINGS, 6)) openSettings();
+      else if (inRect(p.x, p.y, MENU_SOUND, 6)) toggleSound();
+      else if (inRect(p.x, p.y, MENU_ALBUM, 6)) openAlbum();
       return;
     }
     if (state.screen !== "play" || state.drag) return;
@@ -860,12 +1073,14 @@ function createGame(mode) {
     const tab = tabAt(p);
     if (tab >= 0) { setFloor(tab); return; }
     if (state.ftue === "done" && p.y >= PANEL_TOP && inRect(p.x, p.y, ALBUM_BTN, 8)) { openAlbum(); return; }
+    if (state.ftue === "done" && p.y >= PANEL_TOP && inRect(p.x, p.y, SETTINGS_BTN, 8)) { openSettings(); return; }
+    const bx = p.x / SCALE;
+    const by = p.y / SCALE;
+    if (tapEvent(bx, by)) return;
     if (onSite()) {
       if (inRect(p.x, p.y, BUILD_BTN, 10) && state.stars >= floorCount() + 1) tryBuildFloor();
       return;
     }
-    const bx = p.x / SCALE;
-    const by = p.y / SCALE;
     // coins first: they are small and time-limited
     for (let slot = 0; slot < ROOMS_PER_FLOOR; slot++) {
       const i = state.floor * ROOMS_PER_FLOOR + slot;
@@ -937,11 +1152,24 @@ function createGame(mode) {
 
   function onKeyDown(event) {
     if (isEdit || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (state.settings) {
+      if (event.key === "Escape") { state.settings = state.settings === "lang" ? "main" : null; sfx.swoosh(); }
+      const d = state.settings === "lang" ? "12345".indexOf(event.key) : -1;
+      if (d >= 0 && event.key.length === 1) setLanguage(LANGS[d]);
+      return;
+    }
+    if (state.screen === "menu" && state.albumOpen) {
+      if (event.key === "Enter" || event.key === " " || event.key === "Escape" || event.key === "a" || event.key === "A") { event.preventDefault(); closeAlbum(); }
+      return;
+    }
     if (state.screen === "menu" && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       startGame();
       return;
     }
+    if (state.screen === "menu" && (event.key === "a" || event.key === "A")) { openAlbum(); return; }
+    if ((state.screen === "menu" || state.screen === "play") && (event.key === "o" || event.key === "O")) { openSettings(); return; }
+    if ((state.screen === "menu" || state.screen === "play") && (event.key === "m" || event.key === "M")) { toggleSound(); return; }
     if (state.screen !== "play") return;
     if (state.results) {
       if (state.results.age > 0.6 && (event.key === "Enter" || event.key === " " || event.key === "Escape")) { event.preventDefault(); closeResults(); }
@@ -1085,6 +1313,8 @@ function createGame(mode) {
     }
     state.leavers = state.leavers.filter((leaver) => leaver.path.length > 0);
 
+    if (state.screen === "loading") state.tipIndex += dt / 2.2;
+    if (state.screen === "menu") for (const room of state.rooms) if (room.tenant) walkTenant(room.tenant, dt);
     if (state.screen !== "play" || isEdit) return;
 
     if (state.results) state.results.age += dt;
@@ -1098,7 +1328,7 @@ function createGame(mode) {
         if (rush.time <= 0) endRush();
       }
     }
-    const paused = !!(state.rush || state.results || state.starUp || state.albumOpen);
+    const paused = !!(state.rush || state.results || state.starUp || state.albumOpen || state.settings);
     if (!paused && state.ftue === "done") checkStars();
     if (!paused && state.ftue === "done") {
       const week = rentDayStep(state.week, dt, cfg);
@@ -1106,7 +1336,12 @@ function createGame(mode) {
       else if (week === "start") startRentDay();
     }
 
-    if (!paused && arrivalStep(state.arrival, dt, cfg)) addTenantToQueue(makeTenant(rng, state.nextId++, budgetBonus(state.rooms, cfg), state.stars));
+    if (!paused && state.ftue === "done" && state.zoom < 0) updateEvents(dt);
+    if (!paused && arrivalStep(state.arrival, state.boom > 0 ? dt * 2 : dt, cfg)) {
+      const tenant = makeTenant(rng, state.nextId++, budgetBonus(state.rooms, cfg), state.stars);
+      if (state.boom > 0) tenant.budget = Math.round(tenant.budget * (1 + cfg.boomBudget));
+      addTenantToQueue(tenant);
+    }
 
     for (const tenant of state.queue) {
       if (state.drag && state.drag.tenant === tenant) continue;
@@ -1136,7 +1371,7 @@ function createGame(mode) {
         const mood = moodStep(room, dt, cfg, rng, env);
         if (mood) onMoodEvent(i, mood);
       }
-      const event = paused ? null : roomCoinStep(room, dt, cfg);
+      const event = paused || isDark(i) ? null : roomCoinStep(room, dt, cfg);
       const shown = floorOf(i) === state.floor && state.zoom < 0;
       if (event && event.kind === "pop") {
         if (shown) addPuff(coinWorld(i).x, coinWorld(i).y, C.gold);
@@ -1145,28 +1380,30 @@ function createGame(mode) {
         state.coins += event.value;
         if (event.value > 0 && shown) addFloat(coinWorld(i).x, coinWorld(i).y, "+" + event.value, C.creamDark);
       }
-      const tenant = room.tenant;
-      if (!tenant) return;
-      tenant.happy = Math.max(0, tenant.happy - dt);
-      if (tenant.complaint) return; // stands still with the bubble until it is sorted
-      if (tenant.pause > 0) {
-        tenant.pause -= dt;
-        return;
-      }
-      const dx = tenant.tx - tenant.rx;
-      const dy = tenant.ty - tenant.ry;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 1) {
-        tenant.pause = 1 + rng() * 2.5;
-        pickTarget(tenant);
-        return;
-      }
-      const step = Math.min(dist, 14 * dt);
-      tenant.rx += (dx / dist) * step;
-      tenant.ry += (dy / dist) * step;
-      if (Math.abs(dx) > 0.5) tenant.dir = Math.sign(dx);
-      tenant.walkT += dt;
+      if (room.tenant) walkTenant(room.tenant, dt);
     });
+  }
+
+  function walkTenant(tenant, dt) {
+    tenant.happy = Math.max(0, tenant.happy - dt);
+    if (tenant.complaint) return; // stands still with the bubble until it is sorted
+    if (tenant.pause > 0) {
+      tenant.pause -= dt;
+      return;
+    }
+    const dx = tenant.tx - tenant.rx;
+    const dy = tenant.ty - tenant.ry;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) {
+      tenant.pause = 1 + rng() * 2.5;
+      pickTarget(tenant);
+      return;
+    }
+    const step = Math.min(dist, 14 * dt);
+    tenant.rx += (dx / dist) * step;
+    tenant.ry += (dy / dist) * step;
+    if (Math.abs(dx) > 0.5) tenant.dir = Math.sign(dx);
+    tenant.walkT += dt;
   }
 
   // ---- draw: one room into its own small canvas (used by the floor view and the zoom view) ----
@@ -1267,8 +1504,106 @@ function createGame(mode) {
         g.drawImage(sprites.coins[Math.floor(state.time * 8) % 4], c.x - 4, c.y - 4);
       }
     }
+    const ev = state.event;
+    if (ev && ev.room === i && ev.kind === "birthday") drawCake(g, ev);
+    if (ev && ev.room === i && ev.kind === "roach") drawRoach(g, ev);
     if (tenant && tenant.complaint) drawComplaintBubble(g, i, tenant);
     if (state.rush) drawRushCoins(g, i);
+  }
+
+  // A brown cockroach with wiggling legs and feelers, a white glint and a "!" so it stands out on any floor.
+  function drawRoach(g, ev) {
+    const x = Math.round(ev.x);
+    const y = Math.round(ev.y);
+    const d = ev.dir;
+    const w = Math.floor(state.time * 16) % 2;
+    g.fillStyle = "rgba(43,29,46,0.35)"; g.fillRect(x - 5, y + 3, 11, 2);
+    g.fillStyle = C.ink;
+    for (const lx of [-3, 0, 3]) { g.fillRect(x + lx + (w ? 1 : 0), y - 4, 1, 2); g.fillRect(x + lx + (w ? 0 : 1), y + 2, 1, 2); }
+    g.fillRect(x - 5, y - 2, 11, 5);
+    g.fillRect(x - 4, y - 3, 9, 7);
+    g.fillStyle = "#7a4526"; g.fillRect(x - 4, y - 2, 9, 5);
+    g.fillStyle = "#a8653a"; g.fillRect(x - 3, y - 2, 3, 1);
+    g.fillStyle = C.white; g.fillRect(x - 2, y - 1, 1, 1);
+    g.fillStyle = C.ink; g.fillRect(x, y - 2, 1, 5);
+    const hx = d > 0 ? x + 6 : x - 8;
+    g.fillRect(hx, y - 1, 3, 3);
+    const fx = d > 0 ? x + 9 : x - 10;
+    g.fillRect(fx, y - 2 - w, 1, 1); g.fillRect(fx + d, y - 3, 1, 1); g.fillRect(fx, y + 2 + w, 1, 1); g.fillRect(fx + d, y + 3, 1, 1);
+    drawAlert(g, x, y - 11);
+  }
+
+  // Birthday: a two-layer cake with a candle on the rug, balloons tied to the back wall.
+  function drawCake(g, ev) {
+    const bob = Math.round(Math.sin(state.time * 3));
+    for (const [bx, color] of [[34, C.red], [42, C.blue]]) {
+      const by = 3 + bob + (bx === 42 ? 2 : 0);
+      g.fillStyle = C.ink; g.fillRect(bx - 1, by, 7, 8); g.fillRect(bx, by - 1, 5, 10);
+      g.fillStyle = color; g.fillRect(bx, by, 5, 8);
+      g.fillStyle = C.white; g.fillRect(bx + 1, by + 1, 1, 2);
+      g.fillStyle = C.ink; g.fillRect(bx + 2, by + 9, 1, 6);
+    }
+    const x = CAKE.x;
+    const y = CAKE.y;
+    const blink = ev.time < 3 && Math.floor(state.time * 6) % 2;
+    g.fillStyle = "rgba(43,29,46,0.3)"; g.fillRect(x - 7, y - 1, 14, 2);
+    g.fillStyle = C.ink; g.fillRect(x - 7, y - 3, 14, 3); g.fillRect(x - 6, y - 10, 12, 8); g.fillRect(x - 4, y - 14, 8, 5);
+    g.fillStyle = C.white; g.fillRect(x - 6, y - 2, 12, 1);
+    g.fillStyle = blink ? C.white : "#e98aa0"; g.fillRect(x - 5, y - 9, 10, 6);
+    g.fillStyle = C.cream; g.fillRect(x - 5, y - 9, 10, 2); g.fillRect(x - 3, y - 13, 6, 4);
+    g.fillStyle = C.red; g.fillRect(x - 4, y - 6, 1, 1); g.fillRect(x, y - 5, 1, 1); g.fillRect(x + 3, y - 6, 1, 1);
+    g.fillStyle = C.blue; g.fillRect(x, y - 18, 1, 4);
+    g.fillStyle = Math.floor(state.time * 8) % 2 ? C.yellow : C.gold; g.fillRect(x, y - 20, 1, 2);
+    if (!blink) drawAlert(g, x + 10, y - 20);
+  }
+
+  // World-level event art: dark rooms and the sparking fuse box during a power cut, the parcel.
+  function drawWorldEvents(g) {
+    const ev = state.event;
+    if (!ev) return;
+    if (ev.kind === "outage" && ev.floor === state.floor) {
+      const flicker = Math.floor(state.time * 9) % 7 === 0;
+      g.fillStyle = flicker ? "rgba(15,10,35,0.4)" : "rgba(15,10,35,0.62)";
+      for (let k = 0; k < ROOMS_PER_FLOOR; k++) {
+        const i = ev.floor * ROOMS_PER_FLOOR + k;
+        if (i >= state.rooms.length) continue;
+        const r = roomRect(i);
+        g.fillRect(r.x, r.y, r.w, r.h);
+      }
+      const x = Math.round(FUSE.x);
+      const y = Math.round(FUSE.y);
+      const shake = ev.time < 4 ? (Math.floor(state.time * 20) % 2 ? 1 : -1) : 0;
+      g.fillStyle = C.ink; g.fillRect(x - 6 + shake, y - 7, 12, 14);
+      g.fillStyle = C.stone; g.fillRect(x - 5 + shake, y - 6, 10, 12);
+      g.fillStyle = C.roadLight; g.fillRect(x - 4 + shake, y - 5, 8, 2);
+      g.fillStyle = C.red; g.fillRect(x - 3 + shake, y - 1, 2, 4);
+      g.fillStyle = C.ink; g.fillRect(x + 1 + shake, y - 1, 2, 4);
+      if (Math.floor(state.time * 10) % 2) {
+        g.fillStyle = C.yellow;
+        g.fillRect(x + 6, y - 9, 1, 3); g.fillRect(x + 7, y - 7, 2, 1); g.fillRect(x - 8, y + 4, 2, 1); g.fillRect(x - 9, y + 5, 1, 2);
+      }
+      drawAlert(g, x, y - 17);
+    }
+    if (ev.kind === "parcel") {
+      const x = Math.round(PARCEL.x);
+      const hop = Math.round(Math.abs(Math.sin(state.time * 6)) * 2);
+      const y = Math.round(PARCEL.y) - hop;
+      g.fillStyle = "rgba(43,29,46,0.3)"; g.fillRect(x - 6, Math.round(PARCEL.y), 12, 2);
+      g.fillStyle = C.ink; g.fillRect(x - 7, y - 10, 14, 11);
+      g.fillStyle = "#c99a62"; g.fillRect(x - 6, y - 9, 12, 9);
+      g.fillStyle = "#e2b980"; g.fillRect(x - 6, y - 9, 12, 2);
+      g.fillStyle = C.red; g.fillRect(x - 1, y - 9, 2, 9); g.fillRect(x - 6, y - 5, 12, 2);
+      g.fillStyle = C.yellow; g.fillRect(x - 2, y - 12, 2, 2); g.fillRect(x + 1, y - 12, 2, 2);
+      if (!(ev.time < 3 && Math.floor(state.time * 6) % 2)) drawAlert(g, x, y - 20);
+    }
+  }
+
+  // Bouncing "!" bubble.
+  function drawAlert(g, x, y) {
+    const bob = Math.round(Math.sin(state.time * 7));
+    g.fillStyle = C.ink; g.fillRect(x - 4, y - 5 + bob, 9, 10);
+    g.fillStyle = C.yellow; g.fillRect(x - 3, y - 4 + bob, 7, 8);
+    g.fillStyle = C.ink; g.fillRect(x, y - 3 + bob, 1, 4); g.fillRect(x, y + 2 + bob, 1, 1);
   }
 
   function drawRushCoins(g, i) {
@@ -1535,7 +1870,7 @@ function createGame(mode) {
       roomHighlight(g, i, r);
     }
     drawNeighbourLinks(g);
-    drawHud(g);
+    if (state.screen === "play") { drawWorldEvents(g); drawHud(g); }
     for (const leaver of state.leavers) {
       if (leaver.floor !== state.floor && leaver.y < BUILDING_BOTTOM) continue;
       const bob = Math.round(Math.abs(Math.sin(leaver.walk * 9)));
@@ -1597,6 +1932,16 @@ function createGame(mode) {
         ctx.fillRect(cx - w / 2, cy + (dir > 0 ? -12 + r * 7 : 12 - r * 7) - 3, w, 7);
       }
       const waiting = state.rush ? state.rush.coins.filter((c) => (dir > 0 ? floorOf(c.room) > state.floor : floorOf(c.room) < state.floor)).length : 0;
+      const ev = state.event;
+      const elsewhere = ev && ev.kind !== "parcel" && (dir > 0 ? ev.floor > state.floor : ev.floor < state.floor);
+      if (!waiting && elsewhere && Math.floor(state.time * 3) % 2 === 0) {
+        const bx = b.x + b.w - 8;
+        const by = b.y + 8;
+        ctx.fillStyle = C.ink; ctx.fillRect(bx - 20, by - 20, 40, 40);
+        ctx.fillStyle = C.yellow; ctx.fillRect(bx - 16, by - 16, 32, 32);
+        ctx.fillStyle = C.ink; ctx.font = uiFont(26, "900");
+        ctx.fillText("!", bx, by + 1);
+      }
       if (waiting) {
         const bx = b.x + b.w - 8;
         const by = b.y + 8;
@@ -1887,6 +2232,7 @@ function createGame(mode) {
       ctx.fillStyle = state.stars >= 5 ? C.yellow : C.green;
       ctx.fillRect(sx, PANEL_TOP + 100, Math.round(sw * starProgress(state.score, state.stars, cfg) / 4) * 4, 14);
       drawAlbumButton();
+      drawSettingsButton(SETTINGS_BTN);
       top = PANEL_TOP + 60;
     }
     // queue status: next arrival countdown
@@ -1894,14 +2240,16 @@ function createGame(mode) {
     const left = Math.max(0, Math.ceil(cfg.arrivalEvery - state.arrival.timer));
     ctx.fillStyle = C.woodDark;
     ctx.font = uiFont(rated ? 28 : 32, "800");
-    ctx.fillText(full ? "• • •" : t("nextTenant", { n: left }), CW / 2, rated ? top + 96 : top + 70);
+    const boom = state.boom > 0;
+    if (boom) { ctx.fillStyle = C.red; ctx.font = uiFont(30, "900"); }
+    ctx.fillText(boom ? t("boomLeft", { n: Math.ceil(state.boom) }) : full ? "• • •" : t("nextTenant", { n: left }), CW / 2, rated ? top + 96 : top + 70);
     const bx = rated ? 46 : 90;
     const bw = rated ? CW - 92 : CW - 180;
     const by = rated ? top + 120 : top + 100;
     ctx.fillStyle = C.ink; ctx.fillRect(bx - 4, by, bw + 8, rated ? 24 : 32);
     ctx.fillStyle = C.creamDark; ctx.fillRect(bx, by + 4, bw, rated ? 16 : 24);
-    const k = full ? 1 : Math.min(1, state.arrival.timer / cfg.arrivalEvery);
-    ctx.fillStyle = full ? C.green : C.gold; ctx.fillRect(bx, by + 4, Math.round(bw * k / 8) * 8, rated ? 16 : 24);
+    const k = boom ? state.boom / cfg.boomTime : full ? 1 : Math.min(1, state.arrival.timer / cfg.arrivalEvery);
+    ctx.fillStyle = boom ? C.red : full ? C.green : C.gold; ctx.fillRect(bx, by + 4, Math.round(bw * k / 8) * 8, rated ? 16 : 24);
     if (!state.zoomedOnce && state.rooms.some((room) => room.tenant)) {
       ctx.fillStyle = C.ink;
       ctx.font = uiFont(28, "700");
@@ -2289,14 +2637,24 @@ function createGame(mode) {
     ctx.textBaseline = "middle";
     ctx.direction = lang === "ar" ? "rtl" : "ltr";
     if (state.screen === "menu") {
-      ctx.fillStyle = "rgba(43,29,46,0.55)";
+      // the live demo building shows through; a dusk band behind the logo, a ground band behind the buttons
+      ctx.fillStyle = "rgba(43,29,46,0.25)";
       ctx.fillRect(0, 0, CW, CH);
+      ctx.fillStyle = "rgba(43,29,46,0.8)";
+      ctx.fillRect(0, 0, CW, 236);
+      ctx.fillRect(0, 860, CW, CH - 860);
+      ctx.fillStyle = C.ink;
+      ctx.fillRect(0, 236, CW, 4); ctx.fillRect(0, 856, CW, 4);
       if (logo) {
-        const k = 9;
+        const k = 7;
         const big = logo.big;
-        ctx.drawImage(big, (CW - big.width * k) / 2, 220, big.width * k, big.height * k);
-        ctx.drawImage(logo.sub, (CW - logo.sub.width * 5) / 2, 220 + big.height * k + 28, logo.sub.width * 5, logo.sub.height * 5);
+        const bob = Math.round(Math.sin(state.time * 2) * 3);
+        ctx.drawImage(big, (CW - big.width * k) / 2, 22 + bob, big.width * k, big.height * k);
+        ctx.drawImage(logo.sub, (CW - logo.sub.width * 4) / 2, 22 + big.height * k + 18 + bob, logo.sub.width * 4, logo.sub.height * 4);
       }
+      drawSettingsButton(MENU_SETTINGS);
+      drawSoundButton(MENU_SOUND);
+      drawMenuAlbumButton(MENU_ALBUM);
       const pulse = 1 + Math.sin(state.time * 4) * 0.03;
       const b = PLAY_BTN;
       ctx.save();
@@ -2308,6 +2666,8 @@ function createGame(mode) {
       ctx.font = uiFont(56, "900");
       ctx.fillText(t("play"), 0, 4);
       ctx.restore();
+      drawAlbum();
+      drawSettings();
       return;
     }
     if (state.screen !== "play") return;
@@ -2334,30 +2694,148 @@ function createGame(mode) {
     drawResults();
     drawStarUp();
     drawAlbum();
+    drawSettings();
   }
 
+  // ---- settings, icons ----
+  function iconButton(b, fill = C.cream) {
+    pixelPanel(b.x, b.y + 6, b.w, b.h, C.brickDark);
+    pixelPanel(b.x, b.y, b.w, b.h, fill);
+  }
+
+  // Pixel icons drawn from 12x12 masks at a given cell size.
+  function drawMask(rows, x, y, u, colors) {
+    rows.forEach((row, r) => { for (let c = 0; c < row.length; c++) { const col = colors[row[c]]; if (col) { ctx.fillStyle = col; ctx.fillRect(x + c * u, y + r * u, u, u); } } });
+  }
+  const GEAR = ["....kk....", "..k.kk.k..", ".kkkggkkk.", "..kggggk..", "kkgg..ggkk", "kkgg..ggkk", "..kggggk..", ".kkkggkkk.", "..k.kk.k..", "....kk...."];
+  const GLOBE = ["...kkkk...", ".kkbgbbkk.", ".kggbbgbk.", "kbggbbbgbk", "kbbgbbbbbk", "kbbbbggbbk", "kbbbbgggbk", ".kbbbbggk.", ".kkbbbbkk.", "...kkkk..."];
+  const SPEAKER = [".....k....", "....kk....", "...kyk....", "kkkyyk....", "kyyyyk....", "kyyyyk....", "kkkyyk....", "...kyk....", "....kk....", ".....k...."];
+
+  function drawSettingsButton(b) {
+    iconButton(b);
+    drawMask(GEAR, b.x + b.w / 2 - 25, b.y + b.h / 2 - 25, 5, { k: C.ink, g: C.roadLight });
+  }
+
+  function drawSoundButton(b) {
+    iconButton(b, state.muted ? C.creamDark : C.cream);
+    const x = b.x + b.w / 2 - 28;
+    const y = b.y + b.h / 2 - 25;
+    drawMask(SPEAKER, x, y, 5, { k: C.ink, y: C.yellow });
+    ctx.fillStyle = state.muted ? C.red : C.ink;
+    if (state.muted) {
+      for (let k = 0; k < 6; k++) { ctx.fillRect(x + 34 + k * 4, y + 14 + k * 4, 5, 5); ctx.fillRect(x + 54 - k * 4, y + 14 + k * 4, 5, 5); }
+    } else {
+      ctx.fillRect(x + 36, y + 18, 5, 14); ctx.fillRect(x + 46, y + 10, 5, 30); ctx.fillRect(x + 41, y + 13, 5, 5); ctx.fillRect(x + 41, y + 32, 5, 5);
+    }
+  }
+
+  function drawMenuAlbumButton(b) {
+    iconButton(b, C.yellow);
+    const bx = b.x + b.w / 2 - 22;
+    const by = b.y + 22;
+    ctx.fillStyle = C.ink; ctx.fillRect(bx - 4, by - 4, 52, 62);
+    ctx.fillStyle = C.blue; ctx.fillRect(bx, by, 44, 54);
+    ctx.fillStyle = C.skyLight; ctx.fillRect(bx, by, 44, 6);
+    ctx.fillStyle = C.white; ctx.fillRect(bx + 38, by + 4, 4, 50);
+    ctx.fillStyle = C.ink; ctx.fillRect(bx + 4, by, 4, 54);
+    if (sprites) ctx.drawImage(sprites.tenants.grandma[0][0], 0, 0, 16, 13, bx + 13, by + 14, 24, 20);
+  }
+
+  function drawSettings() {
+    if (!state.settings) return;
+    const rtl = lang === "ar";
+    ctx.fillStyle = "rgba(43,29,46,0.75)";
+    ctx.fillRect(0, 0, CW, CH);
+    const panel = state.settings === "lang" ? LANG_PANEL : SET_PANEL;
+    pixelPanel(panel.x, panel.y + 10, panel.w, panel.h, C.brickDark);
+    pixelPanel(panel.x, panel.y, panel.w, panel.h, C.cream);
+    pixelPanel(panel.x + 30, panel.y - 30, panel.w - 60, 90, C.yellow);
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.textAlign = "center";
+    ctx.fillStyle = C.ink;
+    const title = state.settings === "lang" ? t("language") : t("settings");
+    fitFont(title, panel.w - 100, 44, "900");
+    ctx.fillText(title, CW / 2, panel.y + 15);
+    // a row: icon on the reading side, label, value on the other side
+    const row = (b, icon, label, value, fill) => {
+      iconButton(b, fill);
+      const iconX = rtl ? b.x + b.w - 84 : b.x + 24;
+      if (icon) icon(iconX, b.y + b.h / 2 - 30);
+      ctx.fillStyle = C.ink;
+      ctx.direction = rtl ? "rtl" : "ltr";
+      ctx.textAlign = rtl ? "right" : "left";
+      fitFont(label, 190, 34, "900");
+      ctx.fillText(label, rtl ? iconX - 20 : iconX + 84, b.y + b.h / 2 + 2);
+      if (value) {
+        ctx.textAlign = rtl ? "left" : "right";
+        ctx.fillStyle = C.woodDark;
+        fitFont(value, 180, 32, "800");
+        ctx.fillText(value, rtl ? b.x + 24 : b.x + b.w - 24, b.y + b.h / 2 + 2);
+      }
+      ctx.textAlign = "center";
+    };
+    if (state.settings === "lang") {
+      LANGS.forEach((code, k) => {
+        const b = langRow(k);
+        const on = code === lang;
+        iconButton(b, on ? C.yellow : C.white);
+        ctx.fillStyle = C.ink;
+        ctx.direction = code === "ar" ? "rtl" : "ltr";
+        ctx.font = uiFont(36, on ? "900" : "800");
+        ctx.fillText(LANG_NAMES[code], CW / 2, b.y + b.h / 2 + 2);
+        if (on) drawMask(["........k", ".......kk", "k.....kk.", "kk...kk..", ".kk.kk...", "..kkk....", "...k....."], rtl ? b.x + 30 : b.x + b.w - 66, b.y + 23, 5, { k: C.green });
+      });
+      ctx.direction = rtl ? "rtl" : "ltr";
+      return;
+    }
+    row(SET_LANG, (x, y) => drawMask(GLOBE, x, y + 5, 5, { k: C.ink, b: C.blue, g: C.green }), t("language"), LANG_NAMES[lang], C.white);
+    row(SET_SOUND, (x, y) => drawMask(SPEAKER, x, y + 5, 5, { k: C.ink, y: C.yellow }), t("sound"), state.muted ? t("off") : t("on"), state.muted ? C.creamDark : C.white);
+    iconButton(SET_CLOSE, C.yellow);
+    ctx.fillStyle = C.ink;
+    ctx.direction = rtl ? "rtl" : "ltr";
+    fitFont(t("close"), SET_CLOSE.w - 40, 38, "900");
+    ctx.fillText(t("close"), CW / 2, SET_CLOSE.y + SET_CLOSE.h / 2 + 2);
+  }
+
+  // Loading: the logo, a floor plan filling room by room, the real sprite-cache progress and a rotating tip.
   function drawLoading() {
     ctx.fillStyle = C.plum;
     ctx.fillRect(0, 0, CW, CH);
-    const bw = 420;
-    const x = (CW - bw) / 2;
-    const y = 700;
-    ctx.fillStyle = C.ink; ctx.fillRect(x - 6, y - 6, bw + 12, 48);
-    ctx.fillStyle = C.woodDark; ctx.fillRect(x, y, bw, 36);
-    ctx.fillStyle = C.gold; ctx.fillRect(x, y, Math.round(bw * state.loadProgress / 12) * 12, 36);
-    ctx.fillStyle = C.cream;
+    ctx.fillStyle = C.ink;
+    for (let y = 0; y < CH; y += 64) ctx.fillRect(0, y, CW, 2);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = uiFont(34);
-    ctx.fillText(t("loading") + ".".repeat(1 + (Math.floor(state.time * 3) % 3)), CW / 2, y - 50);
-    // a floor plan that fills room by room while loading
+    if (logo) {
+      const k = 8;
+      const big = logo.big;
+      ctx.drawImage(big, (CW - big.width * k) / 2, 200, big.width * k, big.height * k);
+      ctx.drawImage(logo.sub, (CW - logo.sub.width * 4) / 2, 200 + big.height * k + 22, logo.sub.width * 4, logo.sub.height * 4);
+    }
     const filled = Math.ceil(state.loadProgress * 4);
-    ctx.fillStyle = C.brickDark; ctx.fillRect(CW / 2 - 110, 380, 220, 200);
+    const px = CW / 2 - 100;
+    const py = 500;
+    ctx.fillStyle = C.ink; ctx.fillRect(px - 6, py - 6, 212, 200);
+    ctx.fillStyle = C.brickDark; ctx.fillRect(px, py, 200, 188);
     for (let i = 0; i < 4; i++) {
       ctx.fillStyle = i < filled ? [C.peach, C.mint, C.skyLight, C.dusk][i] : C.plum;
-      ctx.fillRect(CW / 2 - 100 + (i % 2) * 110, 390 + (i >> 1) * 94, 90, 86);
+      ctx.fillRect(px + 8 + (i % 2) * 102, py + 8 + (i >> 1) * 90, 82, 82);
     }
-    ctx.fillStyle = C.stone; ctx.fillRect(CW / 2 - 10, 390, 20, 190);
+    ctx.fillStyle = C.stone; ctx.fillRect(CW / 2 - 9, py, 18, 188);
+    const bw = 440;
+    const x = (CW - bw) / 2;
+    const y = 790;
+    ctx.fillStyle = C.ink; ctx.fillRect(x - 6, y - 6, bw + 12, 48);
+    ctx.fillStyle = C.woodDark; ctx.fillRect(x, y, bw, 36);
+    ctx.fillStyle = C.gold; ctx.fillRect(x, y, Math.round(bw * state.loadProgress / 11) * 11, 36);
+    ctx.fillStyle = C.yellow; ctx.fillRect(x, y, Math.round(bw * state.loadProgress / 11) * 11, 8);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.fillStyle = C.cream;
+    ctx.font = uiFont(34);
+    ctx.fillText(t("loading") + ".".repeat(1 + (Math.floor(state.time * 3) % 3)), CW / 2, y - 46);
+    ctx.fillStyle = C.dusk;
+    ctx.font = uiFont(30, "700");
+    const tip = t("tip" + (1 + (Math.floor(state.tipIndex) % 4)));
+    wrapText(tip, 600).forEach((line, k) => ctx.fillText(line, CW / 2, 920 + k * 40));
   }
 
   function render() {
@@ -2385,29 +2863,45 @@ function createGame(mode) {
 
   // ---- boot ----
   (async () => {
-    lang = await loadLanguage();
+    logo = buildLogo();
+    state.tipIndex = Math.floor(Math.random() * 4);
+    saved = await loadSaved();
+    lang = LANGS.includes(saved.language) ? saved.language : deviceLanguage();
+    state.muted = !!saved.muted;
     t = makeT(strings(), lang);
     sprites = await buildSprites((p) => { state.loadProgress = p; });
     if (destroyed) return;
-    logo = buildLogo();
     silhouettes = buildSilhouettes();
     if (isEdit) {
       seedEditScene();
       return;
     }
     state.loadProgress = 1;
+    seedMenuScene();
     later(250, () => { state.screen = "menu"; });
   })();
 
-  async function loadLanguage() {
+  async function loadSaved() {
     try {
       if (typeof lib.getUserGameState === "function") {
-        const saved = await lib.getUserGameState();
-        const code = saved && saved.state && saved.state.language;
-        if (LANGS.includes(code)) return code;
+        const result = await lib.getUserGameState();
+        if (result && result.state && typeof result.state === "object") return { ...result.state };
       }
-    } catch (error) { /* keep device language */ }
-    return deviceLanguage();
+    } catch (error) { /* start fresh */ }
+    return {};
+  }
+
+  // Menu background: the building with four happy tenants walking about (replaced when PLAY starts).
+  function seedMenuScene() {
+    const rooms = startingRooms();
+    const cast = [["student", 0, ["bed", "desk", "lamp", "plant", null, "armchair"]], ["chef", 1, ["plant", "kitchen", "fridge", "monstera", null, null]],
+      ["painter", 0, ["bookshelf", "easel", null, "plant", "lamp", null]], ["petlover", 1, ["lamp", "pethouse", "tv", null, "aquarium", null]]];
+    cast.forEach(([type, look, furniture], i) => {
+      rooms[i].open = true;
+      rooms[i].furniture = furniture;
+      rooms[i].tenant = { id: 900 + i, type, budget: 30, wish: "cozy", look, mood: 5, rx: 20 + i * 12, ry: 50, tx: 40, ty: 50, dir: 1, walkT: 0, pause: i * 0.7, happy: 0, complaint: null };
+    });
+    state.rooms = rooms;
   }
 
   function buildLogo() {
@@ -2484,6 +2978,12 @@ function createGame(mode) {
     buildFloor: tryBuildFloor,
     setFloor,
     album: openAlbum,
+    forceEvent: (kind, room) => {
+      const ev = { kind, room, floor: state.floor };
+      if (kind === "boom") { state.boom = cfg.boomTime; toast(t("evBoom", { n: cfg.boomTime }), C.red); return; }
+      const total = eventDuration(kind, cfg);
+      state.event = { ...ev, time: total, total, x: 30, y: 52, tx: 40, ty: 52, dir: 1 };
+    },
     closeStarUp,
     endRush,
     sell: trySell,

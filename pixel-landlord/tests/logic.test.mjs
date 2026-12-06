@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS, rentDayStep, rentDayCoins, comboAfter, rushResult, itemsWithTag, favoriteOf, hasFavorite, tenantType, neighbourRooms, relation, neighbourMood, neighbourHearts, pickComplaint, buildingScore, starsFor, starProgress, floorCost, buildFloor, floorsOf, typesForStars, MAX_FLOORS } from "../src/logic.js";
+import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS, rentDayStep, rentDayCoins, comboAfter, rushResult, itemsWithTag, favoriteOf, hasFavorite, tenantType, neighbourRooms, relation, neighbourMood, neighbourHearts, pickComplaint, buildingScore, starsFor, starProgress, floorCost, buildFloor, floorsOf, typesForStars, MAX_FLOORS, eventStep, pickEvent, eventHeartLoss, parcelCoins, birthdayGift, eventDuration, EVENT_KINDS } from "../src/logic.js";
 import { readConfig, PARAMS } from "../src/config.js";
 
 const cfg = readConfig({});
@@ -386,4 +386,43 @@ test("new tenant types arrive with more stars", () => {
     assert.ok(furnitureById(type.favorite), type.id);
     assert.ok(tenantType(type.likes) && tenantType(type.dislikes), type.id);
   }
+});
+
+test("event clock fires every eventEvery give or take 25%", () => {
+  const rng = makeRng(3);
+  const clock = { timer: 0, next: 0 };
+  let fired = 0;
+  for (let k = 0; k < 4000; k++) if (eventStep(clock, 0.1, cfg, rng)) fired++;
+  assert.ok(fired >= Math.floor(400 / (cfg.eventEvery * 1.25)) && fired <= Math.ceil(400 / (cfg.eventEvery * 0.75)), String(fired));
+  for (const kind of EVENT_KINDS) assert.ok(eventDuration(kind, cfg) > 0, kind);
+});
+
+test("events fit the shown floor", () => {
+  const rooms = startingRooms();
+  const rng = makeRng(11);
+  for (let k = 0; k < 100; k++) assert.ok(["parcel", "boom"].includes(pickEvent(rooms, 0, rng).kind));
+  moveIn(firstTenant(), rooms[0], cfg);
+  const seen = new Set();
+  for (let k = 0; k < 300; k++) {
+    const ev = pickEvent(rooms, 0, rng, ["boom"]);
+    seen.add(ev.kind);
+    if (ev.kind === "roach" || ev.kind === "birthday") assert.equal(ev.room, 0);
+  }
+  assert.ok(seen.has("roach") && seen.has("birthday") && seen.has("parcel") && !seen.has("outage") && !seen.has("boom"));
+  assert.equal(pickEvent(rooms, 0, rng, EVENT_KINDS), null);
+});
+
+test("missed events cost a heart but never evict; gifts and parcels pay", () => {
+  const rooms = startingRooms();
+  moveIn(firstTenant(), rooms[0], cfg);
+  rooms[0].tenant.mood = 1;
+  assert.deepEqual(eventHeartLoss(rooms, [0, 1]), []);
+  assert.equal(rooms[0].tenant.mood, 1);
+  rooms[0].tenant.mood = 3;
+  assert.equal(birthdayGift(rooms[0], cfg), roomRent(rooms[0], cfg));
+  assert.equal(rooms[0].tenant.mood, 4);
+  assert.deepEqual(eventHeartLoss(rooms, [0]), [0]);
+  assert.equal(parcelCoins(rooms, cfg), cfg.parcelCoins);
+  buildFloor(rooms, 999, 5, cfg);
+  assert.equal(parcelCoins(rooms, cfg), Math.round(cfg.parcelCoins * 1.5));
 });
