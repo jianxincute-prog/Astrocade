@@ -1,13 +1,15 @@
-// Pixel Landlord: Rent Day Rush. Stage 1: one floor seen from above (2x2 rooms, corridor, entrance),
-// tenants waiting outside, drag them into rooms, collect rent coins, unlock rooms, zoom into a room.
+// Pixel Landlord: Rent Day Rush. One floor seen from above (2x2 rooms, corridor, entrance),
+// tenants waiting outside, drag them into rooms, collect rent coins, unlock rooms.
+// Stage 2: tap a room to zoom in and furnish it (4 slots, furniture shop, sell back).
 import { PARAMS, readConfig } from "./src/config.js";
 import { DEFAULT_STRINGS, LANGS, deviceLanguage, makeT } from "./src/i18n.js";
 import {
   startingRooms, makeRng, roomRent, roomUnlockCost, matchRoom, makeTenant, firstTenant, arrivalStep,
-  roomCoinStep, collectCoin, moveIn, unlockRoom
+  roomCoinStep, collectCoin, moveIn, unlockRoom, roomTags, budgetBonus, placeFurniture, sellFurniture,
+  furnitureById, FURNITURE, SLOTS
 } from "./src/logic.js";
 import {
-  PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, makeCanvas, buildSprites,
+  PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, FURN_W, FURN_H, makeCanvas, buildSprites,
   drawDigits, digitsWidth, drawLogoText, logoWidth
 } from "./src/sprites.js";
 
@@ -32,6 +34,25 @@ const PANEL_TOP = 1012; // canvas pixels: bottom UI panel
 const ZOOM_S = 9;
 const ZX = (CW - ROOM_W * ZOOM_S) / 2;
 const ZY = 172;
+const ZOOM_BOTTOM = ZY + ROOM_H * ZOOM_S;
+const INFO = { x: 12, y: 904, w: CW - 24, h: 100 };
+
+// Furniture slots inside a room (room-local pixels): two against the back wall, two at the front.
+const FSLOTS = [{ x: 4, y: 14 }, { x: 48, y: 14 }, { x: 4, y: 48 }, { x: 48, y: 48 }];
+const ITEM_KEYS = {
+  plant: "itPlant", bed: "itBed", bookshelf: "itBookshelf", tv: "itTv",
+  pethouse: "itPet", ac: "itAc", kitchen: "itKitchen", piano: "itPiano"
+};
+// Shop cards in the bottom panel (canvas pixels): 4 x 2.
+const CARD_W = 162;
+const CARD_H = 112;
+const CARD_GAP = 8;
+function cardRect(k) {
+  return { x: 24 + (k % 4) * (CARD_W + CARD_GAP), y: PANEL_TOP + 18 + (k >> 2) * (CARD_H + CARD_GAP), w: CARD_W, h: CARD_H };
+}
+function slotRect(s) {
+  return { x: ZX + FSLOTS[s].x * ZOOM_S, y: ZY + FSLOTS[s].y * ZOOM_S, w: FURN_W * ZOOM_S, h: FURN_H * ZOOM_S };
+}
 
 let instance = null;
 
@@ -85,6 +106,9 @@ function createGame(mode) {
     floor: 0,
     zoom: -1,
     zoomedOnce: false,
+    slot: -1, // selected furniture slot in the zoom view
+    shopShake: null,
+    slotFx: null,
     queue: [],
     arrival: { waiting: 0, timer: 0 },
     nextId: 1,
@@ -94,7 +118,7 @@ function createGame(mode) {
     floats: [],
     puffs: [],
     toast: null,
-    ftue: "drag", // drag -> coin -> done
+    ftue: "drag", // drag -> coin -> shop (zoom, pick a slot, buy) -> done
     coinShake: 0
   };
   const floorCount = Math.ceil(state.rooms.length / ROOMS_PER_FLOOR);
@@ -200,7 +224,7 @@ function createGame(mode) {
     const room = state.rooms[roomIndex];
     const result = moveIn(tenant, room, cfg);
     if (result === "green" || result === "yellow") {
-      Object.assign(room.tenant, { rx: 46, ry: 70, tx: 38, ty: 50, dir: -1, walkT: 0, pause: 0.6, happy: 1.2 });
+      Object.assign(room.tenant, { rx: 42, ry: 72, tx: 38, ty: 50, dir: -1, walkT: 0, pause: 0.6, happy: 1.2 });
       state.queue = state.queue.filter((q) => q !== tenant);
       relayoutQueue();
       state.coins += cfg.welcomeCoins;
@@ -236,7 +260,7 @@ function createGame(mode) {
     }
     sfx.coin();
     haptic("tap");
-    if (state.ftue === "coin") state.ftue = "done";
+    if (state.ftue === "coin") state.ftue = "shop";
     return true;
   }
 
@@ -272,6 +296,7 @@ function createGame(mode) {
   function openZoom(roomIndex) {
     state.zoom = roomIndex;
     state.zoomedOnce = true;
+    state.slot = -1;
     sfx.swoosh();
     haptic("tap");
   }
@@ -279,7 +304,61 @@ function createGame(mode) {
   function closeZoom() {
     if (state.zoom < 0) return;
     state.zoom = -1;
+    state.slot = -1;
     sfx.swoosh();
+  }
+
+  function selectSlot(s) {
+    if (state.zoom < 0 || s === state.slot) return;
+    state.slot = s;
+    if (s >= 0) { sfx.pick(); haptic("tap"); }
+  }
+
+  const itemName = (id) => t(ITEM_KEYS[id] || id);
+
+  function tryBuy(itemId) {
+    if (state.zoom < 0 || state.slot < 0) return false;
+    const room = state.rooms[state.zoom];
+    const item = furnitureById(itemId);
+    const before = roomRent(room, cfg);
+    const result = placeFurniture(room, state.slot, itemId, state.coins, cfg);
+    if (!result.ok) {
+      if (result.reason === "coins") {
+        state.shopShake = { id: itemId, life: 0.35 };
+        toast(t("needCoins", { n: item.price }), C.red);
+        sfx.no();
+        haptic("warning");
+      }
+      return false;
+    }
+    state.coins = result.coins;
+    state.slotFx = { slot: state.slot, life: 0.6 };
+    if (result.wishMet) {
+      toast(t("wishGranted"), C.green);
+      if (room.tenant) room.tenant.happy = 1.2;
+      sfx.perfect();
+    } else {
+      toast(itemName(itemId) + " · " + t("rentUp", { a: before, b: roomRent(room, cfg) }), C.green);
+      sfx.drop();
+    }
+    haptic("success");
+    state.slot = -1;
+    if (state.ftue === "shop") state.ftue = "done";
+    return true;
+  }
+
+  function trySell() {
+    if (state.zoom < 0 || state.slot < 0) return false;
+    const room = state.rooms[state.zoom];
+    const before = roomRent(room, cfg);
+    const result = sellFurniture(room, state.slot, cfg);
+    if (!result.ok) return false;
+    state.coins += result.refund;
+    state.coinShake = 0.25;
+    toast(t("rentUp", { a: before, b: roomRent(room, cfg) }), C.woodDark);
+    sfx.coin();
+    haptic("tap");
+    return true;
   }
 
   function startGame() {
@@ -295,6 +374,7 @@ function createGame(mode) {
   const PLAY_BTN = { x: 180, y: 1050, w: 360, h: 120 };
   const TABS = [{ x: 452, y: 10, w: 120, h: 68 }, { x: 588, y: 10, w: 120, h: 68 }];
   const CLOSE_BTN = { x: 600, y: 92, w: 108, h: 72 };
+  const SELL_BTN = { x: 420, y: PANEL_TOP + 60, w: 264, h: 130 };
 
   function toCanvas(event) {
     const rect = canvas.getBoundingClientRect();
@@ -344,8 +424,22 @@ function createGame(mode) {
         const cy = ZY + c.y * ZOOM_S;
         if (Math.abs(p.x - cx) <= 60 && Math.abs(p.y - cy) <= 60) { tryCollect(state.zoom); return; }
       }
-      const inside = inRect(p.x, p.y, { x: ZX, y: ZY, w: ROOM_W * ZOOM_S, h: ROOM_H * ZOOM_S });
-      if (inRect(p.x, p.y, CLOSE_BTN, 10) || (!inside && p.y < PANEL_TOP)) closeZoom();
+      if (inRect(p.x, p.y, CLOSE_BTN, 10)) { closeZoom(); return; }
+      if (p.y >= PANEL_TOP) {
+        if (state.slot < 0) return;
+        if (room.furniture[state.slot]) {
+          if (inRect(p.x, p.y, SELL_BTN, 10)) trySell();
+        } else {
+          const k = FURNITURE.findIndex((item, n) => inRect(p.x, p.y, cardRect(n), 3));
+          if (k >= 0) tryBuy(FURNITURE[k].id);
+        }
+        return;
+      }
+      for (let s = 0; s < SLOTS; s++) {
+        if (inRect(p.x, p.y, slotRect(s), 6)) { selectSlot(s === state.slot ? -1 : s); return; }
+      }
+      if (p.y >= ZY - 8) { selectSlot(-1); return; } // empty floor or the info strip
+      closeZoom();
       return;
     }
     const tab = tabAt(p);
@@ -408,12 +502,28 @@ function createGame(mode) {
       return;
     }
     if (state.screen !== "play") return;
-    if (event.key === "Escape") { closeZoom(); return; }
     if (event.key === "c" || event.key === "C") {
       for (let i = 0; i < state.rooms.length; i++) tryCollect(i);
       return;
     }
-    if (state.zoom >= 0) return;
+    if (state.zoom >= 0) {
+      const room = state.rooms[state.zoom];
+      if (event.key === "Escape") {
+        if (state.slot >= 0) selectSlot(-1);
+        else closeZoom();
+        return;
+      }
+      if (event.key === "Backspace" || event.key === "Delete" || event.key === "s" || event.key === "S") {
+        event.preventDefault();
+        if (state.slot >= 0 && room.furniture[state.slot]) trySell();
+        return;
+      }
+      const d = event.key.length === 1 ? "12345678".indexOf(event.key) : -1;
+      if (d < 0) return;
+      if (state.slot >= 0 && !room.furniture[state.slot]) tryBuy(FURNITURE[d].id);
+      else if (d < SLOTS) selectSlot(d);
+      return;
+    }
     if (event.key === "ArrowUp" || event.key === "PageUp") { event.preventDefault(); setFloor(state.floor + 1); return; }
     if (event.key === "ArrowDown" || event.key === "PageDown") { event.preventDefault(); setFloor(state.floor - 1); return; }
     const n = ["1", "2", "3", "4"].indexOf(event.key);
@@ -449,7 +559,8 @@ function createGame(mode) {
 
   // ---- update ----
   function pickTarget(tenant) {
-    tenant.tx = 10 + rng() * (ROOM_W - 20);
+    // the middle aisle between the furniture slots
+    tenant.tx = 33 + rng() * 10;
     tenant.ty = BACK_WALL + 22 + rng() * (ROOM_H - BACK_WALL - 28);
   }
 
@@ -470,10 +581,12 @@ function createGame(mode) {
     state.puffs = state.puffs.filter((p) => (p.life -= dt) > 0);
     for (const p of state.puffs) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; }
     state.coinShake = Math.max(0, state.coinShake - dt);
+    if (state.shopShake && (state.shopShake.life -= dt) <= 0) state.shopShake = null;
+    if (state.slotFx && (state.slotFx.life -= dt) <= 0) state.slotFx = null;
 
     if (state.screen !== "play" || isEdit) return;
 
-    if (arrivalStep(state.arrival, dt, cfg)) addTenantToQueue(makeTenant(rng, state.nextId++));
+    if (arrivalStep(state.arrival, dt, cfg)) addTenantToQueue(makeTenant(rng, state.nextId++, budgetBonus(state.rooms, cfg)));
 
     for (const tenant of state.queue) {
       if (state.drag && state.drag.tenant === tenant) continue;
@@ -550,6 +663,16 @@ function createGame(mode) {
     return w + 2;
   }
 
+  // Room sign: the wish icons its furniture covers, then the rent (coin icon when there is no tag).
+  function tagPlate(g, x, y, tags, text) {
+    const icons = tags.length ? tags.slice(0, 3).map((tag) => sprites.wishes[tag]) : [sprites.coins[0]];
+    const w = 2 + icons.length * 8 + digitsWidth(text) + 2;
+    g.fillStyle = C.ink; g.fillRect(x, y, w + 2, 10);
+    g.fillStyle = C.cream; g.fillRect(x + 1, y + 1, w, 8);
+    icons.forEach((icon, k) => g.drawImage(icon, x + 2 + k * 8, y + 1, 7, 7));
+    drawDigits(g, text, x + 2 + icons.length * 8 + 1, y + 3, C.woodDark);
+  }
+
   function renderRoom(i) {
     const room = state.rooms[i];
     const g = roomCanvases[i].ctx;
@@ -566,8 +689,11 @@ function createGame(mode) {
       plate(g, Math.round(cx - pw / 2), cy + 14, sprites.coins[0], label);
       return;
     }
-    g.drawImage(sprites.rooms[room.tags[0]], 0, 0);
-    plate(g, 2, 2, sprites.wishes[room.tags[0]], String(roomRent(room, cfg)));
+    g.drawImage(sprites.rooms[room.theme], 0, 0);
+    room.furniture.forEach((id, s) => {
+      if (id && sprites.furniture[id]) g.drawImage(sprites.furniture[id], FSLOTS[s].x, FSLOTS[s].y);
+    });
+    tagPlate(g, 2, 2, roomTags(room), String(roomRent(room, cfg)));
     const tenant = room.tenant;
     if (tenant) {
       const happy = tenant.happy > 0;
@@ -715,6 +841,11 @@ function createGame(mode) {
       const pos = coinWorld(i);
       from = { x: pos.x, y: pos.y + 10 };
       to = from;
+    } else if (state.ftue === "shop") {
+      if (state.floor !== 0 || state.rooms.some((room) => room.coin)) return;
+      const r = roomRect(0);
+      from = { x: r.x + 38, y: r.y + 44 };
+      to = from;
     } else {
       return;
     }
@@ -722,9 +853,15 @@ function createGame(mode) {
     const ease = k < 0.8 ? k / 0.8 : 1;
     const hx = Math.round(from.x + (to.x - from.x) * ease);
     const hy = Math.round(from.y + (to.y - from.y) * ease + (from === to ? Math.sin(state.time * 8) * 2 : 0));
-    g.fillStyle = C.ink; g.fillRect(hx - 1, hy - 1, 4, 11); g.fillRect(hx - 1, hy + 4, 10, 8);
-    g.fillStyle = C.white; g.fillRect(hx, hy, 2, 9); g.fillRect(hx, hy + 5, 8, 6);
-    g.fillStyle = C.creamDark; g.fillRect(hx + 3, hy + 5, 1, 3); g.fillRect(hx + 5, hy + 5, 1, 3);
+    drawHand(g, hx, hy, 1);
+  }
+
+  // Pointing hand, tip of the finger at (hx, hy); s = pixel size (1 in the world buffer, 4 on the canvas).
+  function drawHand(g, hx, hy, s) {
+    const r = (x, y, w, h) => g.fillRect(hx + x * s, hy + y * s, w * s, h * s);
+    g.fillStyle = C.ink; r(-1, -1, 4, 11); r(-1, 4, 10, 8);
+    g.fillStyle = C.white; r(0, 0, 2, 9); r(0, 5, 8, 6);
+    g.fillStyle = C.creamDark; r(3, 5, 1, 3); r(5, 5, 1, 3);
   }
 
   function drawHud(g) {
@@ -803,6 +940,7 @@ function createGame(mode) {
     let tip = null;
     if (state.ftue === "drag") tip = t("tipDrag");
     else if (state.ftue === "coin" && state.rooms.some((room) => room.coin)) tip = t("tipCoins");
+    else if (state.ftue === "shop") tip = t("tipZoom");
     if (tip) {
       ctx.fillStyle = C.ink;
       ctx.font = uiFont(36, "800");
@@ -829,6 +967,15 @@ function createGame(mode) {
     }
   }
 
+  function fitFont(text, maxWidth, size, weight = "800") {
+    let px = size;
+    ctx.font = uiFont(px, weight);
+    while (px > 14 && ctx.measureText(text).width > maxWidth) {
+      px -= 2;
+      ctx.font = uiFont(px, weight);
+    }
+  }
+
   function drawZoom() {
     const i = state.zoom;
     const room = state.rooms[i];
@@ -838,6 +985,7 @@ function createGame(mode) {
     ctx.fillStyle = C.ink;
     ctx.fillRect(ZX - 8, ZY - 8, ROOM_W * ZOOM_S + 16, ROOM_H * ZOOM_S + 16);
     ctx.drawImage(roomCanvases[i].canvas, ZX, ZY, ROOM_W * ZOOM_S, ROOM_H * ZOOM_S);
+    drawSlots(room);
     // close button (X)
     const b = CLOSE_BTN;
     pixelPanel(b.x, b.y, b.w, b.h, C.red);
@@ -848,30 +996,155 @@ function createGame(mode) {
     ctx.fillRect(-20, -4, 40, 8);
     ctx.fillRect(-4, -20, 8, 40);
     ctx.restore();
-    // info strip under the room: rent and tag, the tenant, their wish and mood
+    drawRoomInfo(room);
     pixelPanel(12, PANEL_TOP + 8, CW - 24, CH - PANEL_TOP - 20, C.cream);
-    const y = PANEL_TOP + 130;
+    if (state.slot < 0) {
+      ctx.direction = lang === "ar" ? "rtl" : "ltr";
+      ctx.fillStyle = C.ink;
+      ctx.font = uiFont(36, "800");
+      const lines = wrapText(t("tipSlot"), 620);
+      lines.forEach((line, n) => ctx.fillText(line, CW / 2, PANEL_TOP + 130 - (lines.length - 1) * 22 + n * 44));
+    } else if (room.furniture[state.slot]) {
+      drawSellPanel(room.furniture[state.slot]);
+    } else {
+      FURNITURE.forEach((item, k) => drawCard(k, item));
+    }
+    drawZoomHand(room);
+    ctx.direction = "ltr";
+    ctx.textAlign = "center";
+  }
+
+  // Dashed "+" frames on empty slots, a pulsing frame on the selected one, sparkles after a purchase.
+  function drawSlots(room) {
+    for (let s = 0; s < SLOTS; s++) {
+      const r = slotRect(s);
+      const selected = s === state.slot;
+      if (!room.furniture[s]) {
+        ctx.fillStyle = "rgba(255,255,255,0.18)";
+        ctx.fillRect(r.x + 8, r.y + 8, r.w - 16, r.h - 16);
+        ctx.fillStyle = C.white;
+        for (let x = r.x + 8; x < r.x + r.w - 8; x += 24) { ctx.fillRect(x, r.y + 8, 12, 5); ctx.fillRect(x, r.y + r.h - 13, 12, 5); }
+        for (let y = r.y + 8; y < r.y + r.h - 8; y += 24) { ctx.fillRect(r.x + 8, y, 5, 12); ctx.fillRect(r.x + r.w - 13, y, 5, 12); }
+        const cx = r.x + r.w / 2;
+        const cy = r.y + r.h / 2;
+        ctx.fillStyle = C.ink; ctx.fillRect(cx - 32, cy - 32, 64, 64);
+        ctx.fillStyle = selected ? C.yellow : C.green; ctx.fillRect(cx - 28, cy - 28, 56, 56);
+        ctx.fillStyle = C.white; ctx.fillRect(cx - 18, cy - 5, 36, 10); ctx.fillRect(cx - 5, cy - 18, 10, 36);
+      }
+      if (selected) {
+        const k = 6 + (Math.floor(state.time * 6) % 2) * 4;
+        ctx.fillStyle = C.yellow;
+        ctx.fillRect(r.x - k, r.y - k, r.w + 2 * k, 6); ctx.fillRect(r.x - k, r.y + r.h + k - 6, r.w + 2 * k, 6);
+        ctx.fillRect(r.x - k, r.y - k, 6, r.h + 2 * k); ctx.fillRect(r.x + r.w + k - 6, r.y - k, 6, r.h + 2 * k);
+      }
+    }
+    if (state.slotFx) {
+      const r = slotRect(state.slotFx.slot);
+      const k = 1 - state.slotFx.life / 0.6;
+      ctx.fillStyle = C.yellow;
+      for (let n = 0; n < 10; n++) {
+        const a = (n / 10) * Math.PI * 2;
+        const d = 60 + k * 110;
+        ctx.fillRect(Math.round(r.x + r.w / 2 + Math.cos(a) * d) - 6, Math.round(r.y + r.h / 2 + Math.sin(a) * d) - 6, 12, 12);
+      }
+    }
+  }
+
+  // Strip under the zoomed room: rent, the wishes its furniture covers, the tenant, their wish and mood.
+  function drawRoomInfo(room) {
+    pixelPanel(INFO.x, INFO.y, INFO.w, INFO.h, C.cream);
+    const y = INFO.y + INFO.h / 2;
     ctx.direction = "ltr";
     ctx.textAlign = "left";
-    ctx.font = uiFont(44, "900");
+    ctx.font = uiFont(42, "900");
     ctx.fillStyle = C.woodDark;
-    drawIcon(sprites.wishes[room.tags[0]], 48, y - 25, 49);
-    drawIcon(sprites.coins[0], 112, y - 27, 54);
-    ctx.fillText(String(roomRent(room, cfg)), 174, y + 2);
+    drawIcon(sprites.coins[0], 34, y - 24, 45);
+    ctx.fillText(String(roomRent(room, cfg)), 86, y + 2);
+    roomTags(room).slice(0, 3).forEach((tag, k) => drawIcon(sprites.wishes[tag], 160 + k * 48, y - 21, 42));
     const tenant = room.tenant;
     if (tenant) {
-      ctx.drawImage(sprites.tenants[tenant.type][tenant.look][0], 270, y - 54, TENANT_W * 6, TENANT_H * 6);
-      drawIcon(sprites.wishes[tenant.wish], 368, y - 25, 49);
-      ctx.fillStyle = room.tags.includes(tenant.wish) ? C.green : C.creamDark;
-      ctx.fillRect(368, y + 32, 49, 8);
+      ctx.drawImage(sprites.tenants[tenant.type][tenant.look][0], 320, y - 34, TENANT_W * 4, TENANT_H * 4);
+      drawIcon(sprites.wishes[tenant.wish], 384, y - 26, 42);
+      ctx.fillStyle = roomTags(room).includes(tenant.wish) ? C.green : C.red;
+      ctx.fillRect(384, y + 22, 42, 7);
       for (let h = 0; h < 5; h++) {
         ctx.fillStyle = h < tenant.mood ? C.red : C.creamDark;
-        const hx = 450 + h * 44;
+        const hx = 458 + h * 44;
         ctx.fillRect(hx, y - 16, 14, 6); ctx.fillRect(hx + 18, y - 16, 14, 6);
         ctx.fillRect(hx - 2, y - 10, 36, 14); ctx.fillRect(hx + 4, y + 4, 24, 6); ctx.fillRect(hx + 10, y + 10, 12, 6);
       }
     }
     ctx.textAlign = "center";
+  }
+
+  function drawCard(k, item) {
+    const r = cardRect(k);
+    const afford = state.coins >= item.price;
+    const shake = state.shopShake && state.shopShake.id === item.id ? Math.round(Math.sin(state.time * 70) * 6) : 0;
+    const x = r.x + shake;
+    ctx.globalAlpha = afford ? 1 : 0.55;
+    pixelPanel(x, r.y, r.w, r.h, afford ? C.white : C.creamDark);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.textAlign = "center";
+    ctx.fillStyle = C.ink;
+    fitFont(itemName(item.id), r.w - 20, 21, "800");
+    ctx.fillText(itemName(item.id), x + r.w / 2, r.y + 22);
+    ctx.direction = "ltr";
+    ctx.drawImage(sprites.furniture[item.id], x + 10, r.y + 38, FURN_W * 2, FURN_H * 2);
+    ctx.textAlign = "left";
+    drawIcon(sprites.coins[0], x + 64, r.y + 40, 27);
+    ctx.font = uiFont(30, "900");
+    ctx.fillStyle = afford ? C.woodDark : C.red;
+    ctx.fillText(String(item.price), x + 96, r.y + 55);
+    let tx = x + 64;
+    if (item.tag) { drawIcon(sprites.wishes[item.tag], tx, r.y + 74, 24); tx += 30; }
+    ctx.font = uiFont(24, "900");
+    ctx.fillStyle = C.green;
+    ctx.fillText("+" + Math.round(item.appeal * cfg.rentPerAppeal), tx, r.y + 87);
+    ctx.textAlign = "center";
+    ctx.globalAlpha = 1;
+  }
+
+  function drawSellPanel(id) {
+    const item = furnitureById(id);
+    const top = PANEL_TOP + 8;
+    ctx.drawImage(sprites.furniture[id], 54, top + 44, FURN_W * 5, FURN_H * 5);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.fillStyle = C.ink;
+    fitFont(itemName(id), 220, 38, "900");
+    ctx.fillText(itemName(id), 296, top + 86);
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
+    let tx = 216;
+    if (item.tag) { drawIcon(sprites.wishes[item.tag], tx, top + 132, 42); tx += 54; }
+    ctx.font = uiFont(34, "900");
+    ctx.fillStyle = C.green;
+    ctx.fillText("+" + Math.round(item.appeal * cfg.rentPerAppeal), tx, top + 155);
+    ctx.textAlign = "center";
+    const b = SELL_BTN;
+    pixelPanel(b.x, b.y + 8, b.w, b.h, C.brickDark);
+    pixelPanel(b.x, b.y, b.w, b.h, C.yellow);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.fillStyle = C.ink;
+    const label = t("sell", { n: Math.floor(item.price * cfg.sellRatio) });
+    fitFont(label, b.w - 40, 40, "900");
+    ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 2);
+  }
+
+  // First-time hint inside the zoom view: point at an empty slot, then at the cheapest card.
+  function drawZoomHand(room) {
+    if (state.ftue !== "shop") return;
+    let target = null;
+    if (state.slot >= 0 && !room.furniture[state.slot]) {
+      const r = cardRect(0);
+      target = { x: r.x + r.w / 2, y: r.y + r.h / 2 + 10 };
+    } else {
+      const s = room.furniture.findIndex((id) => !id);
+      if (s < 0) return;
+      const r = slotRect(s);
+      target = { x: r.x + r.w / 2, y: r.y + r.h / 2 + 10 };
+    }
+    drawHand(ctx, Math.round(target.x), Math.round(target.y + Math.sin(state.time * 8) * 8), 4);
   }
 
   function drawUi() {
@@ -1008,7 +1281,10 @@ function createGame(mode) {
     state.rooms[0].tenant = { ...firstTenant(), mood: 4, rx: 40, ry: 58, tx: 40, ty: 58, dir: 1, walkT: 0, pause: 99, happy: 0 };
     state.rooms[1].tenant = { id: 9, type: "chef", budget: 14, wish: "green", look: 1, mood: 4, rx: 40, ry: 66, tx: 40, ty: 66, dir: -1, walkT: 0, pause: 99, happy: 0 };
     state.rooms[1].coin = { value: 3, age: 0 };
-    state.queue = [makeTenant(rng, 1), makeTenant(rng, 2)];
+    state.rooms[0].furniture = ["bed", "tv", null, "plant"];
+    state.rooms[1].furniture = ["plant", "kitchen", "bookshelf", null];
+    const bonus = budgetBonus(state.rooms, cfg);
+    state.queue = [makeTenant(rng, 1, bonus), makeTenant(rng, 2, bonus)];
     state.queue.forEach((q, i) => { q.slot = i; q.x = QUEUE_X[i]; q.walk = 0; });
     state.coins = 12;
     state.ftue = "done";
@@ -1044,6 +1320,8 @@ function createGame(mode) {
     lang: () => lang,
     start: startGame,
     collect: tryCollect,
+    buy: tryBuy,
+    sell: trySell,
     step: (seconds) => { for (let s = 0; s < seconds; s += 0.1) update(0.1); }
   };
 

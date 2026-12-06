@@ -17,11 +17,23 @@ drag each one into a room they like, then tap the rent coins that pop out before
 - FTUE: the first tenant is a sure perfect match for room 1 with a pointing hand, then a coin tip.
 - Loading screen, themed menu, language auto-detect (en, id, ar, es, fr; fallback en).
 
+## Stage 2: furniture shop (in the zoom view)
+- Rooms are empty themed spaces (cozy / green / quiet look) with 4 furniture slots; each starts
+  with one item. Rent = base 8 + 2 x total appeal; a room's wishes = the tags of its furniture.
+- In the zoom view tap a "+" slot to open the shop (8 cards: plant 6, bed 10, bookshelf 15, TV 20,
+  pet house 20, air con 25, mini kitchen 30, piano 40). Cards show price, wish tag and rent gain;
+  cards you cannot afford are greyed and shake. Buying the item a tenant wishes for lifts their
+  mood to 4 hearts ("Wish granted!").
+- Tap a furnished slot to sell it back for half its price (a tenant who loses their wish drops to 3 hearts).
+- Tenant budgets grow with the building: +2 per point of average appeal of open rooms.
+- FTUE continues after the first coin: hand on room 1, then on an empty slot, then on the plant card.
+
 ## Controls
 - Mobile / mouse: drag tenants (dragging over a floor tab switches floor), tap coins, rooms and tabs.
 - Keyboard: 1-4 send the first waiting tenant to that room on the shown floor (or unlock / zoom it),
-  Up / Down (PageUp / PageDown) switch floor, C collects all coins, Esc closes the zoom,
-  Enter / Space starts from the menu.
+  Up / Down (PageUp / PageDown) switch floor, C collects all coins, Enter / Space starts from the menu.
+- Zoom view: 1-4 pick a slot; with an empty slot picked, 1-8 buy that shop card; Delete / Backspace / S
+  sells the picked item; Esc deselects, then closes the zoom.
 
 ## Files
 - `game.js` main loop, input, rendering. `src/logic.js` pure rules, `src/config.js` tunables

@@ -11,6 +11,8 @@ export const PARAMS = {
   rentBase: { def: 8, min: 1, max: 40, step: 1, label: "Base rent" },
   rentPerAppeal: { def: 2, min: 0, max: 10, step: 1, label: "Rent per appeal" },
   unlockCost: { def: 30, min: 0, max: 200, step: 5, label: "Unlock room cost" },
+  sellRatio: { def: 0.5, min: 0, max: 1, step: 0.05, label: "Furniture sell-back share" },
+  budgetPerAppeal: { def: 2, min: 0, max: 6, step: 1, label: "Tenant budget per avg appeal" },
   moodGreen: { def: 4, min: 1, max: 5, step: 1, label: "Mood on perfect match" },
   moodYellow: { def: 3, min: 1, max: 5, step: 1, label: "Mood on plain match" }
 };

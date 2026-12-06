@@ -1,4 +1,4 @@
-// Pure rules of Pixel Landlord (no DOM): tenants, rooms, matching, rent coins.
+// Pure rules of Pixel Landlord (no DOM): tenants, rooms, furniture, matching, rent coins.
 // Unit-tested in tests/logic.test.mjs.
 
 export const WISHES = ["quiet", "pet", "kitchen", "music", "green", "cozy"];
@@ -13,22 +13,97 @@ export const TENANT_TYPES = [
   { id: "gamer", budget: [9, 15] }
 ];
 
-// Stage 1 building: ground floor (two open rooms, one locked) and a locked second floor.
-// Each room has a built-in wish tag; unlockMult scales the unlock price.
+// Furniture: each item adds appeal (raises rent) and may carry a wish tag. Rooms have 4 slots.
+export const SLOTS = 4;
+export const FURNITURE = [
+  { id: "plant", price: 6, appeal: 1, tag: "green" },
+  { id: "bed", price: 10, appeal: 1, tag: "cozy" },
+  { id: "bookshelf", price: 15, appeal: 2, tag: "quiet" },
+  { id: "tv", price: 20, appeal: 3, tag: null },
+  { id: "pethouse", price: 20, appeal: 2, tag: "pet" },
+  { id: "ac", price: 25, appeal: 3, tag: "quiet" },
+  { id: "kitchen", price: 30, appeal: 4, tag: "kitchen" },
+  { id: "piano", price: 40, appeal: 5, tag: "music" }
+];
+
+export function furnitureById(id) {
+  return FURNITURE.find((item) => item.id === id) || null;
+}
+
+// The building: ground floor (two open rooms, two locked) and a locked second floor.
+// theme is only the look (wallpaper, floor); wishes come from furniture. Every room starts with one item.
+// unlockMult scales the unlock price.
 export function startingRooms() {
-  const room = (id, open, appeal, tag, unlockMult) => ({ id, open, appeal, tags: [tag], unlockMult, tenant: null, coin: null, coinTimer: 0 });
+  const room = (id, open, theme, starter, unlockMult) => ({
+    id, open, theme, unlockMult, furniture: [starter, null, null, null], tenant: null, coin: null, coinTimer: 0
+  });
   return [
-    room(0, true, 0, "cozy", 0),
-    room(1, true, 1, "green", 0),
-    room(2, false, 2, "quiet", 1),
-    room(3, false, 2, "green", 2),
-    room(4, false, 2, "cozy", 3),
-    room(5, false, 3, "quiet", 4)
+    room(0, true, "cozy", "bed", 0),
+    room(1, true, "green", "plant", 0),
+    room(2, false, "quiet", "bookshelf", 1),
+    room(3, false, "green", "plant", 2),
+    room(4, false, "cozy", "bed", 3),
+    room(5, false, "quiet", "bookshelf", 4)
   ];
+}
+
+export function roomAppeal(room) {
+  let total = 0;
+  for (const id of room.furniture) {
+    const item = furnitureById(id);
+    if (item) total += item.appeal;
+  }
+  return total;
+}
+
+export function roomTags(room) {
+  const tags = [];
+  for (const id of room.furniture) {
+    const item = furnitureById(id);
+    if (item && item.tag && !tags.includes(item.tag)) tags.push(item.tag);
+  }
+  return tags;
 }
 
 export function roomUnlockCost(room, cfg) {
   return Math.max(0, Math.round(cfg.unlockCost * (room.unlockMult || 1)));
+}
+
+// Richer tenants come as the building gets nicer: budget bonus from the average appeal of open rooms.
+export function budgetBonus(rooms, cfg) {
+  const open = rooms.filter((room) => room.open);
+  if (!open.length) return 0;
+  const average = open.reduce((sum, room) => sum + roomAppeal(room), 0) / open.length;
+  return Math.max(0, Math.round(cfg.budgetPerAppeal * Math.floor(average)));
+}
+
+// Puts an item in an empty slot. Returns { ok, coins, reason, wishMet }.
+// reason: "locked" | "slot" | "item" | "coins". wishMet: the tenant living there got their wish.
+export function placeFurniture(room, slot, itemId, coins, cfg) {
+  const item = furnitureById(itemId);
+  if (!room || !room.open) return { ok: false, coins, reason: "locked", wishMet: false };
+  if (!item) return { ok: false, coins, reason: "item", wishMet: false };
+  if (slot < 0 || slot >= SLOTS || room.furniture[slot]) return { ok: false, coins, reason: "slot", wishMet: false };
+  if (coins < item.price) return { ok: false, coins, reason: "coins", wishMet: false };
+  const hadWish = room.tenant ? roomTags(room).includes(room.tenant.wish) : true;
+  room.furniture[slot] = item.id;
+  let wishMet = false;
+  if (room.tenant && !hadWish && item.tag === room.tenant.wish) {
+    room.tenant.mood = Math.max(room.tenant.mood, cfg.moodGreen);
+    wishMet = true;
+  }
+  return { ok: true, coins: coins - item.price, reason: null, wishMet };
+}
+
+// Removes an item for a share of its price. A tenant who loses their wish drops to plain-match mood.
+export function sellFurniture(room, slot, cfg) {
+  const item = room && furnitureById(room.furniture[slot]);
+  if (!item) return { ok: false, refund: 0 };
+  room.furniture[slot] = null;
+  if (room.tenant && !roomTags(room).includes(room.tenant.wish)) {
+    room.tenant.mood = Math.min(room.tenant.mood, cfg.moodYellow);
+  }
+  return { ok: true, refund: Math.floor(item.price * cfg.sellRatio) };
 }
 
 export function makeRng(seed) {
@@ -43,7 +118,7 @@ export function makeRng(seed) {
 }
 
 export function roomRent(room, cfg) {
-  return Math.max(1, Math.round(cfg.rentBase + room.appeal * cfg.rentPerAppeal));
+  return Math.max(1, Math.round(cfg.rentBase + roomAppeal(room) * cfg.rentPerAppeal));
 }
 
 // "none": cannot take anyone (locked or taken). "red": rent above budget (drop refused).
@@ -51,7 +126,7 @@ export function roomRent(room, cfg) {
 export function matchRoom(tenant, room, cfg) {
   if (!room || !room.open || room.tenant) return "none";
   if (roomRent(room, cfg) > tenant.budget) return "red";
-  return room.tags.includes(tenant.wish) ? "green" : "yellow";
+  return roomTags(room).includes(tenant.wish) ? "green" : "yellow";
 }
 
 // Coins in one rent pop: a share of the rent, at least 1.
@@ -64,13 +139,14 @@ export function autoCollectValue(value, ratio) {
   return Math.max(0, Math.floor(value * ratio));
 }
 
-export function makeTenant(rng, id) {
+// bonus: extra budget from budgetBonus(), so nicer buildings attract richer tenants.
+export function makeTenant(rng, id, bonus = 0) {
   const type = TENANT_TYPES[Math.floor(rng() * TENANT_TYPES.length)];
   const [low, high] = type.budget;
   return {
     id,
     type: type.id,
-    budget: low + Math.floor(rng() * (high - low + 1)),
+    budget: low + Math.floor(rng() * (high - low + 1)) + bonus,
     wish: WISHES[Math.floor(rng() * WISHES.length)],
     look: Math.floor(rng() * 3)
   };
