@@ -1,0 +1,615 @@
+// Gameplay: day (work + build), night (spirits vs turrets), dawn, game over.
+import { S, hap } from './state.js';
+import { CFG } from './config.js';
+import { t } from './i18n.js';
+import { SFX, playMusic } from './audio.js';
+import { makeRng } from './logic/rng.js';
+import {
+  SPIRITS, DEFENSES, TURRET_UNLOCK, SUPPORT_UNLOCK, TURRET_MAX, SUPPORT_MAX, DEFENSE_MAX, ITEM_PRICE, ITEM_MAX,
+  levelCost, defenseMaxHp, turretStats, supportEffect, hpMult, buildNightQueue, spawnInterval,
+  pickTarget, workGrade, workPay, runScore, repairCost,
+} from './logic/rules.js';
+import { DEF_GEOM, ROOM_R, HALL_L, TURRET_POS, SUPPORT_POS, DESK_SPOT, BED_SPOT, IDLE_SPOT, SPAWN_Y } from './scene.js';
+import { persist } from './persist.js';
+
+export const RING_MAX = 70, RING_TARGET = 22;
+let rng = makeRng(Date.now() & 0xffffffff);
+
+/* ---------------- run lifecycle ---------------- */
+function blankRun() {
+  const defs = {};
+  for (const k of DEFENSES) defs[k] = { lvl: 1, hp: defenseMaxHp(k, 1) };
+  return { day: 1, coins: CFG.startCoins, banished: 0, courage: CFG.courageMax, retryUsed: false,
+    turrets: [null, null, null], supports: [null, null, null], defs, items: [] };
+}
+
+function fromSnap(snap) {
+  const r = JSON.parse(JSON.stringify(snap));
+  const run = {
+    day: r.day, coins: r.coins, banished: r.banished, courage: Math.min(CFG.courageMax, r.courage), retryUsed: r.retryUsed,
+    turrets: r.turrets.map((x) => (x ? { ...x, cd: 0, kick: 0, beam: [] } : null)),
+    supports: r.supports.map((x) => (x ? { ...x } : null)),
+    defs: {}, items: r.items.slice(),
+    phase: 'day', dayT: 0, working: false, ringP: 0, combo: 0, workHits: 0,
+    kid: { x: IDLE_SPOT[0], y: IDLE_SPOT[1], tx: IDLE_SPOT[0], ty: IDLE_SPOT[1], pose: 'idle', face: 0 },
+    spirits: [], queue: [], spawnT: 0, battery: 100, flashCd: 0, projectiles: [], pulses: [], salt: [],
+    nightK: 0, sunriseT: 0, earned: 0, banishedNight: 0, flashed: 0, panel: null, selItem: null,
+    ftue: !S.save.ftueDone && S.save.settings.tips, freeBuild: false, dawnSnap: null, gradeFx: null,
+  };
+  for (const k of DEFENSES) run.defs[k] = { lvl: r.defs[k].lvl, hp: r.defs[k].hp, broken: r.defs[k].hp <= 0, flash: 0, shield: 0, repairCd: 0, hitT: 0 };
+  run.freeBuild = run.ftue && run.day === 1 && !run.turrets[0];
+  return run;
+}
+
+export function snapshot(run) {
+  const defs = {};
+  for (const k of DEFENSES) defs[k] = { lvl: run.defs[k].lvl, hp: Math.round(run.defs[k].hp) };
+  return {
+    day: run.day, coins: Math.floor(run.coins), banished: run.banished, courage: Math.round(run.courage), retryUsed: run.retryUsed,
+    turrets: run.turrets.map((x) => (x ? { type: x.type, lvl: x.lvl, spent: x.spent } : null)),
+    supports: run.supports.map((x) => (x ? { type: x.type, lvl: x.lvl, spent: x.spent } : null)),
+    defs, items: run.items.slice(),
+  };
+}
+
+export function newRun() { startRunFrom(blankRun()); }
+export function continueRun() { if (S.save.run) startRunFrom(S.save.run); else newRun(); }
+
+function startRunFrom(snap) {
+  S.run = fromSnap(snap);
+  S.screen = 'game'; S.overlay = null;
+  S.particles.length = 0; S.floaters.length = 0; S.toasts.length = 0;
+  startDay();
+}
+
+function startDay() {
+  const r = S.run;
+  r.phase = 'day';
+  r.dayT = r.ftue && r.day === 1 ? CFG.ftueDayLength : CFG.dayLength;
+  r.working = false; r.ringP = 0; r.combo = 0;
+  r.kid.tx = IDLE_SPOT[0]; r.kid.ty = IDLE_SPOT[1]; r.kid.pose = 'idle';
+  r.courage = CFG.courageMax;
+  r.battery = 100; r.selItem = null; r.panel = null; r.flashFx = null;
+  r.spirits.length = 0; r.projectiles.length = 0; r.pulses.length = 0; r.salt.length = 0;
+  for (const k of DEFENSES) { const d = r.defs[k]; d.flash = 0; d.shield = 0; }
+  r.dawnSnap = snapshot(r);
+  S.save.run = r.dawnSnap;
+  persist();
+  playMusic('day');
+  toast(t('day', { n: r.day }), '#ffd43b');
+}
+
+export function startNight(early) {
+  const r = S.run;
+  if (r.phase !== 'day') return;
+  if (early && r.dayT > 0) {
+    const bonus = Math.floor(r.dayT * CFG.earlyBonusPerSec);
+    if (bonus > 0) { r.coins += bonus; floater(360, 1000, '+' + bonus, '#ffd43b'); }
+  }
+  r.phase = 'night'; r.panel = null; r.working = false;
+  r.kid.tx = IDLE_SPOT[0]; r.kid.ty = IDLE_SPOT[1];
+  r.queue = buildNightQueue(r.day, CFG, rng, r.ftue);
+  r.spawnT = 1.2; r.earned = 0; r.banishedNight = 0;
+  playMusic('night'); SFX.night();
+  toast(t('night', { n: r.day }), '#b197fc');
+  hap('warning');
+}
+
+function endNight() {
+  const r = S.run;
+  r.phase = 'dawn';
+  for (const k of DEFENSES) { const d = r.defs[k]; if (d.broken || d.hp <= 0) { d.broken = false; d.hp = Math.ceil(defenseMaxHp(k, d.lvl) * 0.3); } }
+  if (r.ftue && r.day === 1) { S.save.ftueDone = true; }
+  S.save.bestNights = Math.max(S.save.bestNights, r.day);
+  S.save.run = { ...snapshot(r), day: r.day + 1, courage: CFG.courageMax };
+  persist();
+  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned };
+  SFX.dawn(); hap('success');
+}
+
+export function continueAfterDawn() {
+  const r = S.run;
+  if (!r || r.phase !== 'dawn') return;
+  S.overlay = null;
+  r.day += 1;
+  startDay();
+}
+
+function gameOver() {
+  const r = S.run;
+  r.phase = 'over';
+  r.working = false;
+  const nights = r.day - 1;
+  const score = runScore(nights, r.banished);
+  const newBest = score > S.save.best;
+  S.save.best = Math.max(S.save.best, score);
+  S.save.bestNights = Math.max(S.save.bestNights, nights);
+  S.save.run = null;
+  S.overlay = { type: 'over', nights, score, newBest, rank: null, canRetry: !r.retryUsed && !!r.dawnSnap };
+  persist();
+  SFX.over(); hap('error');
+  playMusic('menu');
+  const ov = S.overlay;
+  try {
+    Promise.resolve(lib.addPlayerScoreToLeaderboard(score, 10)).then((res) => { if (res && ov) ov.rank = res.userRank; S.lb = null; }).catch(() => {});
+  } catch (e) { /* not saved / not signed in */ }
+}
+
+export function retryFromDawn() {
+  const r = S.run;
+  if (!r || !r.dawnSnap || r.retryUsed) return;
+  const snap = { ...r.dawnSnap, retryUsed: true };
+  startRunFrom(snap);
+}
+
+export function abandonToMenu() {
+  // the run stays saved at its last dawn; return to the menu
+  S.screen = 'menu'; S.overlay = null; S.run = null;
+  playMusic('menu');
+}
+
+/* ---------------- helpers ---------------- */
+export function toast(text, col) { S.toasts.push({ text, col: col || '#fff', t: 1.6 }); if (S.toasts.length > 3) S.toasts.shift(); }
+export function floater(x, y, text, col, size) { S.floaters.push({ x, y, text, col: col || '#fff', t: 1, size: size || 30 }); if (S.floaters.length > 24) S.floaters.shift(); }
+export function burst(x, y, col, n, spd) {
+  const room = S.maxParticles - S.particles.length;
+  n = Math.min(n, room);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = (spd || 160) * (0.4 + Math.random() * 0.8);
+    S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.5 + Math.random() * 0.4, max: 0.9, col, r: 3 + Math.random() * 4 });
+  }
+}
+
+export function supportLevel(type) {
+  const s = S.run.supports.find((x) => x && x.type === type);
+  return s ? s.lvl : 0;
+}
+const supportVal = (type) => { const L = supportLevel(type); return L ? supportEffect(type, L) : 0; };
+
+export function isTurretUnlocked(i) { return S.run.day >= TURRET_UNLOCK[i]; }
+export function isSupportUnlocked(i) { return S.run.day >= SUPPORT_UNLOCK[i]; }
+
+export function turretUpgradeCost(lvl) { return levelCost(CFG.turretUpgradeBase, CFG.turretUpgradeGrowth, lvl + 1); }
+export function supportUpgradeCost(lvl) { return levelCost(CFG.supportUpgradeBase, CFG.supportUpgradeGrowth, lvl + 1); }
+export function defenseUpgradeCost(lvl) { return levelCost(CFG.defenseUpgradeBase, CFG.defenseUpgradeGrowth, lvl + 1); }
+
+function pay(cost) {
+  const r = S.run;
+  if (r.coins < cost) { toast(t('notEnough'), '#ff8787'); SFX.error(); hap('error'); return false; }
+  r.coins -= cost; return true;
+}
+
+/* ---------------- day actions ---------------- */
+export function workTap() {
+  const r = S.run;
+  if (!r || r.phase !== 'day' || r.panel) return;
+  if (!r.working) {
+    r.working = true; r.ringP = 0; r.combo = 0;
+    r.kid.tx = DESK_SPOT[0]; r.kid.ty = DESK_SPOT[1];
+    SFX.tap();
+    return;
+  }
+  if (!kidAtDesk()) return;
+  const ringR = RING_MAX * (1 - r.ringP);
+  const grade = workGrade(ringR, RING_TARGET);
+  r.ringP = 0;
+  if (grade === 'miss') { r.combo = 0; SFX.miss(); r.gradeFx = { g: 'miss', t: 0.7 }; return; }
+  const gain = workPay(grade, r.combo, CFG, supportVal('cat'));
+  r.combo += 1; r.workHits += 1;
+  r.coins += gain;
+  r.gradeFx = { g: grade, t: 0.7 };
+  floater(DESK_SPOT[0] + 40, DESK_SPOT[1] - 90, '+' + gain, '#ffd43b');
+  burst(360, 1085, '#ffd43b', grade === 'perfect' ? 12 : 5, 220);
+  if (grade === 'perfect') { SFX.perfect(); hap({ intensity: 0.5, sharpness: 0.9 }); } else SFX.coin();
+}
+
+function kidAtDesk() { const k = S.run.kid; return Math.hypot(k.x - DESK_SPOT[0], k.y - DESK_SPOT[1]) < 4; }
+
+export function openPanel(kind, i) {
+  const r = S.run;
+  if (!r || r.phase !== 'day') return;
+  if (kind === 'turret' && !isTurretUnlocked(i)) { toast(t('locked', { n: TURRET_UNLOCK[i] }), '#e5dbff'); SFX.error(); return; }
+  if (kind === 'support' && !isSupportUnlocked(i)) { toast(t('locked', { n: SUPPORT_UNLOCK[i] }), '#e5dbff'); SFX.error(); return; }
+  r.panel = { kind, i };
+  SFX.tap();
+}
+export function closePanel() { if (S.run) S.run.panel = null; }
+
+export function buildTurret(i, type) {
+  const r = S.run;
+  if (r.turrets[i]) return;
+  const free = r.freeBuild && i === 0;
+  const cost = free ? 0 : CFG.turretBuildCost;
+  if (!pay(cost)) return;
+  r.freeBuild = false;
+  r.turrets[i] = { type, lvl: 1, spent: CFG.turretBuildCost, cd: 0, kick: 0, beam: [] };
+  r.panel = null;
+  built(TURRET_POS[i]);
+}
+
+export function upgradeTurret(i) {
+  const tu = S.run.turrets[i];
+  if (!tu || tu.lvl >= TURRET_MAX) return;
+  const cost = turretUpgradeCost(tu.lvl);
+  if (!pay(cost)) return;
+  tu.lvl += 1; tu.spent += cost;
+  built(TURRET_POS[i], tu.lvl === 5 || tu.lvl === 10);
+}
+
+export function sellTurret(i) {
+  const tu = S.run.turrets[i];
+  if (!tu) return;
+  const refund = Math.floor(tu.spent * 0.5);
+  S.run.coins += refund; S.run.turrets[i] = null; S.run.panel = null;
+  floater(TURRET_POS[i][0], TURRET_POS[i][1] - 40, '+' + refund, '#ffd43b'); SFX.coin();
+}
+
+export function buildSupport(i, type) {
+  const r = S.run;
+  if (r.supports[i] || r.supports.some((x) => x && x.type === type)) return;
+  if (!pay(CFG.supportBuildCost)) return;
+  r.supports[i] = { type, lvl: 1, spent: CFG.supportBuildCost };
+  r.panel = null;
+  built(SUPPORT_POS[i]);
+}
+
+export function upgradeSupport(i) {
+  const sp = S.run.supports[i];
+  if (!sp || sp.lvl >= SUPPORT_MAX) return;
+  const cost = supportUpgradeCost(sp.lvl);
+  if (!pay(cost)) return;
+  sp.lvl += 1; sp.spent += cost;
+  built(SUPPORT_POS[i], sp.lvl === SUPPORT_MAX);
+}
+
+export function sellSupport(i) {
+  const sp = S.run.supports[i];
+  if (!sp) return;
+  const refund = Math.floor(sp.spent * 0.5);
+  S.run.coins += refund; S.run.supports[i] = null; S.run.panel = null;
+  floater(SUPPORT_POS[i][0], SUPPORT_POS[i][1] - 40, '+' + refund, '#ffd43b'); SFX.coin();
+}
+
+export function upgradeDefense(k) {
+  const d = S.run.defs[k];
+  if (d.lvl >= DEFENSE_MAX) return;
+  const cost = defenseUpgradeCost(d.lvl);
+  if (!pay(cost)) return;
+  const before = defenseMaxHp(k, d.lvl);
+  d.lvl += 1;
+  d.hp = Math.min(defenseMaxHp(k, d.lvl), d.hp + (defenseMaxHp(k, d.lvl) - before));
+  const g = DEF_GEOM[k];
+  built([HALL_L, (g.y0 + g.y1) / 2]);
+}
+
+export function repairDefenseCost(k) { const d = S.run.defs[k]; return repairCost(defenseMaxHp(k, d.lvl) - d.hp); }
+export function repairAllCost() { return DEFENSES.reduce((s, k) => s + repairDefenseCost(k), 0); }
+
+export function repairDefense(k) {
+  const cost = repairDefenseCost(k);
+  if (cost <= 0 || !pay(cost)) return;
+  const d = S.run.defs[k]; d.hp = defenseMaxHp(k, d.lvl); d.broken = false;
+  SFX.repair(); hap('tap');
+  const g = DEF_GEOM[k]; burst(HALL_L, (g.y0 + g.y1) / 2, '#c8875a', 8);
+}
+
+export function repairAll() {
+  const cost = repairAllCost();
+  if (cost <= 0 || !pay(cost)) return;
+  for (const k of DEFENSES) { const d = S.run.defs[k]; d.hp = defenseMaxHp(k, d.lvl); d.broken = false; }
+  SFX.repair(); hap('tap');
+}
+
+export function buyItem(type) {
+  const r = S.run;
+  if (r.items.length >= ITEM_MAX) { toast(t('bagFull'), '#ff8787'); SFX.error(); return; }
+  if (!pay(ITEM_PRICE[type])) return;
+  r.items.push(type); SFX.coin(); hap('tap');
+}
+
+function built(pos, big) {
+  SFX.build(); hap(big ? 'success' : 'tap');
+  burst(pos[0], pos[1], '#ffd43b', big ? 22 : 12, 200);
+  burst(pos[0], pos[1], '#fff', 8, 140);
+}
+
+/* ---------------- night actions ---------------- */
+export function flashAt(x, y) {
+  const r = S.run;
+  if (!r || r.phase !== 'night') return false;
+  let best = null, bd = 1e9;
+  for (const s of r.spirits) {
+    if (s.dead) continue;
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (d < s.r + 30 && d < bd) { bd = d; best = s; }
+  }
+  if (!best) return false;
+  flashSpirit(best);
+  return true;
+}
+
+export function flashNearest() {
+  const r = S.run;
+  if (!r || r.phase !== 'night') return;
+  let best = null, bs = -1e9;
+  for (const s of r.spirits) {
+    if (s.dead) continue;
+    const sc = (s.inside ? 10000 : 0) + (s.state === 'attack' ? 5000 : 0) + s.y - Math.abs(s.x - HALL_L) * 0.5;
+    if (sc > bs) { bs = sc; best = s; }
+  }
+  if (best) flashSpirit(best);
+}
+
+function flashSpirit(s) {
+  const r = S.run;
+  if (s.inside) {
+    s.taps += 1; s.hit = 0.15; SFX.flash(); hap('tap');
+    burst(s.x, s.y, '#fff3bf', 5, 120);
+    if (s.taps >= 2) killSpirit(s);
+    r.flashed += 1;
+    return;
+  }
+  if (r.flashCd > 0 || r.battery < CFG.flash.cost) { if (r.battery < CFG.flash.cost) SFX.error(); return; }
+  r.flashCd = CFG.flash.cooldown;
+  r.battery -= CFG.flash.cost;
+  r.flashed += 1;
+  r.flashFx = { x: s.x, y: s.y, t: 0.18 };
+  SFX.flash(); hap('tap');
+  damage(s, CFG.flash.damage);
+}
+
+export function useItem(idx, x, y) {
+  const r = S.run;
+  const type = r.items[idx];
+  if (!type) return false;
+  if (type === 'battery') { r.battery = 100; consume(idx); SFX.build(); return true; }
+  if (type === 'salt') {
+    if (x < HALL_L || y < 110 || y > 990) return false;
+    r.salt.push({ x, y, r: 95, t: 5 }); consume(idx); SFX.repair(); burst(x, y, '#fff', 14, 160); hap('thud');
+    return true;
+  }
+  const k = DEFENSES.find((kk) => { const g = DEF_GEOM[kk]; return x >= ROOM_R - 40 && x <= HALL_L + 70 && y >= g.y0 - 24 && y <= g.y1 + 10; });
+  if (!k) return false;
+  const d = r.defs[k];
+  if (type === 'charm') { d.shield = 5; }
+  else if (type === 'plank') { d.hp = Math.min(defenseMaxHp(k, d.lvl), d.hp + 40); d.broken = false; }
+  consume(idx); SFX.repair(); hap('tap');
+  const g = DEF_GEOM[k]; burst(HALL_L, (g.y0 + g.y1) / 2, type === 'charm' ? '#ffe066' : '#c8875a', 12);
+  return true;
+}
+
+function consume(idx) { S.run.items.splice(idx, 1); S.run.selItem = null; }
+
+export function emergencyRepair(k) {
+  const r = S.run;
+  const d = r.defs[k];
+  const max = defenseMaxHp(k, d.lvl);
+  if (d.hp >= max || d.repairCd > 0) return false;
+  if (r.coins < CFG.emergencyRepair.cost) { toast(t('notEnough'), '#ff8787'); SFX.error(); return true; }
+  r.coins -= CFG.emergencyRepair.cost;
+  d.hp = Math.min(max, d.hp + CFG.emergencyRepair.hp); d.broken = false; d.repairCd = CFG.emergencyRepair.cooldown;
+  SFX.repair(); hap('tap');
+  const g = DEF_GEOM[k];
+  floater(HALL_L + 50, g.y0 + 20, '+' + CFG.emergencyRepair.hp, '#69db7c', 26);
+  return true;
+}
+
+/* ---------------- spirits ---------------- */
+function spawnSpirit(kind, at) {
+  const r = S.run;
+  const base = SPIRITS[kind];
+  const target = kind === 'bat' ? 'window' : pickTarget(rng, CFG.targetWeights);
+  const g = DEF_GEOM[target];
+  const ty = (g.y0 + g.y1) / 2 + (rng() - 0.5) * (g.y1 - g.y0) * 0.5;
+  const hp = base.hp * hpMult(r.day, CFG) * (r.ftue && r.day === 1 ? 0.8 : 1);
+  const s = {
+    kind, target, ty, hp, maxHp: hp, r: base.r, speed: base.speed * CFG.spiritSpeedMul * (r.ftue && r.day === 1 ? 0.75 : 1),
+    dps: base.dps, coins: base.coins, x: 0, y: 0, state: 'approach', seed: rng(), hit: 0, slow: 0, slowNow: 0, stun: 0,
+    ax: 450 + rng() * 150, reachedA: false, inside: false, taps: 0, hitSfx: 0, alpha: 0, dead: false,
+  };
+  if (at) { s.x = at[0] + (rng() - 0.5) * 40; s.y = at[1] + (rng() - 0.5) * 40; s.alpha = 1; }
+  else if (kind === 'bat') { s.x = 740; s.y = 160 + rng() * 120; }
+  else { s.x = 490 + rng() * 120; s.y = SPAWN_Y; }
+  if (kind === 'boss') { toast(t('boss'), '#ff8787'); SFX.boss(); hap('thud'); S.shake = 0.5; }
+  r.spirits.push(s);
+}
+
+function moveTo(s, x, y, v, dt) {
+  const dx = x - s.x, dy = y - s.y, d = Math.hypot(dx, dy);
+  const step = v * dt;
+  if (d <= step) { s.x = x; s.y = y; return true; }
+  s.x += dx / d * step; s.y += dy / d * step;
+  return false;
+}
+
+function damage(s, dmg) {
+  if (s.dead) return;
+  s.hp -= dmg; s.hit = 0.1;
+  if (s.hp <= 0) killSpirit(s);
+}
+
+function killSpirit(s) {
+  if (s.dead) return;
+  const r = S.run;
+  s.dead = true;
+  r.coins += s.coins; r.earned += s.coins; r.banished += 1; r.banishedNight += 1;
+  floater(s.x, s.y - s.r, '+' + s.coins, '#ffd43b', s.kind === 'boss' ? 44 : 26);
+  burst(s.x, s.y, '#e3fafc', s.kind === 'boss' ? 30 : 10, 180);
+  burst(s.x, s.y, '#ffd43b', 4, 120);
+  SFX.poof();
+  if (s.kind === 'boss') {
+    hap('success'); S.shake = 0.4;
+    for (let i = 0; i < 3; i++) spawnSpirit('wisp', [s.inside ? HALL_L + 60 : s.x, s.y]);
+  }
+}
+
+function updateSpirits(dt) {
+  const r = S.run;
+  const fridge = supportVal('fridge');
+  const drain = CFG.courageDrainPerSpirit;
+  for (const s of r.spirits) {
+    if (s.dead) continue;
+    s.hit = Math.max(0, s.hit - dt);
+    s.stun = Math.max(0, s.stun - dt);
+    s.alpha = Math.min(1, s.alpha + dt * 2.5);
+    // slow from salt zones
+    for (const z of r.salt) if (!s.inside && Math.hypot(s.x - z.x, s.y - z.y) < z.r) s.slowNow = Math.max(s.slowNow, 0.5);
+    s.slow = s.slowNow; s.slowNow = 0;
+    const v = s.stun > 0 ? 0 : s.speed * (1 - s.slow);
+    const d = r.defs[s.target];
+    const g = DEF_GEOM[s.target];
+    if (s.state === 'approach') {
+      const bx = HALL_L + 34 + s.r * 0.6;
+      if (!s.reachedA && s.kind !== 'bat' && s.y < s.ty - 70) { if (moveTo(s, s.ax, s.ty - 70, v, dt)) s.reachedA = true; }
+      else if (moveTo(s, bx, s.ty, v, dt)) s.state = 'attack';
+    } else if (s.state === 'attack') {
+      if (d.broken) { s.state = 'enter'; continue; }
+      if (s.stun > 0) continue;
+      if (d.shield <= 0) {
+        d.hp -= s.dps * (1 - fridge) * dt;
+        s.hitSfx -= dt;
+        if (s.hitSfx <= 0) { s.hitSfx = 0.7 + rng() * 0.3; d.flash = 0.4; SFX.hitDoor(); }
+      }
+      if (d.hp <= 0 && !d.broken) {
+        d.hp = 0; d.broken = true;
+        SFX.breach(); hap('thud'); S.shake = 0.35;
+        toast(t('breach'), '#ff8787');
+        burst(HALL_L, (g.y0 + g.y1) / 2, '#8d5a39', 16, 220);
+      }
+    } else if (s.state === 'enter') {
+      if (moveTo(s, ROOM_R - 40, s.ty, v || 0, dt)) {
+        s.state = 'inside'; s.inside = true;
+        const st = supportVal('circle');
+        if (st > 0) s.stun = st;
+        s.bx = BED_SPOT[0] + (rng() - 0.5) * 120; s.by = BED_SPOT[1] - 60 + (rng() - 0.5) * 60;
+      }
+    } else if (s.state === 'inside') {
+      if (moveTo(s, s.bx, s.by, v * 0.9, dt) && s.stun <= 0) r.courage -= drain * dt;
+    }
+  }
+  r.spirits = r.spirits.filter((s) => !s.dead);
+}
+
+/* ---------------- turrets ---------------- */
+function spiritsInRange(x, y, range) {
+  const out = [];
+  for (const s of S.run.spirits) if (!s.dead && !s.inside && s.state !== 'enter' && Math.hypot(s.x - x, s.y - y) <= range + s.r * 0.5) out.push(s);
+  return out;
+}
+function priority(s) { return (s.state === 'attack' ? 2000 : 0) + s.y; }
+
+function updateTurrets(dt) {
+  const r = S.run;
+  const fireMul = 1 + supportVal('radio');
+  r.turrets.forEach((tu, i) => {
+    if (!tu) return;
+    const [x, y] = TURRET_POS[i];
+    tu.kick = Math.max(0, tu.kick - dt * 4);
+    const st = turretStats(tu.type, tu.lvl, CFG, fireMul);
+    if (tu.type === 'torch') {
+      const list = spiritsInRange(x, y - 28, st.range).sort((a, b) => priority(b) - priority(a)).slice(0, st.beams);
+      tu.beam = list;
+      for (const s of list) { s.slowNow = Math.max(s.slowNow, st.slow); damage(s, st.dps * dt); }
+      return;
+    }
+    tu.cd -= dt;
+    if (tu.cd > 0) return;
+    const list = spiritsInRange(x, y, st.range);
+    if (!list.length) { tu.cd = 0.1; return; }
+    tu.cd = st.period; tu.kick = 1;
+    if (tu.type === 'lantern') {
+      list.sort((a, b) => priority(b) - priority(a));
+      r.projectiles.push({ x, y: y - 30, tgt: list[0], dmg: st.damage, pierce: st.pierce, hitSet: [] });
+      SFX.shoot();
+    } else {
+      r.pulses.push({ x, y, r: 0, max: st.range, t: 0.45 });
+      SFX.chime();
+      for (const s of list) {
+        damage(s, st.damage);
+        if (st.stun) s.stun = Math.max(s.stun, st.stun);
+        if (s.state === 'attack') { s.x = Math.min(680, s.x + st.knock); s.state = 'approach'; }
+        else s.y = Math.max(SPAWN_Y, s.y - st.knock);
+      }
+    }
+  });
+  // projectiles
+  for (const p of r.projectiles) {
+    if (!p.tgt || p.tgt.dead) {
+      const near = spiritsInRange(p.x, p.y, 220).filter((s) => !p.hitSet.includes(s));
+      p.tgt = near[0] || null;
+      if (!p.tgt) { p.done = true; continue; }
+    }
+    const dx = p.tgt.x - p.x, dy = p.tgt.y - p.y, d = Math.hypot(dx, dy), step = 640 * dt;
+    if (d <= step + p.tgt.r * 0.5) {
+      damage(p.tgt, p.dmg); p.hitSet.push(p.tgt); burst(p.tgt.x, p.tgt.y, '#fff9db', 3, 100);
+      p.pierce -= 1;
+      if (p.pierce <= 0) p.done = true; else { p.x = p.tgt.x; p.y = p.tgt.y; p.tgt = null; }
+    } else { p.x += dx / d * step; p.y += dy / d * step; }
+  }
+  r.projectiles = r.projectiles.filter((p) => !p.done);
+  for (const pu of r.pulses) { pu.t -= dt; pu.r = pu.max * (1 - pu.t / 0.45); }
+  r.pulses = r.pulses.filter((p) => p.t > 0);
+}
+
+/* ---------------- main update ---------------- */
+export function updateRun(dt) {
+  const r = S.run;
+  if (!r) return;
+  // kid movement
+  const k = r.kid;
+  const moving = !moveToKid(k, dt);
+  if (r.phase === 'over') k.pose = 'hide';
+  else if (r.phase === 'night' && r.spirits.some((s) => s.inside)) { k.pose = 'scared'; k.tx = BED_SPOT[0] + 60; k.ty = BED_SPOT[1] - 110; }
+  else if (moving) k.pose = 'walk';
+  else if (r.working && kidAtDesk()) k.pose = 'work';
+  else k.pose = r.phase === 'night' ? 'scared' : 'idle';
+
+  // day/night blend
+  const wantNight = r.phase === 'night' ? 1 : r.phase === 'sunrise' ? 0 : r.phase === 'day' ? 0 : r.nightK;
+  r.nightK += Math.sign(wantNight - r.nightK) * Math.min(Math.abs(wantNight - r.nightK), dt * (r.phase === 'sunrise' ? 0.6 : 1.5));
+  if (r.gradeFx) { r.gradeFx.t -= dt; if (r.gradeFx.t <= 0) r.gradeFx = null; }
+
+  if (r.phase === 'day') {
+    if (!r.panel) {
+      r.dayT -= dt;
+      if (r.working && kidAtDesk()) {
+        r.ringP += dt / CFG.workBeat;
+        if (r.ringP >= 1) { r.ringP = 0; r.combo = 0; }
+      }
+      if (r.dayT <= 0) { r.dayT = 0; startNight(false); }
+    }
+  } else if (r.phase === 'night') {
+    r.spawnT -= dt;
+    if (r.spawnT <= 0 && r.queue.length) { spawnSpirit(r.queue.shift()); r.spawnT = spawnInterval(r.day); }
+    r.flashCd = Math.max(0, r.flashCd - dt);
+    r.battery = Math.min(100, r.battery + CFG.flash.recharge * dt);
+    if (r.flashFx) { r.flashFx.t -= dt; if (r.flashFx.t <= 0) r.flashFx = null; }
+    updateSpirits(dt);
+    updateTurrets(dt);
+    for (const z of r.salt) z.t -= dt;
+    r.salt = r.salt.filter((z) => z.t > 0);
+    const lamp = supportVal('lamp');
+    for (const kk of DEFENSES) {
+      const d = r.defs[kk];
+      d.flash = Math.max(0, d.flash - dt); d.shield = Math.max(0, d.shield - dt); d.repairCd = Math.max(0, d.repairCd - dt);
+      if (lamp && !d.broken) d.hp = Math.min(defenseMaxHp(kk, d.lvl), d.hp + lamp * dt);
+    }
+    if (r.courage <= 0) { r.courage = 0; gameOver(); return; }
+    if (!r.queue.length && !r.spirits.length) { r.flashFx = null; r.phase = 'sunrise'; r.sunriseT = 2; r.projectiles.length = 0; r.pulses.length = 0; }
+  } else if (r.phase === 'sunrise') {
+    r.sunriseT -= dt;
+    if (r.sunriseT <= 0) endNight();
+  }
+}
+
+function moveToKid(k, dt) {
+  const dx = k.tx - k.x, dy = k.ty - k.y, d = Math.hypot(dx, dy);
+  if (Math.abs(dx) > 1) k.face = Math.sign(dx);
+  if (d < 1) { k.x = k.tx; k.y = k.ty; return true; }
+  const step = 430 * dt;
+  if (d <= step) { k.x = k.tx; k.y = k.ty; return true; }
+  k.x += dx / d * step; k.y += dy / d * step;
+  return false;
+}
+
+export function remainingSpirits() { const r = S.run; return r ? r.queue.length + r.spirits.length : 0; }
