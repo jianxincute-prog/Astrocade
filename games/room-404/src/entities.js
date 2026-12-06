@@ -102,6 +102,15 @@ export function drawSpirit(s, t) {
   else if (k === 'giggler') drawGrinMask(c, r, ph, hit, pal);
   else drawWarden(c, r, ph, hit, pal);
   if (s.slow > 0) { c.globalAlpha = 0.3; ell(0, 0, r * 1.1, r * 1.1, '#74c0fc'); c.globalAlpha = 1; for (let i = 0; i < 3; i++) { const a = ph * 2 + i * 2.1; ell(Math.cos(a) * r, Math.sin(a) * r * 0.6, 3, 3, '#d0ebff'); } }
+  if (s.ward > 0) {
+    // Warden's ward: a pulsing violet shell; only the flashlight gets through
+    const pw = 0.5 + 0.5 * Math.sin(t * 8), rad = r * 1.55;
+    c.save(); c.globalAlpha = 0.22 + 0.12 * pw; ell(0, 0, rad, rad, '#9775fa'); c.globalAlpha = 1;
+    c.setLineDash([14, 10]); c.lineDashOffset = -t * 40;
+    ell(0, 0, rad, rad, null, s.wardPing > 0 ? '#fff' : '#d0bfff', 5); c.setLineDash([]);
+    ell(0, 0, rad + 6, rad + 6, null, 'rgba(208,191,255,.45)', 3);
+    c.restore();
+  }
   if (s.stun > 0) { for (let i = 0; i < 3; i++) { const a = t * 6 + i * 2.1; star(Math.cos(a) * r * 0.7, -r * 1.25 + Math.sin(a) * 5, 6, '#ffd43b'); } }
   c.restore();
   // health bar (only when damaged)

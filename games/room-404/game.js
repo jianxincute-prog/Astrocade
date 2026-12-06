@@ -12,7 +12,7 @@ import { applyConfig, showParams } from './src/config.js';
 import { setStrings, setLang } from './src/i18n.js';
 import { drawTypeIcon } from './src/entities.js';
 import { G, setCtx } from './src/gfx.js';
-import { buildLayers, W, H, TURRET_POS, SUPPORT_POS, DEF_GEOM, DESK, ROOM_R, HALL_L } from './src/scene.js';
+import { buildLayers, W, H, TURRET_POS, SUPPORT_POS, INTERN_POS, DEF_GEOM, DESK, ROOM_R, HALL_L } from './src/scene.js';
 import { initAudio, setSound, playMusic, musicTick, suspendAudio, SFX } from './src/audio.js';
 import { resolveLang, deviceLanguages } from './src/logic/lang.js';
 import { DEFENSES } from './src/logic/rules.js';
@@ -257,6 +257,7 @@ function worldTap(x, y) {
     if (Math.hypot(x - TURRET_POS[i][0], y - TURRET_POS[i][1]) < 64) { P.openPanel('turret', i); return; }
     if (Math.hypot(x - SUPPORT_POS[i][0], y - SUPPORT_POS[i][1]) < 64) { P.openPanel('support', i); return; }
   }
+  for (let i = 0; i < 2; i++) if (Math.hypot(x - INTERN_POS[i][0], y - INTERN_POS[i][1] - 10) < 56) { P.openPanel('intern', i); return; }
   for (const k of DEFENSES) if (defHit(k, x, y)) { r.panel = { kind: 'def', key: k }; SFX.tap(); return; }
   if (x >= DESK.x && x <= DESK.x + DESK.w && y >= DESK.y - 20 && y <= DESK.y + DESK.h + 60) P.workTap();
 }

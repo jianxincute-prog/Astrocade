@@ -21,6 +21,16 @@ a long open hallway on the right, with the door, window and a weak wall between 
   shoo it). Courage 0 ends the run. Night count min(5 + 2N, 60), HP x(1 + 0.1(N-1)), boss every 5th night.
 - **Dawn:** summary, broken spots patched to 30%, run saved. Game over offers one "retry from dawn" per run.
 - Score = nights survived x 1000 + spirits banished (leaderboard, descending).
+- **Tutorial (first day and night):** a spotlight dims the screen and lights one target with a hand and a short
+  bubble: WORK, the rhythm ring (until 50 coins), the first turret slot, the build button, START NIGHT, then the
+  first spirit (time slows to 0.3x until 2 flashes), then a scripted window crack to fix (free taps, until 80% HP).
+  Taps outside the light are ignored; the day clock waits; Skip is always shown. Night 1 cannot end mid-tutorial.
+- **Interns:** desk 1 opens after 3 finished runs, desk 2 after 5 (`runs` in the save). Hire 40, Lv 2 for 100,
+  Lv 3 for 220; they earn 1 / 1.8 / 2.8 coins per second during the day on their own.
+- **Warden (boss, every 5th night):** HP grows +35% per earlier Warden. Calls 2 wisps every 6 s, raises a ward for
+  3.5 s every 9 s (turrets do nothing, the flashlight does x3), smashes its target for 22 every 4 s. Once inside it
+  drains Courage 4x from the moment it enters and needs 10 taps. Sim (16 runs each): slow tappers lose on night 5,
+  fast tappers with a good economy reach night 15+.
 - **Card album (40 cards, fixed milestones, no random packs):** banish 10/50/200 of each spirit (Warden 2/5/15,
   plus a Holo card for the first Warden), build turrets to Lv 1/5/10 and helpers to Lv 1/3/5. Each Bronze/Silver/Gold
   card gives +2% (max +6%): damage vs that spirit, or power for that building. Outfits for the kid unlock at
@@ -43,7 +53,7 @@ a long open hallway on the right, with the door, window and a weak wall between 
 - Text lives in `game_config.json -> strings.{en,id,ar,es,fr}`; `t(key)` falls back to English. Language is
   auto-detected from `navigator.languages`; the globe in Settings saves a manual choice (`language`) that wins.
   Arabic mirrors HUD/panels only, never the world.
-- Save (`lib.saveUserGameState`): best, settings, language, ftueDone, card collection (`col`), and the run snapshot taken at each dawn.
+- Save (`lib.saveUserGameState`): best, settings, language, ftueDone, finished runs (`runs`), card collection (`col`), and the run snapshot taken at each dawn.
 
 ## Quality
 Auto/Low/Med/High. Low: pixel ratio 1, no glow, 40 particles, no lamp flicker. Med: 1.5, 120. High: 2, 250.

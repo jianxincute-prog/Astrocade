@@ -5,12 +5,13 @@ import { t, isRTL } from './i18n.js';
 import { G, OUT, FONT, rr, ell, lg, txt, otxt, btn3d, panelBg, bar, icon, star } from './gfx.js';
 import {
   W, H, PLAY_TOP, PLAY_BOT, ROOM_R, HALL_L, DEF_GEOM, TURRET_POS, SUPPORT_POS, DESK, BED, BED_SPOT,
-  drawBackground, drawDivider, drawDefense, drawSlotEmpty, drawKid,
+  drawBackground, drawDivider, drawDefense, drawSlotEmpty, drawKid, INTERN_POS, drawIntern,
 } from './scene.js';
 import { drawSpirit, drawTurret, drawSupport, drawTypeIcon, drawHallFog } from './entities.js';
 import {
   TURRET_TYPES, SUPPORT_TYPES, DEFENSES, ITEM_TYPES, ITEM_PRICE, ITEM_MAX, TURRET_MAX, SUPPORT_MAX, DEFENSE_MAX,
   TURRET_UNLOCK, SUPPORT_UNLOCK, defenseMaxHp, supportEffect, turretStats,
+  INTERN_MAX, INTERN_HIRE, INTERN_UNLOCK_RUNS, internRate, internUpgradeCost, internSlotsOpen,
 } from './logic/rules.js';
 import { LANGS, LANG_NAMES } from './logic/lang.js';
 import { SPIRITS } from './logic/rules.js';
@@ -170,6 +171,12 @@ export function drawGame(dt) {
     if (sp) drawSupport(sp, x, y, tt);
     else if (r.phase === 'day' || r.nightK < 0.5) drawSlotEmpty(x, y, tt, !P.isSupportUnlocked(i), P.isSupportUnlocked(i) && r.day === SUPPORT_UNLOCK[i]);
   });
+  // intern desks: locked ones are shown as goals once the tutorial is over
+  r.interns.forEach((it, i) => {
+    const [x, y] = INTERN_POS[i], open = P.isInternUnlocked(i);
+    if (it) drawIntern(it, i, x, y, tt, r.nightK > 0.5);
+    else if ((r.phase === 'day' || r.nightK < 0.5) && !r.tut) drawIntern(null, i, x, y, tt, false, !open, open);
+  });
   // turrets
   r.turrets.forEach((tu, i) => {
     const [x, y] = TURRET_POS[i];
@@ -177,7 +184,7 @@ export function drawGame(dt) {
     else if (r.phase === 'day' || r.nightK < 0.5) drawSlotEmpty(x, y, tt, !P.isTurretUnlocked(i), P.isTurretUnlocked(i) && r.day === TURRET_UNLOCK[i]);
   });
   if (r.panel) {
-    const pos = r.panel.kind === 'turret' ? TURRET_POS[r.panel.i] : r.panel.kind === 'support' ? SUPPORT_POS[r.panel.i] : null;
+    const pos = r.panel.kind === 'turret' ? TURRET_POS[r.panel.i] : r.panel.kind === 'support' ? SUPPORT_POS[r.panel.i] : r.panel.kind === 'intern' ? INTERN_POS[r.panel.i] : null;
     if (pos) { c.globalAlpha = 0.6 + 0.3 * Math.sin(tt * 8); ell(pos[0], pos[1] + 10, 62, 46, null, '#ffd43b', 6); c.globalAlpha = 1; }
   }
   drawKid(r.kid.x, r.kid.y, r.kid.pose, tt, r.kid.face);
@@ -219,6 +226,7 @@ export function drawGame(dt) {
   if (r.phase === 'day' || r.phase === 'dawn') drawDayBar(); else drawNightBar();
   if (r.panel && r.phase === 'day') drawPanel();
   drawFTUE();
+  drawTutorial();
   drawFloaters(dt);
   drawToasts(dt);
 }
@@ -395,6 +403,18 @@ function drawPanel() {
       detail(sp.type, sp.lvl, SUPPORT_MAX, supportDesc(sp.type, sp.lvl), next ? t('nextLv') + next : '', cost,
         () => P.upgradeSupport(pn.i), Math.floor(sp.spent * 0.5), () => P.sellSupport(pn.i));
     }
+  } else if (pn.kind === 'intern') {
+    const it = r.interns[pn.i];
+    if (!it) {
+      title(t('intern'));
+      row(0, 'intern' + pn.i, t('intern'), t('internDesc', { v: internRate(1) }), INTERN_HIRE, () => P.hireIntern(pn.i), r.coins < INTERN_HIRE);
+      txt(t('internHint'), W / 2, PANEL_Y + 300, 24, '#6c5f8f', 'center', 640, '600');
+    } else {
+      title(t('intern'));
+      const cost = it.lvl >= INTERN_MAX ? 'MAX' : internUpgradeCost(it.lvl);
+      const next = it.lvl < INTERN_MAX ? t('nextLv') + '  →  ' + t('internDesc', { v: internRate(it.lvl + 1) }) : '';
+      detail('intern' + pn.i, it.lvl, INTERN_MAX, t('internDesc', { v: internRate(it.lvl) }), next, cost, () => P.upgradeIntern(pn.i), 0, null);
+    }
   } else if (pn.kind === 'def') {
     drawDefPanel(pn.key, title);
   } else if (pn.kind === 'shop') {
@@ -422,7 +442,8 @@ function row(j, kind, name, desc, cost, fn, disabled, hgt) {
   rr(24, y, W - 48, h, 22, j % 2 ? '#f3ecff' : '#fff', OUT, 3);
   const ix = MX(90);
   ell(ix, y + h / 2, h * 0.42, h * 0.42, '#e5dbff', OUT, 2.5);
-  drawTypeIcon(kind, ix, y + h / 2 + 2, h * 0.62, S.t);
+  if (kind.startsWith('intern')) { const c = G.ctx; c.save(); c.translate(ix, y + h / 2 + 4); c.scale(0.62, 0.62); drawIntern({ lvl: 1 }, Number(kind.slice(6)), 0, -10, S.t, false); c.restore(); }
+  else drawTypeIcon(kind, ix, y + h / 2 + 2, h * 0.62, S.t);
   const tx = MX(160);
   txt(name, tx, y + h * 0.34, 30, OUT, AL('left'), 300);
   txt(desc, tx, y + h * 0.7, 22, '#6c5f8f', AL('left'), 310, '600');
@@ -434,7 +455,9 @@ function detail(kind, lvl, max, desc, line2, cost, upFn, refund, sellFn) {
   const ix = MX(140);
   ell(ix, y0 + 100, 100, 100, '#e5dbff', OUT, 3);
   c.save(); c.translate(ix, y0 + 110); c.scale(1.5, 1.5);
-  if (TURRET_TYPES.includes(kind)) drawTurret({ type: kind, lvl, kick: 0 }, 0, 0, S.t); else drawSupport({ type: kind, lvl }, 0, 0, S.t);
+  if (TURRET_TYPES.includes(kind)) drawTurret({ type: kind, lvl, kick: 0 }, 0, 0, S.t);
+  else if (kind.startsWith('intern')) drawIntern({ lvl }, Number(kind.slice(6)), 0, -10, S.t, false);
+  else drawSupport({ type: kind, lvl }, 0, 0, S.t);
   c.restore();
   const tx = MX(270);
   // level pips
@@ -445,8 +468,9 @@ function detail(kind, lvl, max, desc, line2, cost, upFn, refund, sellFn) {
   txt(desc, tx, y0 + 90, 28, OUT, AL('left'), 400);
   if (line2) txt(line2, tx, y0 + 136, 24, '#6c5f8f', AL('left'), 420, '600');
   const dis = cost !== 'MAX' && S.run.coins < cost;
-  button('up', MX(40, 420), y0 + 250, 420, 120, t('upgrade'), cost === 'MAX' ? '#adb5bd' : dis ? '#adb5bd' : '#40c057', dis || cost === 'MAX' ? '#868e96' : '#2b8a3e', upFn, { coin: cost, disabled: cost === 'MAX' || dis, tapDisabled: cost !== 'MAX' });
-  button('sell', MX(490, 190), y0 + 250, 190, 120, t('sell'), '#ff8787', '#c92a2a', sellFn, { coin: refund });
+  const upW = sellFn ? 420 : 640;
+  button('up', MX(40, upW), y0 + 250, upW, 120, t('upgrade'), cost === 'MAX' ? '#adb5bd' : dis ? '#adb5bd' : '#40c057', dis || cost === 'MAX' ? '#868e96' : '#2b8a3e', upFn, { coin: cost, disabled: cost === 'MAX' || dis, tapDisabled: cost !== 'MAX' });
+  if (sellFn) button('sell', MX(490, 190), y0 + 250, 190, 120, t('sell'), '#ff8787', '#c92a2a', sellFn, { coin: refund });
 }
 
 function drawDefPanel(k, title) {
@@ -473,22 +497,65 @@ function arrowAt(x, y) { icon('arrowDown', x, y - 40 - Math.abs(Math.sin(S.t * 5
 function drawFTUE() {
   const r = S.run;
   if (!r || !r.ftue || S.overlay) return;
-  if (r.phase === 'day' && r.day === 1) {
-    if (r.panel) {
-      if (r.panel.kind === 'turret' && r.panel.i === 0 && !r.turrets[0]) arrowAt(MX(585), PANEL_Y + 104 + 22);
-      return;
-    }
-    if (r.workHits < 4) arrowAt(360, 1020);
-    else if (!r.turrets[0]) arrowAt(TURRET_POS[0][0], TURRET_POS[0][1] - 30);
-    else arrowAt(360, 1170);
-  } else if (r.phase === 'night' && r.day === 1 && r.flashed < 2) {
-    const s = r.spirits.find((x) => !x.dead && x.alpha > 0.8);
-    if (s) { const b = Math.abs(Math.sin(S.t * 6)) * 14; icon('hand', s.x + 24, s.y + 46 + b, 56); }
-  } else if (r.phase === 'day' && r.day === 2 && !r.panel && !r.supports[0]) {
+  if (r.tut) return; // day 1 is guided by the spotlight tutorial below
+  if (r.phase === 'day' && r.day === 2 && !r.panel && !r.supports[0]) {
     arrowAt(SUPPORT_POS[0][0], SUPPORT_POS[0][1] - 30);
   } else if (r.phase === 'day' && r.day === 3 && !r.panel && r.workHits < 1) {
     arrowAt(360, 1020);
   }
+}
+
+/* ---------------- spotlight tutorial (day 1 and night 1) ---------------- */
+function tutHole(step) {
+  const r = S.run;
+  const pad = (x, y, w, h, p, rad) => ({ x: x - p, y: y - p, w: w + 2 * p, h: h + 2 * p, r: rad });
+  switch (step) {
+    case 'work': case 'ring': return pad(160, 1020, 400, 136, 12, 34);
+    case 'turret': return pad(TURRET_POS[0][0] - 60, TURRET_POS[0][1] - 66, 120, 124, 10, 60);
+    case 'build': return pad(MX(490, 190), PANEL_Y + 104 + 59 - 38, 190, 76, 10, 26);
+    case 'night': return pad(160, 1170, 400, 90, 10, 30);
+    case 'flash': { const s = P.tutSpirit(); if (!s) return null; const rad = s.r + 46; return { x: s.x - rad, y: s.y - rad, w: rad * 2, h: rad * 2, r: rad }; }
+    case 'repair': { const g = DEF_GEOM.window; return pad(ROOM_R - 40, g.y0 - 26, HALL_L + 90 - (ROOM_R - 40), g.y1 - g.y0 + 36, 6, 24); }
+    default: return null;
+  }
+}
+
+function drawTutorial() {
+  const r = S.run;
+  if (!r || !r.tut || S.overlay) return;
+  const step = P.tutStep();
+  const h = tutHole(step);
+  const c = G.ctx, tt = S.t;
+  if (h) {
+    // dim everything except the hole, then light the hole's edge
+    c.save();
+    c.beginPath(); c.rect(-20, -20, W + 40, H + 40); c.roundRect(h.x, h.y, h.w, h.h, h.r);
+    c.fillStyle = 'rgba(8,4,24,.66)'; c.fill('evenodd');
+    const pulse = 0.5 + 0.5 * Math.sin(tt * 5);
+    c.beginPath(); c.roundRect(h.x - 4, h.y - 4, h.w + 8, h.h + 8, h.r + 4);
+    c.shadowColor = '#ffe066'; c.shadowBlur = 18 + 14 * pulse;
+    c.strokeStyle = `rgba(255,230,102,${0.65 + 0.35 * pulse})`; c.lineWidth = 6; c.stroke();
+    c.restore();
+    // block taps outside the hole
+    hit('blockerTa', 0, 0, W, Math.max(0, h.y), () => {});
+    hit('blockerTb', 0, h.y + h.h, W, H - h.y - h.h, () => {});
+    hit('blockerTc', 0, h.y, Math.max(0, h.x), h.h, () => {});
+    hit('blockerTd', h.x + h.w, h.y, W - h.x - h.w, h.h, () => {});
+    // pointing hand
+    const cx = h.x + h.w / 2, cy = h.y + h.h / 2, b = Math.abs(Math.sin(tt * 6)) * 16;
+    icon('hand', cx + h.w * 0.22, cy + h.h * 0.32 + b, 64);
+    // speech bubble above or below the hole
+    const key = { work: 'tutWork', ring: 'tutRing', turret: 'tutTurret', build: 'tutBuild', night: 'tutNight', flash: 'tutFlash', repair: 'tutRepair' }[step];
+    const bw = 560, bh = 112, bx = (W - bw) / 2;
+    const below = cy < 560;
+    const by = below ? Math.min(h.y + h.h + 28, PLAY_BOT - bh) : Math.max(PLAY_TOP + 70, h.y - bh - 28);
+    rr(bx + 4, by + 6, bw, bh, 26, 'rgba(0,0,0,.3)');
+    rr(bx, by, bw, bh, 26, '#fff8e7', '#ffd43b', 5);
+    wrapCentered(t(key), W / 2, by + bh / 2, bw - 60, 30, OUT, 36);
+  }
+  // skip
+  const sw = 150, sx = MX(20, sw), sy = PLAY_TOP + 12;
+  button('tutSkip', sx, sy, sw, 56, t('skip'), '#868e96', '#495057', () => P.skipTutorial(), { size: 24 });
 }
 
 /* ---------------- overlays ---------------- */
@@ -618,7 +685,9 @@ function drawDawn(o) {
 
 function drawOver(o) {
   dim(0.55); blocker(() => {});
-  const nc = o.cards && o.cards.length ? 44 : 0;
+  const slots = internSlotsOpen(S.save.runs);
+  const ni = o.internNew || slots < INTERN_UNLOCK_RUNS.length ? 44 : 0;
+  const nc = (o.cards && o.cards.length ? 44 : 0) + ni;
   const x = 70, y = 220 - nc / 2, w = 580, h = (o.canRetry ? 880 : 760) + nc;
   card(x, y, w, h, '', ['#ff8787', '#e03131']);
   icon('ghost', W / 2, y + 44, 70);
@@ -634,7 +703,12 @@ function drawOver(o) {
   if (o.newBest) otxt(t('newBest'), W / 2, y + 420, 36, '#ffd43b');
   else otxt(t('best', { n: S.save.bestNights }), W / 2, y + 420, 28, '#ffd43b');
   if (o.rank) txt(t('lbYou', { n: o.rank }), W / 2, y + 462, 26, '#6c5f8f', 'center', 400, '600');
-  if (nc) { icon('cards', W / 2 - 150, y + 500, 34); txt(t('newCards', { n: o.cards.length }), W / 2 + 20, y + 500, 28, '#7048e8', 'center', 300); }
+  if (o.cards && o.cards.length) { icon('cards', W / 2 - 150, y + 500, 34); txt(t('newCards', { n: o.cards.length }), W / 2 + 20, y + 500, 28, '#7048e8', 'center', 300); }
+  if (ni) {
+    const iy = y + 500 + nc - ni;
+    if (o.internNew) otxt(t('internNew'), W / 2, iy, 28, '#2b8a3e', 'center', w - 80);
+    else { const need = INTERN_UNLOCK_RUNS[slots]; txt(t('internProgress', { have: S.save.runs, n: need }), W / 2, iy, 24, '#6c5f8f', 'center', w - 80, '600'); }
+  }
   let by = y + 500 + nc;
   if (o.canRetry) {
     button('retry', x + 50, by, w - 100, 110, t('retryDawn'), '#7048e8', '#4c2fb0', () => P.retryFromDawn(), { icon: 'sun' });
@@ -683,6 +757,21 @@ const ART_LVL = { turret: [1, 5, 10], support: [1, 3, 5] };
 const ART_K = { spirit: 0, turret: 0.86, support: 0.86 };
 const cardSpirit = { kind: 'wisp', r: 26, x: 0, y: 0, hp: 1, maxHp: 1, seed: 0.3, slow: 0, stun: 0, hit: 0, alpha: 1 };
 const subjName = (cd) => t((cd.group === 'spirit' ? 'n_' : cd.group === 'turret' ? 't_' : 's_') + cd.subject);
+
+function wrapLines(s, maxW, size) {
+  const c = G.ctx;
+  c.font = '600 ' + size + 'px ' + FONT;
+  const words = String(s).split(' '), lines = [];
+  let cur = '';
+  for (const w of words) { const tst = cur ? cur + ' ' + w : w; if (c.measureText(tst).width > maxW && cur) { lines.push(cur); cur = w; } else cur = tst; }
+  if (cur) lines.push(cur);
+  return lines;
+}
+function wrapCentered(s, cx, cy, maxW, size, col, lh) {
+  let lines = wrapLines(s, maxW, size);
+  if (lines.length > 2) { size = Math.round(size * 0.85); lh = Math.round(lh * 0.85); lines = wrapLines(s, maxW, size); }
+  lines.forEach((l, i) => txt(l, cx, cy + (i - (lines.length - 1) / 2) * lh, size, col, 'center', maxW, '700'));
+}
 
 function wrapText(s, cx, y, maxW, size, col, lh) {
   const c = G.ctx;

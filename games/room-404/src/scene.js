@@ -21,6 +21,8 @@ export const DESK_SPOT = [116, 300];
 export const BED = { x: 18, y: 824, w: 196, h: 140 };
 export const BED_SPOT = [116, 894];
 export const IDLE_SPOT = [186, 494];
+// intern desks (open after 3 and 5 finished runs)
+export const INTERN_POS = [[246, 292], [192, 776]];
 export const SPAWN_Y = 140;
 
 const layers = { day: null, night: null, key: '' };
@@ -512,6 +514,8 @@ export const SKIN_PAL = {
   classic: { jacket: '#22a37f', jacketSh: '#147259', jacketHi: '#5fe0b8', accent: '#ff922b', pants: '#2c3a6e', pantsSh: '#1d2750' },
   midnight: { jacket: '#7048e8', jacketSh: '#4527a0', jacketHi: '#b197fc', accent: '#66d9e8', pants: '#25262b', pantsSh: '#141517' },
   moon: { jacket: '#4dabf7', jacketSh: '#1c6fb8', jacketHi: '#d0ebff', accent: '#f1f3f5', pants: '#364fc7', pantsSh: '#243a9e' },
+  intern0: { jacket: '#ff8787', jacketSh: '#c92a2a', jacketHi: '#ffc9c9', accent: '#ffd43b', pants: '#495057', pantsSh: '#343a40' },
+  intern1: { jacket: '#38d9a9', jacketSh: '#099268', jacketHi: '#c3fae8', accent: '#da77f2', pants: '#5c7cfa', pantsSh: '#3b5bdb' },
   sunrise: { jacket: '#fcc419', jacketSh: '#e67700', jacketHi: '#fff3bf', accent: '#ff6b6b', pants: '#862e9c', pantsSh: '#5f1f70' },
 };
 const OL = 5.5; // outline thickness
@@ -701,4 +705,30 @@ function drawKidFace(c, pose, t) {
   else if (pose === 'work') { c.beginPath(); c.moveTo(-3, -31); c.lineTo(3, -31.5); c.stroke(); }
   else { c.beginPath(); c.moveTo(-4.5, -31.5); c.quadraticCurveTo(0.5, -28, 5.5, -32.5); c.stroke(); } // confident smirk
   ell(-11.5, -35, 3, 1.8, 'rgba(255,110,110,.32)'); ell(11.5, -35, 3, 1.8, 'rgba(255,110,110,.32)');
+}
+
+/* ---------------- intern desks ---------------- */
+/** it: {lvl} or null. Interns work only by day; at night the desk stays with a closed laptop. */
+export function drawIntern(it, i, x, y, t, night, locked, glow) {
+  const c = G.ctx;
+  if (!it) { drawSlotEmpty(x, y + 10, t, locked, glow); return; }
+  ell(x, y + 40, 46, 10, 'rgba(25,12,40,.2)');
+  if (!night) {
+    const keep = G.kidSkin; G.kidSkin = 'intern' + i;
+    c.save(); c.translate(x, y - 4); c.scale(0.7, 0.7);
+    drawKid(0, 0, 'idle', t + i * 1.7, i ? 1 : -1);
+    c.restore(); G.kidSkin = keep;
+  }
+  // low table in front with a laptop
+  cbox(x - 40, y + 8, 80, 26, 8, '#c8875a', '#8d5a39', { lw: 3, shade: 0 });
+  if (night) rr(x - 18, y + 2, 36, 8, 3, '#868e96', OUT, 2.5);
+  else {
+    rr(x - 20, y - 14, 40, 24, 4, '#495057', OUT, 2.5);
+    rr(x - 16, y - 11, 32, 17, 2, Math.sin(t * 5 + i) > 0 ? '#a5d8ff' : '#d0ebff');
+    rr(x - 24, y + 8, 48, 6, 3, '#adb5bd', OUT, 2);
+    // little coin pop to show they are earning
+    const p = (t * 0.6 + i * 0.5) % 1;
+    c.globalAlpha = 1 - p; icon('coin', x + 26, y - 30 - p * 26, 18); c.globalAlpha = 1;
+  }
+  for (let k = 0; k < it.lvl; k++) star(x - (it.lvl - 1) * 7 + k * 14, y + 48, 7, '#f1f3f5');
 }

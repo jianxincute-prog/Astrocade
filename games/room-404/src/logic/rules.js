@@ -144,3 +144,29 @@ export const ITEM_MAX = 3;
 
 /** Repair cost for missing HP during the day: 1 coin per 2 HP, rounded up. */
 export function repairCost(missing) { return Math.ceil(Math.max(0, missing) / 2); }
+
+/* ---------------- interns (meta unlock: finished runs) ---------------- */
+/** Finished runs needed to open each intern desk. */
+export const INTERN_UNLOCK_RUNS = [3, 5];
+export const INTERN_MAX = 3;
+export const INTERN_HIRE = 40;
+const INTERN_RATE = [0, 1, 1.8, 2.8];
+const INTERN_UP = [0, 100, 220];
+/** Coins per second an intern earns during the day. */
+export function internRate(lvl) { return INTERN_RATE[Math.max(0, Math.min(INTERN_MAX, lvl))] || 0; }
+/** Cost to raise an intern from lvl to lvl + 1 (0 at max). */
+export function internUpgradeCost(lvl) { return lvl >= 1 && lvl < INTERN_MAX ? INTERN_UP[lvl] : 0; }
+export function internSlotsOpen(runs) { return INTERN_UNLOCK_RUNS.filter((n) => runs >= n).length; }
+
+/* ---------------- boss (Warden) ---------------- */
+// Every few seconds the Warden calls wisps, raises a ward that turrets cannot pierce (only the
+// flashlight hurts it, x3), and smashes its target. Inside the room it needs many taps and drains fast.
+export const BOSS = {
+  summonEvery: 6, summonCount: 2, wardEvery: 9, wardTime: 3.5, wardFlashMul: 3,
+  smashEvery: 4, smash: 22, insideTaps: 10, insideDrainMul: 4, hpGrowthPerBoss: 0.35,
+};
+/** Warden HP on a night: normal HP growth, plus 35% for each earlier Warden night. */
+export function bossHp(night, cfg) {
+  const n = cfg.bossEvery > 0 ? Math.max(1, Math.floor(night / cfg.bossEvery)) : 1;
+  return SPIRITS.boss.hp * hpMult(night, cfg) * (1 + BOSS.hpGrowthPerBoss * (n - 1));
+}
