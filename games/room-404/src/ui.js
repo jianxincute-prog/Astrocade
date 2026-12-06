@@ -7,7 +7,7 @@ import {
   W, H, PLAY_TOP, PLAY_BOT, ROOM_R, HALL_L, DEF_GEOM, TURRET_POS, SUPPORT_POS, DESK, BED, BED_SPOT,
   drawBackground, drawDivider, drawDefense, drawSlotEmpty, drawKid,
 } from './scene.js';
-import { drawSpirit, drawTurret, drawSupport, drawTypeIcon } from './entities.js';
+import { drawSpirit, drawTurret, drawSupport, drawTypeIcon, drawHallFog } from './entities.js';
 import {
   TURRET_TYPES, SUPPORT_TYPES, DEFENSES, ITEM_TYPES, ITEM_PRICE, ITEM_MAX, TURRET_MAX, SUPPORT_MAX, DEFENSE_MAX,
   TURRET_UNLOCK, SUPPORT_UNLOCK, defenseMaxHp, supportEffect, turretStats,
@@ -156,6 +156,7 @@ export function drawGame(dt) {
   drawBackground(r.nightK);
   // lamp flicker in the hallway (max 2 per second, mid/high only)
   if (r.nightK > 0.5 && S.tierCfg.flicker && Math.sin(tt * 3.1) > 0.97) { c.fillStyle = 'rgba(10,5,30,.18)'; c.fillRect(HALL_L, PLAY_TOP, 320, PLAY_BOT - PLAY_TOP); }
+  drawHallFog(HALL_L, PLAY_TOP, 694 - HALL_L, PLAY_BOT - PLAY_TOP, tt, Math.max(0, r.nightK * 2 - 1));
   for (const z of r.salt) { c.globalAlpha = Math.min(1, z.t) * 0.55; ell(z.x, z.y, z.r, z.r * 0.6, '#f8f9fa', '#ced4da', 3); c.globalAlpha = 1; }
   drawDivider(r.nightK);
   for (const k of DEFENSES) drawDefense(k, r.defs[k], tt);

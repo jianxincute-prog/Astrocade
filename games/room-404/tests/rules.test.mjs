@@ -27,9 +27,9 @@ test('defense hp per level', () => {
 
 test('turret stats scale and unlock perks', () => {
   const l1 = turretStats('lantern', 1, cfg);
-  assert.equal(l1.damage, 6); assert.equal(l1.range, 180); assert.equal(l1.pierce, 1);
+  assert.equal(l1.damage, 6); assert.equal(l1.range, 260); assert.equal(l1.pierce, 1);
   const l10 = turretStats('lantern', 10, cfg);
-  assert.equal(l10.pierce, 2); assert.ok(Math.abs(l10.range - 216) < 1e-9);
+  assert.equal(l10.pierce, 2); assert.ok(Math.abs(l10.range - 312) < 1e-9);
   assert.ok(l10.damage > 26 && l10.damage < 27);
   assert.equal(turretStats('chime', 10, cfg).stun, 0.5);
   assert.equal(turretStats('torch', 1, cfg).slow, 0.3);

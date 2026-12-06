@@ -7,8 +7,9 @@ a long open hallway on the right, with the door, window and a weak wall between 
 - **Day (60 s, 30 s on the very first day):** tap WORK (or the desk / Space). The kid sits at the desk and a ring
   shrinks every 1.4 s; tap when it meets the inner circle: Perfect +12, Great +8, Good +5 coins, combo +1% per hit
   (max +50%). Building panels pause the day timer. START NIGHT early turns leftover seconds into +1 coin each.
-- **Hallway turrets (3 slots, Lv 1-10, unlock day 1/2/3):** Salt Lantern (single target, Lv10 pierces 2),
-  Wind Chime (area pulse + knock-back, Lv10 stun), Moon Torch (beam + slow, Lv10 two beams). Build 50,
+- **Room turrets (3 slots along the inner wall, Lv 1-10, unlock day 1/2/3):** they fire out through the window,
+  wall and door. Salt Lantern (single target, range 260, Lv10 pierces 2),
+  Wind Chime (area pulse 190 + knock-back, Lv10 stun), Moon Torch (beam 240 + slow, Lv10 two beams); range x1.2 from Lv5. Build 50,
   upgrade to L costs round(40 x 1.35^(L-2)), sell refunds 50%.
 - **Room helpers (3 slots, Lv 1-5, unlock day 2/4/6, each type once):** Frost Fridge (spirit attacks -12%..-36%),
   Lucky Cat (work coins +), Lullaby Radio (turret fire rate +), Night Lamp (night regen), Salt Circle (stuns intruders).
@@ -28,7 +29,8 @@ a long open hallway on the right, with the door, window and a weak wall between 
 - `src/ui.js`: immediate-mode screens: loading, menu, HUD, day/night bottom bars, build panels, overlays
   (settings, language, leaderboard, pause, dawn, game over, confirm), FTUE arrows, edit-mode preview.
 - `src/scene.js`: cached day/night background layers (room + hallway), door/window/wall, slots, the kid.
-- `src/entities.js`: spirits, turrets, helper buildings, item icons. `src/gfx.js`: outlined cartoon drawing helpers
+- `src/entities.js`: spirits (Ghost-fire Wisp, Tattered Shroud, Shade Bat, Grinning Mask, Hollow Warden boss: creepy but
+  no gore), hallway night fog, turrets, helper buildings, item icons. `src/gfx.js`: outlined cartoon drawing helpers
   and vector icons. `src/audio.js`: procedural WebAudio SFX + step-sequencer music.
 - `src/logic/rules.js` (economy, levels, waves), `lang.js` (device language -> en/id/ar/es/fr), `save.js`
   (save sanitizing), `rng.js` are pure and unit-tested (tests live in the source repository: `node --test tests/*.mjs`).

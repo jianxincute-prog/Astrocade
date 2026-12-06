@@ -50,18 +50,18 @@ export function turretStats(type, lvl, cfg, fireMul = 1) {
   const g = Math.pow(cfg.turretDmgGrowth, lvl - 1);
   const rangeMul = lvl >= 5 ? 1.2 : 1;
   if (type === 'lantern') {
-    return { range: 180 * rangeMul, damage: 6 * g, period: 1 / fireMul, pierce: lvl >= 10 ? 2 : 1 };
+    return { range: 260 * rangeMul, damage: 6 * g, period: 1 / fireMul, pierce: lvl >= 10 ? 2 : 1 };
   }
   if (type === 'chime') {
     return {
-      range: 120 * rangeMul, damage: 4 * g,
+      range: 190 * rangeMul, damage: 4 * g,
       period: (3 * Math.pow(0.96, lvl - 1)) / fireMul,
       knock: 30, stun: lvl >= 10 ? 0.5 : 0,
     };
   }
   // torch: continuous beam
   return {
-    range: 170 * rangeMul, dps: 3 * g * fireMul,
+    range: 240 * rangeMul, dps: 3 * g * fireMul,
     slow: Math.min(0.48, 0.3 + 0.02 * (lvl - 1)), beams: lvl >= 10 ? 2 : 1,
   };
 }

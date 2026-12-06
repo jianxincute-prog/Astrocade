@@ -12,13 +12,15 @@ export const DEF_GEOM = {
   wall: { y0: 480, y1: 600 },
   door: { y0: 700, y1: 840 },
 };
-export const TURRET_POS = [[640, 300], [640, 560], [640, 820]];
-export const SUPPORT_POS = [[262, 300], [180, 560], [262, 760]];
+// All six build slots are inside the room. Turrets stand along the inner wall and fire out
+// through the window, wall and door; helpers sit on the left side of the room.
+export const TURRET_POS = [[284, 640], [284, 420], [284, 860]];
+export const SUPPORT_POS = [[92, 420], [168, 610], [82, 740]];
 export const DESK = { x: 30, y: 178, w: 172, h: 84 };
 export const DESK_SPOT = [116, 300];
 export const BED = { x: 18, y: 824, w: 196, h: 140 };
 export const BED_SPOT = [116, 894];
-export const IDLE_SPOT = [200, 460];
+export const IDLE_SPOT = [186, 494];
 export const SPAWN_Y = 140;
 
 const layers = { day: null, night: null, key: '' };
@@ -131,9 +133,8 @@ function drawRoom(night) {
   c.fillStyle = '#dbe4ff'; c.fillRect(b.x + 92, b.y + 6, 18, b.h - 12);
 
   // plant + slippers
-  rr(300, 930, 34, 26, 5, '#e8590c', OUT, 2.5);
-  for (const [lx, ly, a] of [[306, 912, -0.6], [317, 904, 0], [328, 912, 0.6]]) ell(lx, ly, 7, 15, '#40c057', OUT, 1.5, a);
-  ell(248, 950, 9, 16, '#74c0fc', OUT, 2); ell(268, 952, 9, 16, '#74c0fc', OUT, 2);
+  rr(304, 214, 30, 24, 5, '#e8590c', OUT, 2.5);
+  for (const [lx, ly, a] of [[309, 198, -0.6], [319, 190, 0], [329, 198, 0.6]]) ell(lx, ly, 6, 13, '#40c057', OUT, 1.5, a);
 
   // walls caps
   rr(2, PLAY_TOP, 12, PLAY_BOT - PLAY_TOP, 4, '#6b4430', OUT, 2.5);
@@ -301,36 +302,86 @@ export function drawLevelStars(x, y, lvl, max) {
 }
 
 /* ---------------- character ---------------- */
-/** pose: idle | walk | work | hide | scared */
+/** pose: idle | walk | work | hide | scared. At night the kid holds a flashlight. */
 export function drawKid(x, y, pose, t, face) {
   const c = G.ctx;
   if (pose === 'hide') {
-    // a lump under the blanket with peeking eyes
-    const bob = Math.sin(t * 9) * 2;
-    ell(BED.x + 140, BED.y + 70 + bob, 44, 40, '#4c6ef5', OUT, 3);
-    ell(BED.x + 112, BED.y + 64, 6, 7, '#fff', OUT, 1.5); ell(BED.x + 124, BED.y + 62, 6, 7, '#fff', OUT, 1.5);
-    ell(BED.x + 113, BED.y + 65, 2.5, 3, OUT); ell(BED.x + 125, BED.y + 63, 2.5, 3, OUT);
+    // a trembling lump under the blanket, hair tuft and two eyes peeking out
+    const bob = Math.sin(t * 9) * 2, bx = BED.x + 138, by = BED.y + 70 + bob;
+    ell(bx + 4, by + 30, 46, 10, 'rgba(0,0,0,.18)');
+    ell(bx, by, 46, 40, lg(0, by - 40, 0, by + 40, ['#748ffc', '#3b5bdb']), OUT, 3);
+    c.fillStyle = 'rgba(255,255,255,.16)'; for (let i = -30; i < 40; i += 18) c.fillRect(bx + i, by - 32, 6, 60);
+    ell(bx - 30, by - 8, 18, 14, '#5a3420', OUT, 2.5);
+    for (const ex of [-36, -24]) { ell(bx + ex, by - 8, 5.5, 6.5, '#fff', OUT, 1.5); ell(bx + ex + 1, by - 7, 2.2, 2.8, OUT); ell(bx + ex, by - 9, 1, 1, '#fff'); }
     return;
   }
-  const bob = pose === 'walk' ? Math.abs(Math.sin(t * 12)) * 4 : pose === 'scared' ? Math.sin(t * 40) * 1.5 : Math.sin(t * 3) * 1.5;
+  const night = G.night;
+  const bob = pose === 'walk' ? Math.abs(Math.sin(t * 12)) * 4 : pose === 'scared' ? Math.sin(t * 40) * 1.5 : Math.sin(t * 3) * 1.2;
   const sx = pose === 'scared' ? Math.sin(t * 50) * 2 : 0;
   c.save(); c.translate(x + sx, y - bob);
-  ell(0, 34 + bob, 22, 8, 'rgba(0,0,0,.18)');
-  // legs
+  ell(0, 35 + bob, 22, 7, 'rgba(20,10,30,.22)');
+  // legs + sneakers
   const sw = pose === 'walk' ? Math.sin(t * 12) * 7 : 0;
-  rr(-12 + sw, 14, 10, 20, 4, '#364fc7', OUT, 2); rr(2 - sw, 14, 10, 20, 4, '#364fc7', OUT, 2);
-  // body
-  rr(-17, -14, 34, 32, 12, lg(0, -14, 0, 18, ['#ffa94d', '#f76707']), OUT, 2.5);
-  // arms
-  const arm = pose === 'work' ? Math.sin(t * 22) * 4 : pose === 'scared' ? -10 : 0;
-  rr(-24, -8 + arm, 9, 20, 4, '#ffd8a8', OUT, 2); rr(15, -8 - arm, 9, 20, 4, '#ffd8a8', OUT, 2);
+  rr(-11 + sw, 10, 10, 20, 4, lg(0, 10, 0, 30, ['#4c5d99', '#334075']), OUT, 2);
+  rr(1 - sw, 10, 10, 20, 4, lg(0, 10, 0, 30, ['#4c5d99', '#334075']), OUT, 2);
+  rr(-15 + sw, 26, 16, 9, 4.5, '#f8f9fa', OUT, 2); rr(-1 - sw, 26, 16, 9, 4.5, '#f8f9fa', OUT, 2);
+  c.fillStyle = '#ff6b6b'; c.fillRect(-14 + sw, 31.5, 14, 2); c.fillRect(0 - sw, 31.5, 14, 2);
+  // hoodie (hood behind the neck, body, pocket, drawstrings)
+  ell(0, -15, 16, 7, '#0ca678', OUT, 2);
+  rr(-17, -16, 34, 30, 12, lg(0, -16, 0, 14, ['#38d9a9', '#099268']), OUT, 2.5);
+  rr(-11, 1, 22, 9, 4, 'rgba(0,40,30,.16)');
+  c.strokeStyle = 'rgba(0,40,30,.35)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-11, 1); c.lineTo(11, 1); c.stroke();
+  c.strokeStyle = '#f1f3f5'; c.lineWidth = 2; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(-4, -13); c.lineTo(-5, -4); c.moveTo(4, -13); c.lineTo(5, -4); c.stroke();
+  rr(-13, -14, 6, 10, 3, 'rgba(255,255,255,.18)');
+  // arms (sleeves + hands); right hand holds the flashlight at night
+  const arm = pose === 'work' ? Math.sin(t * 22) * 4 : pose === 'scared' ? -8 : 0;
+  rr(-25, -12 + arm, 10, 20, 5, '#20c997', OUT, 2); ell(-20, 9 + arm, 5, 5, '#ffd6ad', OUT, 1.5);
+  rr(15, -12 - arm, 10, 20, 5, '#20c997', OUT, 2); ell(20, 9 - arm, 5, 5, '#ffd6ad', OUT, 1.5);
+  if (night && pose !== 'work') {
+    const fy = 4 - arm, dir = face < 0 ? -1 : 1;
+    if (G.glow) {
+      c.save(); c.globalCompositeOperation = 'lighter';
+      const g = c.createRadialGradient(22 + dir * 10, fy, 2, 22 + dir * 60, fy - 6, 70);
+      g.addColorStop(0, 'rgba(255,245,200,.35)'); g.addColorStop(1, 'rgba(255,245,200,0)');
+      c.fillStyle = g; c.beginPath(); c.moveTo(22 + dir * 8, fy - 3); c.lineTo(22 + dir * 90, fy - 34); c.lineTo(22 + dir * 90, fy + 22); c.closePath(); c.fill();
+      c.restore();
+    }
+    c.save(); c.translate(21, fy); c.rotate(dir > 0 ? -0.15 : Math.PI + 0.15);
+    rr(-4, -4, 16, 8, 3, '#495057', OUT, 1.8); rr(10, -5.5, 5, 11, 2, '#ffe066', OUT, 1.5);
+    c.restore();
+  }
   // head
-  ell(0, -30, 19, 18, '#ffd8a8', OUT, 2.5);
-  c.fillStyle = '#5c3d2e'; c.strokeStyle = OUT; c.lineWidth = 2.5;
-  c.beginPath(); c.arc(0, -33, 19, Math.PI * 1.02, Math.PI * 1.98); c.lineTo(14, -36); c.quadraticCurveTo(4, -44, -10, -36); c.closePath(); c.fill(); c.stroke();
-  const ex = (face || 0) * 3;
-  if (pose === 'scared') { ell(-7 + ex, -28, 4.5, 5.5, '#fff', OUT, 1.5); ell(7 + ex, -28, 4.5, 5.5, '#fff', OUT, 1.5); ell(-7 + ex, -27, 1.8, 2.2, OUT); ell(7 + ex, -27, 1.8, 2.2, OUT); ell(ex, -19, 3, 3.5, OUT); }
-  else { ell(-7 + ex, -28, 2.6, 3.2, OUT); ell(7 + ex, -28, 2.6, 3.2, OUT); c.strokeStyle = OUT; c.lineWidth = 2; c.beginPath(); c.arc(ex, -23, 5, 0.2, Math.PI - 0.2); c.stroke(); }
-  ell(-12, -22, 3.5, 2.2, 'rgba(255,120,120,.45)'); ell(12, -22, 3.5, 2.2, 'rgba(255,120,120,.45)');
+  ell(-20, -32, 4.5, 5.5, '#ffcfa0', OUT, 2); ell(20, -32, 4.5, 5.5, '#ffcfa0', OUT, 2);
+  ell(0, -34, 21, 19.5, lg(0, -54, 0, -14, ['#ffe6cc', '#ffcc99']), OUT, 2.5);
+  // hair: rounded cap with a spiky fringe and a top curl
+  c.beginPath(); c.moveTo(-21.5, -33);
+  c.bezierCurveTo(-24, -60, 24, -60, 21.5, -33);
+  c.lineTo(16, -42); c.lineTo(11, -38); c.lineTo(5, -44); c.lineTo(-1, -39); c.lineTo(-7, -45); c.lineTo(-13, -40); c.lineTo(-17, -43);
+  c.closePath(); c.fillStyle = lg(0, -58, 0, -33, ['#7a4a2a', '#4a2a17']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 2.5; c.stroke();
+  c.beginPath(); c.moveTo(-2, -52); c.quadraticCurveTo(4, -64, 11, -57); c.strokeStyle = OUT; c.lineWidth = 5; c.stroke(); c.strokeStyle = '#6b4226'; c.lineWidth = 2.5; c.stroke();
+  c.beginPath(); c.arc(-6, -46, 9, Math.PI * 1.1, Math.PI * 1.5); c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 2.5; c.stroke();
+  // face
+  const ex = (face || 0) * 2.5;
+  c.strokeStyle = OUT; c.lineWidth = 2; c.lineCap = 'round';
+  if (pose === 'scared') {
+    for (const sd of [-1, 1]) {
+      ell(sd * 8, -30, 5.5, 6.5, '#fff', OUT, 1.6); ell(sd * 8 + ex, -29, 2, 2.4, OUT); ell(sd * 8 + ex - 0.8, -30, 0.8, 0.8, '#fff');
+      c.beginPath(); c.moveTo(sd * 4.5, -41.5); c.lineTo(sd * 11, -39); c.strokeStyle = '#4a2a17'; c.lineWidth = 2.6; c.stroke();
+    }
+    c.strokeStyle = OUT; c.lineWidth = 2;
+    ell(0, -20, 3.2, 4.2, '#7a2e2e', OUT, 1.5);
+    ell(16, -40, 2.4, 3.6, '#a5d8ff', OUT, 1); // sweat drop
+  } else {
+    for (const sd of [-1, 1]) {
+      ell(sd * 8, -30, 4.6, 5.4, '#fff', OUT, 1.5); ell(sd * 8 + ex, -29.5, 2.7, 3.2, '#3b2a1e'); ell(sd * 8 + ex - 1, -31, 1.1, 1.1, '#fff');
+      c.beginPath(); c.moveTo(sd * 5.5, -38.5); c.lineTo(sd * 10.5, -38); c.strokeStyle = '#4a2a17'; c.lineWidth = 2.6; c.stroke();
+    }
+    c.strokeStyle = OUT; c.lineWidth = 2;
+    c.beginPath();
+    if (pose === 'work') { c.moveTo(-3, -21); c.lineTo(3, -21); } else c.arc(ex * 0.5, -23, 4.5, 0.25, Math.PI - 0.25);
+    c.stroke();
+  }
+  ell(-13, -23, 3.6, 2.2, 'rgba(255,110,110,.4)'); ell(13, -23, 3.6, 2.2, 'rgba(255,110,110,.4)');
   c.restore();
 }
