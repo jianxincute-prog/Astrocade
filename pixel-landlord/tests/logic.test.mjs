@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS, rentDayStep, rentDayCoins, comboAfter, rushResult } from "../src/logic.js";
+import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS, rentDayStep, rentDayCoins, comboAfter, rushResult, itemsWithTag, favoriteOf, hasFavorite, tenantType, neighbourRooms, relation, neighbourMood, neighbourHearts, pickComplaint } from "../src/logic.js";
 import { readConfig, PARAMS } from "../src/config.js";
 
 const cfg = readConfig({});
@@ -69,7 +69,7 @@ test("placing furniture: pays, fills the slot, raises rent, adds tags, refuses b
   const rooms = startingRooms();
   const room = rooms[0];
   let r = placeFurniture(room, 1, "plant", 20, cfg);
-  assert.deepEqual(r, { ok: true, coins: 14, reason: null, wishMet: false });
+  assert.deepEqual(r, { ok: true, coins: 14, reason: null, wishMet: false, loved: false });
   assert.equal(roomAppeal(room), 2);
   assert.equal(roomRent(room, cfg), 12);
   assert.deepEqual(roomTags(room), ["cozy", "green"]);
@@ -249,4 +249,92 @@ test("combo chains within the window; results pay leftovers, combo and perfect b
   assert.equal(partial.stars, 2);
   assert.equal(partial.payout, 25 + 7);
   assert.equal(rushResult(0, 0, 0, 0, cfg).payout, 0);
+});
+
+// ---- stage 5: furniture catalogue, favourites, neighbours ----
+test("catalogue: six slots, every item has a known tag, every tag has 2-3 items, favourites exist", () => {
+  assert.equal(SLOTS, 6);
+  assert.equal(startingRooms()[0].furniture.length, 6);
+  for (const item of FURNITURE) assert.ok(WISHES.includes(item.tag), item.id);
+  for (const tag of WISHES) {
+    const items = itemsWithTag(tag);
+    assert.ok(items.length >= 2 && items.length <= 3, tag);
+    for (let k = 1; k < items.length; k++) assert.ok(items[k - 1].price <= items[k].price);
+  }
+  assert.equal(itemsWithTag("green")[0].id, "plant"); // the tutorial buys the first green card
+  for (const type of TENANT_TYPES) {
+    assert.ok(furnitureById(type.favorite), type.id);
+    assert.ok(tenantType(type.likes) && tenantType(type.dislikes), type.id);
+  }
+});
+
+test("favourite item: +1 heart when placed, and on move-in when already there", () => {
+  const room = startingRooms()[1];
+  moveIn({ id: 1, type: "student", budget: 30, wish: "green", look: 0 }, room, cfg);
+  assert.equal(room.tenant.mood, cfg.moodGreen);
+  assert.equal(favoriteOf(room.tenant), "desk");
+  const r = placeFurniture(room, 3, "desk", 50, cfg);
+  assert.ok(r.loved && !r.wishMet);
+  assert.equal(room.tenant.mood, cfg.moodGreen + 1);
+  assert.equal(placeFurniture(room, 4, "desk", 50, cfg).loved, false); // only the first one counts
+  const other = startingRooms()[1];
+  other.furniture[2] = "desk";
+  moveIn({ id: 2, type: "student", budget: 30, wish: "pet", look: 0 }, other, cfg);
+  assert.ok(hasFavorite(other.tenant, other));
+  assert.equal(other.tenant.mood, cfg.moodYellow + 1);
+});
+
+test("tenant wishes lean towards their favourite item's tag", () => {
+  const rng = makeRng(5);
+  let match = 0;
+  for (let i = 0; i < 400; i++) {
+    const tenant = makeTenant(rng, i);
+    assert.ok(WISHES.includes(tenant.wish));
+    if (tenant.wish === furnitureById(favoriteOf(tenant)).tag) match++;
+  }
+  assert.ok(match > 220 && match < 320, String(match));
+});
+
+test("neighbours: across the hall and above / below, not diagonal, same floor only", () => {
+  assert.deepEqual(neighbourRooms(0, 8), [1, 2]);
+  assert.deepEqual(neighbourRooms(3, 8), [2, 1]);
+  assert.deepEqual(neighbourRooms(5, 6), [4]); // room 7 does not exist
+  assert.equal(relation("student", "chef"), "like");
+  assert.equal(relation("chef", "student"), "like");
+  assert.equal(relation("musician", "bookworm"), "dislike");
+  assert.equal(relation("bookworm", "musician"), "dislike");
+  assert.equal(relation("chef", "chef"), null);
+  assert.equal(relation("student", "nurse"), null);
+});
+
+test("neighbour mood, Rent Day hearts and noise complaints", () => {
+  const rooms = startingRooms();
+  rooms[2].open = true;
+  const put = (i, type, mood) => { rooms[i].tenant = { id: i, type, budget: 30, wish: "cozy", look: 0, mood, complaint: null, complaintTimer: 0, moodTimer: 0 }; };
+  put(0, "student", 3);
+  put(1, "chef", 5);
+  put(2, "musician", 2);
+  assert.deepEqual(neighbourMood(rooms, 0, "student"), { likes: 1, dislikes: 1 });
+  assert.deepEqual(neighbourMood(rooms, 3, "gamer"), { likes: 1, dislikes: 1 }); // likes the musician, the chef dislikes gamers
+  assert.deepEqual(neighbourHearts(rooms), [0]); // the chef is already at 5 hearts
+  assert.equal(rooms[0].tenant.mood, 4);
+  assert.equal(rooms[2].tenant.mood, 2);
+  // a disliked neighbour: complaints come twice as fast, mostly noise; a free tap calms it without a heart
+  const room = rooms[2];
+  room.furniture[1] = "guitar";
+  let event = null;
+  let time = 0;
+  const rng = makeRng(3);
+  while (!event && time < 100) { event = moodStep(room, 0.5, cfg, rng, { dislikes: 1 }); time += 0.5; }
+  assert.equal(event.kind, "complain");
+  assert.equal(time, cfg.complaintEvery / cfg.noiseMult);
+  let noise = 0;
+  for (let i = 0; i < 200; i++) if (pickComplaint(room, cfg, rng, { dislikes: 1 }) === "noise") noise++;
+  assert.ok(noise > 90, String(noise));
+  room.tenant.complaint = { type: "noise", age: 3 };
+  const mood = room.tenant.mood;
+  const fixed = fixComplaint(room, 0, cfg.fixCost);
+  assert.ok(fixed.ok && fixed.calmed);
+  assert.equal(fixed.coins, 0);
+  assert.equal(room.tenant.mood, mood);
 });

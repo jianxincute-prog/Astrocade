@@ -1,31 +1,49 @@
 // Pure rules of Pixel Landlord (no DOM): tenants, rooms, furniture, matching, rent coins, complaints and mood,
-// and Rent Day (the weekly rush where every tenant pays full rent as a pile of coins).
+// Rent Day (the weekly rush where every tenant pays full rent as a pile of coins) and neighbours.
 // Unit-tested in tests/logic.test.mjs.
 
-export const WISHES = ["quiet", "pet", "kitchen", "music", "green", "cozy"];
+export const WISHES = ["cozy", "green", "quiet", "kitchen", "music", "pet", "fun"];
 
-// Tenant types of stage 1. Budget = the most rent a tenant will pay. Looks are drawn in sprites.js.
+// Tenant types. Budget = the most rent a tenant will pay. Looks are drawn in sprites.js.
+// favorite: the item that suits their character (+1 heart when it is in their room);
+// their wish usually matches that item's tag. likes / dislikes: neighbour types (see relation()).
 export const TENANT_TYPES = [
-  { id: "student", budget: [8, 12] },
-  { id: "chef", budget: [10, 16] },
-  { id: "musician", budget: [9, 14] },
-  { id: "bookworm", budget: [8, 13] },
-  { id: "nurse", budget: [11, 16] },
-  { id: "gamer", budget: [9, 15] }
+  { id: "student", budget: [8, 12], favorite: "desk", likes: "chef", dislikes: "musician" },
+  { id: "chef", budget: [10, 16], favorite: "kitchen", likes: "student", dislikes: "gamer" },
+  { id: "musician", budget: [9, 14], favorite: "guitar", likes: "gamer", dislikes: "bookworm" },
+  { id: "bookworm", budget: [8, 13], favorite: "bookshelf", likes: "nurse", dislikes: "musician" },
+  { id: "nurse", budget: [11, 16], favorite: "armchair", likes: "bookworm", dislikes: "gamer" },
+  { id: "gamer", budget: [9, 15], favorite: "tv", likes: "musician", dislikes: "nurse" }
 ];
 
-// Furniture: each item adds appeal (raises rent) and may carry a wish tag. Rooms have 4 slots.
-export const SLOTS = 4;
+export function tenantType(id) {
+  return TENANT_TYPES.find((type) => type.id === id) || null;
+}
+
+// Furniture: each item adds appeal (raises rent) and carries a wish tag. Rooms have 6 slots:
+// three against the back wall (0-2) and three at the front (3-5). Shop order = by tag, then price.
+export const SLOTS = 6;
 export const FURNITURE = [
-  { id: "plant", price: 6, appeal: 1, tag: "green" },
   { id: "bed", price: 10, appeal: 1, tag: "cozy" },
+  { id: "lamp", price: 8, appeal: 1, tag: "cozy" },
+  { id: "armchair", price: 18, appeal: 2, tag: "cozy" },
+  { id: "plant", price: 6, appeal: 1, tag: "green" },
+  { id: "monstera", price: 16, appeal: 2, tag: "green" },
+  { id: "desk", price: 12, appeal: 2, tag: "quiet" },
   { id: "bookshelf", price: 15, appeal: 2, tag: "quiet" },
-  { id: "tv", price: 20, appeal: 3, tag: null },
-  { id: "pethouse", price: 20, appeal: 2, tag: "pet" },
-  { id: "ac", price: 25, appeal: 3, tag: "quiet" },
+  { id: "fridge", price: 14, appeal: 2, tag: "kitchen" },
   { id: "kitchen", price: 30, appeal: 4, tag: "kitchen" },
-  { id: "piano", price: 40, appeal: 5, tag: "music" }
+  { id: "guitar", price: 14, appeal: 2, tag: "music" },
+  { id: "piano", price: 40, appeal: 5, tag: "music" },
+  { id: "pethouse", price: 20, appeal: 2, tag: "pet" },
+  { id: "aquarium", price: 28, appeal: 3, tag: "pet" },
+  { id: "tv", price: 20, appeal: 3, tag: "fun" },
+  { id: "arcade", price: 35, appeal: 4, tag: "fun" }
 ];
+
+export function itemsWithTag(tag) {
+  return FURNITURE.filter((item) => item.tag === tag).sort((a, b) => a.price - b.price);
+}
 
 export function furnitureById(id) {
   return FURNITURE.find((item) => item.id === id) || null;
@@ -36,7 +54,7 @@ export function furnitureById(id) {
 // unlockMult scales the unlock price.
 export function startingRooms() {
   const room = (id, open, theme, starter, unlockMult) => ({
-    id, open, theme, unlockMult, furniture: [starter, null, null, null], tenant: null, coin: null, coinTimer: 0
+    id, open, theme, unlockMult, furniture: [starter, null, null, null, null, null], tenant: null, coin: null, coinTimer: 0
   });
   return [
     room(0, true, "cozy", "bed", 0),
@@ -87,13 +105,19 @@ export function placeFurniture(room, slot, itemId, coins, cfg) {
   if (slot < 0 || slot >= SLOTS || room.furniture[slot]) return { ok: false, coins, reason: "slot", wishMet: false };
   if (coins < item.price) return { ok: false, coins, reason: "coins", wishMet: false };
   const hadWish = room.tenant ? roomTags(room).includes(room.tenant.wish) : true;
+  const hadFavorite = room.tenant ? hasFavorite(room.tenant, room) : true;
   room.furniture[slot] = item.id;
   let wishMet = false;
+  let loved = false;
   if (room.tenant && !hadWish && item.tag === room.tenant.wish) {
     room.tenant.mood = Math.max(room.tenant.mood, cfg.moodGreen);
     wishMet = true;
   }
-  return { ok: true, coins: coins - item.price, reason: null, wishMet };
+  if (room.tenant && !hadFavorite && item.id === favoriteOf(room.tenant)) {
+    room.tenant.mood = Math.min(MAX_MOOD, room.tenant.mood + 1);
+    loved = true;
+  }
+  return { ok: true, coins: coins - item.price, reason: null, wishMet, loved };
 }
 
 // Removes an item for a share of its price. A tenant who loses their wish drops to plain-match mood.
@@ -107,9 +131,66 @@ export function sellFurniture(room, slot, cfg) {
   return { ok: true, refund: Math.floor(item.price * cfg.sellRatio) };
 }
 
+// The item that suits a tenant's character, and whether their room has it.
+export function favoriteOf(tenant) {
+  const type = tenant && tenantType(tenant.type);
+  return type ? type.favorite : null;
+}
+
+export function hasFavorite(tenant, room) {
+  const id = favoriteOf(tenant);
+  return !!id && room.furniture.includes(id);
+}
+
+// ---- neighbours ----
+// Rooms on one floor sit in a 2x2 grid (0 1 / 2 3): neighbours share the hall (left / right) or a wall
+// (above / below). Diagonal rooms are not neighbours.
+export function neighbourRooms(index, roomCount, perFloor = 4) {
+  const base = index - (index % perFloor);
+  const local = index % perFloor;
+  return [local ^ 1, local ^ 2].map((k) => base + k).filter((k) => k < roomCount);
+}
+
+// "like" when either tenant type likes the other, "dislike" when either dislikes the other (dislike wins).
+export function relation(typeA, typeB) {
+  const a = tenantType(typeA);
+  const b = tenantType(typeB);
+  if (!a || !b || typeA === typeB) return null;
+  if (a.dislikes === typeB || b.dislikes === typeA) return "dislike";
+  if (a.likes === typeB || b.likes === typeA) return "like";
+  return null;
+}
+
+// How a tenant (or a tenant type about to move in) gets on with the neighbours of room index.
+export function neighbourMood(rooms, index, type) {
+  const result = { likes: 0, dislikes: 0 };
+  for (const k of neighbourRooms(index, rooms.length)) {
+    const other = rooms[k].tenant;
+    if (!other) continue;
+    const rel = relation(type, other.type);
+    if (rel === "like") result.likes += 1;
+    else if (rel === "dislike") result.dislikes += 1;
+  }
+  return result;
+}
+
+// Rent Day: every tenant with at least one liked neighbour gains a heart. Returns the room indices.
+export function neighbourHearts(rooms) {
+  const lifted = [];
+  rooms.forEach((room, i) => {
+    if (!room.tenant || room.tenant.mood >= MAX_MOOD) return;
+    if (neighbourMood(rooms, i, room.tenant.type).likes > 0) {
+      room.tenant.mood += 1;
+      lifted.push(i);
+    }
+  });
+  return lifted;
+}
+
 // ---- mood and complaints ----
 // Repairs can be fixed with a tap (for fixCost coins). "rent" and "wish" complaints go away only when
-// the room changes: rent back under the tenant's limit, or the wished item placed.
+// the room changes: rent back under the tenant's limit, or the wished item placed. "noise" comes from a
+// disliked neighbour: a free tap calms it, but it gives no heart.
 export const REPAIRS = ["leak", "light", "wifi"];
 export const MAX_MOOD = 5;
 
@@ -128,8 +209,9 @@ export function moodCoinFactor(mood) {
   return [0.5, 0.5, 0.75, 1, 1.25, 1.5][Math.max(0, Math.min(MAX_MOOD, Math.round(mood)))];
 }
 
-export function pickComplaint(room, cfg, rng) {
+export function pickComplaint(room, cfg, rng, env = {}) {
   if (rentTooHigh(room, cfg)) return "rent";
+  if (env.dislikes > 0 && rng() < 0.6) return "noise";
   if (!roomTags(room).includes(room.tenant.wish) && rng() < 0.5) return "wish";
   return REPAIRS[Math.floor(rng() * REPAIRS.length)];
 }
@@ -145,7 +227,8 @@ function complaintSolved(room, cfg) {
 // { kind: "complain", type } a new complaint bubble; { kind: "solved", mood } it went away (+1 heart);
 // { kind: "moodDown", mood } a complaint waited too long (-1 heart); { kind: "leave", tenant } mood hit 0;
 // { kind: "moodUp", mood } a content tenant (wish met, fair rent) slowly regains hearts.
-export function moodStep(room, dt, cfg, rng) {
+// env: { dislikes } disliked neighbours next door: complaints come noiseMult times sooner, often as noise.
+export function moodStep(room, dt, cfg, rng, env = {}) {
   const tenant = room.tenant;
   if (!tenant) return null;
   if (!Number.isFinite(tenant.complaintTimer)) tenant.complaintTimer = 0;
@@ -170,10 +253,11 @@ export function moodStep(room, dt, cfg, rng) {
     return { kind: "moodDown", mood: tenant.mood };
   }
   // rent trouble speaks up four times sooner
-  tenant.complaintTimer += dt * (rentTooHigh(room, cfg) ? 4 : 1);
+  const speed = (rentTooHigh(room, cfg) ? 4 : 1) * (env.dislikes > 0 ? cfg.noiseMult : 1);
+  tenant.complaintTimer += dt * speed;
   if (tenant.complaintTimer >= cfg.complaintEvery) {
     tenant.complaintTimer = 0;
-    const type = pickComplaint(room, cfg, rng);
+    const type = pickComplaint(room, cfg, rng, env);
     tenant.complaint = { type, age: 0 };
     return { kind: "complain", type };
   }
@@ -195,6 +279,11 @@ export function moodStep(room, dt, cfg, rng) {
 export function fixComplaint(room, coins, cost) {
   const complaint = room.tenant && room.tenant.complaint;
   if (!complaint) return { ok: false, coins, reason: "none" };
+  if (complaint.type === "noise") {
+    room.tenant.complaint = null;
+    room.tenant.complaintTimer = 0;
+    return { ok: true, coins, reason: null, calmed: true };
+  }
   if (!REPAIRS.includes(complaint.type)) return { ok: false, coins, reason: "needs" };
   if (coins < cost) return { ok: false, coins, reason: "coins" };
   room.tenant.complaint = null;
@@ -244,7 +333,7 @@ export function makeTenant(rng, id, bonus = 0) {
     id,
     type: type.id,
     budget: low + Math.floor(rng() * (high - low + 1)) + bonus,
-    wish: WISHES[Math.floor(rng() * WISHES.length)],
+    wish: rng() < 0.6 ? furnitureById(type.favorite).tag : WISHES[Math.floor(rng() * WISHES.length)],
     look: Math.floor(rng() * 3)
   };
 }
@@ -304,7 +393,8 @@ export function collectCoin(room) {
 export function moveIn(tenant, room, cfg) {
   const result = matchRoom(tenant, room, cfg);
   if (result !== "green" && result !== "yellow") return result;
-  room.tenant = { ...tenant, mood: result === "green" ? cfg.moodGreen : cfg.moodYellow, complaint: null, complaintTimer: 0, moodTimer: 0 };
+  const mood = (result === "green" ? cfg.moodGreen : cfg.moodYellow) + (hasFavorite(tenant, room) ? 1 : 0);
+  room.tenant = { ...tenant, mood: Math.min(MAX_MOOD, mood), complaint: null, complaintTimer: 0, moodTimer: 0 };
   room.coinTimer = 0;
   room.coin = null;
   return result;

@@ -5,16 +5,20 @@
 // at 0 hearts the tenant moves out. Hearts scale rent coins.
 // Stage 4: Rent Day. A week clock in the HUD; on Rent Day every tenant drops full rent as a pile of coins,
 // swipe/tap them in an 8 s rush (combo, tips from 5-heart tenants), then a results card.
+// Stage 5: neighbours (liked neighbours give a heart on Rent Day, disliked ones make noise), rooms with
+// 6 slots drawn back to front, 15 furniture items of different sizes, a favourite item per tenant type,
+// and a shop sorted into tag tabs.
 import { PARAMS, readConfig } from "./src/config.js";
 import { DEFAULT_STRINGS, LANGS, deviceLanguage, makeT } from "./src/i18n.js";
 import {
   startingRooms, makeRng, roomRent, roomUnlockCost, matchRoom, makeTenant, firstTenant, arrivalStep,
   roomCoinStep, collectCoin, moveIn, unlockRoom, roomTags, budgetBonus, placeFurniture, sellFurniture,
   furnitureById, FURNITURE, SLOTS, moodStep, fixComplaint, rentLimit, REPAIRS,
-  rentDayStep, rentDayCoins, comboAfter, rushResult
+  rentDayStep, rentDayCoins, comboAfter, rushResult,
+  WISHES, itemsWithTag, favoriteOf, tenantType, neighbourRooms, neighbourMood, neighbourHearts, relation
 } from "./src/logic.js";
 import {
-  PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, FURN_W, FURN_H, makeCanvas, buildSprites,
+  PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, FURN_SIZE, FURN_MAX_W, FURN_MAX_H, makeCanvas, buildSprites,
   drawDigits, digitsWidth, drawLogoText, logoWidth
 } from "./src/sprites.js";
 
@@ -42,21 +46,33 @@ const ZY = 172;
 const ZOOM_BOTTOM = ZY + ROOM_H * ZOOM_S;
 const INFO = { x: 12, y: 904, w: CW - 24, h: 100 };
 
-// Furniture slots inside a room (room-local pixels): two against the back wall, two at the front.
-const FSLOTS = [{ x: 4, y: 14 }, { x: 48, y: 14 }, { x: 4, y: 48 }, { x: 48, y: 48 }];
+// Furniture slots inside a room (room-local pixels): the bottom centre where an item stands.
+// Three against the back wall, three along the front; tenants walk in the aisle between (y 42-56).
+const FSLOTS = [
+  { x: 13, y: 37 }, { x: 38, y: 37 }, { x: 63, y: 37 },
+  { x: 13, y: 77 }, { x: 38, y: 77 }, { x: 63, y: 77 }
+];
 const ITEM_KEYS = {
-  plant: "itPlant", bed: "itBed", bookshelf: "itBookshelf", tv: "itTv",
-  pethouse: "itPet", ac: "itAc", kitchen: "itKitchen", piano: "itPiano"
+  plant: "itPlant", bed: "itBed", bookshelf: "itBookshelf", tv: "itTv", pethouse: "itPet", kitchen: "itKitchen",
+  piano: "itPiano", lamp: "itLamp", armchair: "itArmchair", monstera: "itMonstera", desk: "itDesk",
+  fridge: "itFridge", guitar: "itGuitar", aquarium: "itAquarium", arcade: "itArcade"
 };
-// Shop cards in the bottom panel (canvas pixels): 4 x 2.
-const CARD_W = 162;
-const CARD_H = 112;
-const CARD_GAP = 8;
-function cardRect(k) {
-  return { x: 24 + (k % 4) * (CARD_W + CARD_GAP), y: PANEL_TOP + 18 + (k >> 2) * (CARD_H + CARD_GAP), w: CARD_W, h: CARD_H };
+// Shop in the bottom panel (canvas pixels): a row of tag tabs, then up to 3 item cards of that tag.
+const SHOP_TABS = WISHES;
+const TAB_W = 88;
+const TAB_H = 60;
+function shopTabRect(k) {
+  return { x: 28 + k * (TAB_W + 8), y: PANEL_TOP + 20, w: TAB_W, h: TAB_H };
 }
+const CARD_W = 216;
+const CARD_H = 162;
+function cardRect(k) {
+  return { x: 24 + k * (CARD_W + 12), y: PANEL_TOP + 92, w: CARD_W, h: CARD_H };
+}
+// Tap area of a furniture slot in the zoom view: the largest item's box around its anchor.
 function slotRect(s) {
-  return { x: ZX + FSLOTS[s].x * ZOOM_S, y: ZY + FSLOTS[s].y * ZOOM_S, w: FURN_W * ZOOM_S, h: FURN_H * ZOOM_S };
+  const f = FSLOTS[s];
+  return { x: ZX + (f.x - FURN_MAX_W / 2) * ZOOM_S, y: ZY + (f.y - FURN_MAX_H) * ZOOM_S, w: FURN_MAX_W * ZOOM_S, h: FURN_MAX_H * ZOOM_S };
 }
 
 let instance = null;
@@ -112,6 +128,8 @@ function createGame(mode) {
     zoom: -1,
     zoomedOnce: false,
     slot: -1, // selected furniture slot in the zoom view
+    shopTag: "cozy", // shop tab shown in the zoom view
+    neighbourTip: false,
     shopShake: null,
     slotFx: null,
     heartFlash: [],
@@ -263,6 +281,11 @@ function createGame(mode) {
       addPuff(r.x + 38, r.y + 50, result === "green" ? C.green : C.yellow);
       if (cfg.welcomeCoins > 0) addFloat(r.x + 38, r.y + 30, "+" + cfg.welcomeCoins, C.gold);
       toast(result === "green" ? t("perfect") : t("movedIn"), result === "green" ? C.green : C.ink);
+      const near = neighbourMood(state.rooms, roomIndex, tenant.type);
+      if (!state.neighbourTip && (near.likes || near.dislikes)) {
+        state.neighbourTip = true;
+        later(900, () => { toast(t("tipNeighbour"), C.ink); state.toast.life = 4.5; });
+      }
       (result === "green" ? sfx.perfect : sfx.drop)();
       haptic("success");
       if (state.ftue === "drag") state.ftue = "coin";
@@ -342,7 +365,30 @@ function createGame(mode) {
   function selectSlot(s) {
     if (state.zoom < 0 || s === state.slot) return;
     state.slot = s;
-    if (s >= 0) { sfx.pick(); haptic("tap"); }
+    if (s >= 0) {
+      const room = state.rooms[state.zoom];
+      if (!room.furniture[s]) state.shopTag = suggestedTag(room);
+      sfx.pick();
+      haptic("tap");
+    }
+  }
+
+  // The shop opens on the tab that helps most: the tutorial's plant, the tenant's missing wish,
+  // then the tag of the tenant's favourite item.
+  function suggestedTag(room) {
+    if (state.ftue === "shop") return "green";
+    const tenant = room.tenant;
+    if (!tenant) return state.shopTag;
+    if (!roomTags(room).includes(tenant.wish)) return tenant.wish;
+    const fav = furnitureById(favoriteOf(tenant));
+    return fav ? fav.tag : state.shopTag;
+  }
+
+  function setShopTag(tag) {
+    if (tag === state.shopTag) return;
+    state.shopTag = tag;
+    sfx.pick();
+    haptic("tap");
   }
 
   const itemName = (id) => t(ITEM_KEYS[id] || id);
@@ -364,10 +410,15 @@ function createGame(mode) {
     }
     state.coins = result.coins;
     state.slotFx = { slot: state.slot, life: 0.6 };
+    if (result.loved) state.heartFlash[state.zoom] = { life: 0.8, up: true };
     if (result.wishMet) {
       toast(t("wishGranted"), C.green);
       if (room.tenant) room.tenant.happy = 1.2;
       sfx.perfect();
+    } else if (result.loved) {
+      toast(t("lovesIt"), C.green);
+      room.tenant.happy = 1.2;
+      sfx.heartUp();
     } else {
       toast(itemName(itemId) + " · " + t("rentUp", { a: before, b: roomRent(room, cfg) }), C.green);
       sfx.drop();
@@ -388,7 +439,7 @@ function createGame(mode) {
     const result = fixComplaint(room, state.coins, cost);
     if (result.ok) {
       state.coins = result.coins;
-      if (cost > 0) addFloat(30, 26, "-" + cost, C.red);
+      if (cost > 0 && !result.calmed) addFloat(30, 26, "-" + cost, C.red);
       const b = bubbleLocal(i);
       if (state.zoom < 0 && floorOf(i) === state.floor) {
         const r = roomRect(i);
@@ -396,7 +447,7 @@ function createGame(mode) {
         addPuff(r.x + b.x, r.y + b.y, C.red);
       }
       room.tenant.happy = 1;
-      toast(t("fixed"), C.green);
+      toast(result.calmed ? t("calmed") : t("fixed"), C.green);
       sfx.fix();
       haptic("success");
       if (state.ftue === "fix") state.ftue = "done";
@@ -457,6 +508,15 @@ function createGame(mode) {
     if (state.zoom >= 0) closeZoom();
     state.drag = null;
     state.hoverRoom = -1;
+    const lifted = neighbourHearts(state.rooms);
+    for (const i of lifted) {
+      state.heartFlash[i] = { life: 1.2, up: true };
+      if (floorOf(i) === state.floor) {
+        const r = roomRect(i);
+        addFloat(r.x + ROOM_W - 18, r.y + 12, "+1", C.red);
+      }
+    }
+    if (lifted.length) later(300, () => toast(t("neighbourHearts", { n: lifted.length }), C.red));
     const coins = [];
     state.rooms.forEach((room, i) => {
       if (!room.tenant) return;
@@ -634,8 +694,11 @@ function createGame(mode) {
         if (room.furniture[state.slot]) {
           if (inRect(p.x, p.y, SELL_BTN, 10)) trySell();
         } else {
-          const k = FURNITURE.findIndex((item, n) => inRect(p.x, p.y, cardRect(n), 3));
-          if (k >= 0) tryBuy(FURNITURE[k].id);
+          const tab = SHOP_TABS.findIndex((tag, n) => inRect(p.x, p.y, shopTabRect(n), 3));
+          if (tab >= 0) { setShopTag(SHOP_TABS[tab]); return; }
+          const items = itemsWithTag(state.shopTag);
+          const k = items.findIndex((item, n) => inRect(p.x, p.y, cardRect(n), 3));
+          if (k >= 0) tryBuy(items[k].id);
         }
         return;
       }
@@ -762,10 +825,20 @@ function createGame(mode) {
         if (state.slot >= 0 && room.furniture[state.slot]) trySell();
         return;
       }
-      const d = event.key.length === 1 ? "12345678".indexOf(event.key) : -1;
+      const shopOpen = state.slot >= 0 && !room.furniture[state.slot];
+      if (shopOpen && (event.key === "Tab" || event.key === "q" || event.key === "Q" || event.key === "e" || event.key === "E")) {
+        event.preventDefault();
+        const step = event.key === "q" || event.key === "Q" || (event.key === "Tab" && event.shiftKey) ? -1 : 1;
+        const k = SHOP_TABS.indexOf(state.shopTag);
+        setShopTag(SHOP_TABS[(k + step + SHOP_TABS.length) % SHOP_TABS.length]);
+        return;
+      }
+      const d = event.key.length === 1 ? "123456".indexOf(event.key) : -1;
       if (d < 0) return;
-      if (state.slot >= 0 && !room.furniture[state.slot]) tryBuy(FURNITURE[d].id);
-      else if (d < SLOTS) selectSlot(d);
+      if (shopOpen) {
+        const items = itemsWithTag(state.shopTag);
+        if (items[d]) tryBuy(items[d].id);
+      } else if (d < SLOTS) selectSlot(d);
       return;
     }
     if (event.key === "ArrowUp" || event.key === "PageUp") { event.preventDefault(); setFloor(state.floor + 1); return; }
@@ -803,9 +876,9 @@ function createGame(mode) {
 
   // ---- update ----
   function pickTarget(tenant) {
-    // the middle aisle between the furniture slots
-    tenant.tx = 36 + rng() * 4;
-    tenant.ty = 42 + rng() * 32;
+    // the aisle between the back-wall row and the front row of furniture
+    tenant.tx = 14 + rng() * 48;
+    tenant.ty = 43 + rng() * 13;
   }
 
   function update(dt) {
@@ -885,7 +958,8 @@ function createGame(mode) {
 
     state.rooms.forEach((room, i) => {
       if (state.ftue === "done" && !paused) {
-        const mood = moodStep(room, dt, cfg, rng);
+        const env = room.tenant ? { dislikes: neighbourMood(state.rooms, i, room.tenant.type).dislikes } : {};
+        const mood = moodStep(room, dt, cfg, rng, env);
         if (mood) onMoodEvent(i, mood);
       }
       const event = paused ? null : roomCoinStep(room, dt, cfg);
@@ -965,6 +1039,15 @@ function createGame(mode) {
     drawDigits(g, text, x + 2 + icons.length * 8 + 1, y + 3, C.woodDark);
   }
 
+  // An item standing on its slot anchor (bottom centre), with a soft contact shadow.
+  function drawFurnitureAt(g, id, ax, ay) {
+    const [w, h] = FURN_SIZE[id];
+    const x = Math.round(ax - w / 2);
+    g.fillStyle = "rgba(43,29,46,0.28)";
+    g.fillRect(x + 1, ay - 2, w - 2, 3);
+    g.drawImage(sprites.furniture[id], x, ay - h);
+  }
+
   function renderRoom(i) {
     const room = state.rooms[i];
     const g = roomCanvases[i].ctx;
@@ -982,18 +1065,23 @@ function createGame(mode) {
       return;
     }
     g.drawImage(sprites.rooms[room.theme], 0, 0);
-    room.furniture.forEach((id, s) => {
-      if (id && sprites.furniture[id]) g.drawImage(sprites.furniture[id], FSLOTS[s].x, FSLOTS[s].y);
-    });
-    tagPlate(g, 2, 2, roomTags(room), String(roomRent(room, cfg)));
+    // furniture and the tenant, drawn back to front so nearer things overlap farther ones
     const tenant = room.tenant;
-    if (tenant) {
+    const layers = [];
+    room.furniture.forEach((id, s) => { if (id && sprites.furniture[id]) layers.push({ y: FSLOTS[s].y, s, id }); });
+    if (tenant) layers.push({ y: tenant.ry, tenant: true });
+    layers.sort((a, b) => a.y - b.y);
+    for (const layer of layers) {
+      if (!layer.tenant) { drawFurnitureAt(g, layer.id, FSLOTS[layer.s].x, FSLOTS[layer.s].y); continue; }
       const happy = tenant.happy > 0 || (state.rush && tenant.mood >= 3);
       const sad = tenant.complaint || tenant.mood <= 2;
       const still = tenant.complaint || tenant.pause > 0;
       const frame = happy ? 3 : still ? (sad ? 4 : 0) : 1 + (Math.floor(tenant.walkT * 6) % 2);
       const hop = happy ? Math.abs(Math.round(Math.sin(state.time * 12) * 2)) : 0;
       drawTenantSprite(g, tenant, tenant.rx, tenant.ry - hop, frame, tenant.complaint ? 1 : tenant.dir);
+    }
+    tagPlate(g, 2, 2, roomTags(room), String(roomRent(room, cfg)));
+    if (tenant) {
       g.fillStyle = C.ink; g.fillRect(ROOM_W - 33, 2, 32, 7);
       drawHearts(g, ROOM_W - 32, 3, tenant.mood, state.heartFlash[i]);
     }
@@ -1055,6 +1143,40 @@ function createGame(mode) {
     g.fillStyle = color;
     g.fillRect(r.x, r.y, r.w, k); g.fillRect(r.x, r.y + r.h - k, r.w, k);
     g.fillRect(r.x, r.y, k, r.h); g.fillRect(r.x + r.w - k, r.y, k, r.h);
+  }
+
+  // Heart / bolt on the wall between neighbours who get on / clash; while dragging, the same icons
+  // over each free room show how the dragged tenant would get on there.
+  function drawNeighbourLinks(g) {
+    const base = state.floor * ROOMS_PER_FLOOR;
+    const bob = Math.round(Math.sin(state.time * 5));
+    for (let slot = 0; slot < ROOMS_PER_FLOOR; slot++) {
+      const i = base + slot;
+      if (i >= state.rooms.length || !state.rooms[i].tenant) continue;
+      for (const k of neighbourRooms(i, state.rooms.length)) {
+        if (k < i || !state.rooms[k].tenant) continue;
+        const rel = relation(state.rooms[i].tenant.type, state.rooms[k].tenant.type);
+        if (!rel) continue;
+        const a = roomRect(i);
+        const b = roomRect(k);
+        const across = a.y === b.y;
+        const x = across ? CORRIDOR.x + CORRIDOR.w / 2 : a.x + ROOM_W / 2;
+        const y = across ? a.y + 30 : a.y + ROOM_H + 1;
+        g.drawImage(sprites.relations[rel], Math.round(x - 4.5), Math.round(y - 4.5) + (rel === "like" ? bob : 0));
+      }
+    }
+    if (!state.drag) return;
+    for (let slot = 0; slot < ROOMS_PER_FLOOR; slot++) {
+      const i = base + slot;
+      const room = state.rooms[i];
+      if (!room || !room.open || room.tenant) continue;
+      const near = neighbourMood(state.rooms, i, state.drag.tenant.type);
+      const icons = [];
+      for (let n = 0; n < near.likes; n++) icons.push(sprites.relations.like);
+      for (let n = 0; n < near.dislikes; n++) icons.push(sprites.relations.dislike);
+      const r = roomRect(i);
+      icons.forEach((icon, n) => g.drawImage(icon, Math.round(r.x + ROOM_W / 2 - icons.length * 5 + n * 10), r.y + 18 + bob));
+    }
   }
 
   // ---- draw: the floor seen from above ----
@@ -1238,6 +1360,7 @@ function createGame(mode) {
       g.drawImage(roomCanvases[i].canvas, r.x, r.y);
       roomHighlight(g, i, r);
     }
+    drawNeighbourLinks(g);
     drawHud(g);
     for (const leaver of state.leavers) {
       if (leaver.floor !== state.floor && leaver.y < BUILDING_BOTTOM) continue;
@@ -1474,9 +1597,34 @@ function createGame(mode) {
     shape.forEach((line, r) => { for (let c = 0; c < 8; c++) if (line[c] === "#") { ctx.fillStyle = filled ? (r < 3 ? C.yellow : C.gold) : C.creamDark; ctx.fillRect(x0 + c * u, y0 + r * u, u, u); } });
   }
 
+  // While dragging: who this tenant likes and dislikes as a neighbour, with their faces.
+  function drawNeighbourInfo(tenant) {
+    const type = tenantType(tenant.type);
+    if (!type) return false;
+    const rtl = lang === "ar";
+    const rows = [[sprites.relations.like, t("likes"), type.likes], [sprites.relations.dislike, t("dislikes"), type.dislikes]];
+    rows.forEach(([icon, label, other], n) => {
+      const y = PANEL_TOP + 80 + n * 100;
+      const half = CW / 2;
+      ctx.direction = rtl ? "rtl" : "ltr";
+      ctx.textAlign = rtl ? "right" : "left";
+      ctx.fillStyle = C.ink;
+      ctx.font = uiFont(34, "900");
+      const iconX = rtl ? CW - 120 : 70;
+      drawIcon(icon, iconX, y - 27, 54);
+      ctx.fillText(label, rtl ? iconX - 20 : iconX + 74, y);
+      const face = sprites.tenants[other][0][0];
+      const fx = rtl ? 120 : CW - 200;
+      ctx.drawImage(face, fx, y - 46, TENANT_W * 3.6, TENANT_H * 3.6);
+    });
+    ctx.textAlign = "center";
+    return true;
+  }
+
   function drawBottomPanel() {
     pixelPanel(12, PANEL_TOP + 8, CW - 24, CH - PANEL_TOP - 20, C.cream);
     ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    if (state.drag && state.ftue !== "drag" && drawNeighbourInfo(state.drag.tenant)) return;
     let tip = null;
     if (state.ftue === "drag") tip = t("tipDrag");
     else if (state.ftue === "coin" && state.rooms.some((room) => room.coin)) tip = t("tipCoins");
@@ -1548,7 +1696,8 @@ function createGame(mode) {
     } else if (room.furniture[state.slot]) {
       drawSellPanel(room.furniture[state.slot]);
     } else {
-      FURNITURE.forEach((item, k) => drawCard(k, item));
+      SHOP_TABS.forEach((tag, k) => drawShopTab(k, tag, room));
+      itemsWithTag(state.shopTag).forEach((item, k) => drawCard(k, item));
     }
     drawZoomHand(room);
     ctx.direction = "ltr";
@@ -1558,7 +1707,9 @@ function createGame(mode) {
   // Dashed "+" frames on empty slots, a pulsing frame on the selected one, sparkles after a purchase.
   function drawSlots(room) {
     for (let s = 0; s < SLOTS; s++) {
-      const r = slotRect(s);
+      const full = slotRect(s);
+      // frame the item's footprint (lower part of the tap area), not the whole tap area
+      const r = { x: full.x + 9, y: full.y + 7 * ZOOM_S, w: full.w - 18, h: full.h - 7 * ZOOM_S };
       const selected = s === state.slot;
       if (!room.furniture[s]) {
         ctx.fillStyle = "rgba(255,255,255,0.18)";
@@ -1626,43 +1777,68 @@ function createGame(mode) {
     ctx.textAlign = "center";
   }
 
+  function drawShopTab(k, tag, room) {
+    const r = shopTabRect(k);
+    const on = tag === state.shopTag;
+    const lift = on ? 6 : 0;
+    if (on) pixelPanel(r.x, r.y + 2, r.w, r.h, C.gold);
+    pixelPanel(r.x, r.y - lift, r.w, r.h, on ? C.white : C.creamDark);
+    ctx.globalAlpha = on ? 1 : 0.75;
+    drawIcon(sprites.wishes[tag], r.x + r.w / 2 - 21, r.y + r.h / 2 - 21 - lift, 42);
+    ctx.globalAlpha = 1;
+    // red dot: the tenant here wishes for this tag and does not have it yet
+    if (room.tenant && room.tenant.wish === tag && !roomTags(room).includes(tag)) {
+      ctx.fillStyle = C.ink; ctx.fillRect(r.x + r.w - 22, r.y - 6, 24, 24);
+      ctx.fillStyle = C.red; ctx.fillRect(r.x + r.w - 19, r.y - 3, 18, 18);
+    }
+  }
+
+  // Draws a furniture sprite scaled to fit a box, standing on the box's bottom centre.
+  function drawFitted(id, x, y, w, h) {
+    const [fw, fh] = FURN_SIZE[id];
+    const k = Math.max(1, Math.floor(Math.min(w / fw, h / fh)));
+    ctx.drawImage(sprites.furniture[id], Math.round(x + (w - fw * k) / 2), Math.round(y + h - fh * k), fw * k, fh * k);
+  }
+
   function drawCard(k, item) {
     const r = cardRect(k);
     const afford = state.coins >= item.price;
     const shake = state.shopShake && state.shopShake.id === item.id ? Math.round(Math.sin(state.time * 70) * 6) : 0;
     const x = r.x + shake;
+    const room = state.rooms[state.zoom];
+    const loved = room && room.tenant && favoriteOf(room.tenant) === item.id;
     ctx.globalAlpha = afford ? 1 : 0.55;
-    pixelPanel(x, r.y, r.w, r.h, afford ? C.white : C.creamDark);
+    pixelPanel(x, r.y, r.w, r.h, afford ? (loved ? "#fff1f1" : C.white) : C.creamDark, loved ? C.red : C.ink);
     ctx.direction = lang === "ar" ? "rtl" : "ltr";
     ctx.textAlign = "center";
     ctx.fillStyle = C.ink;
-    fitFont(itemName(item.id), r.w - 20, 21, "800");
-    ctx.fillText(itemName(item.id), x + r.w / 2, r.y + 22);
+    fitFont(itemName(item.id), r.w - 24, 24, "800");
+    ctx.fillText(itemName(item.id), x + r.w / 2, r.y + 26);
     ctx.direction = "ltr";
-    ctx.drawImage(sprites.furniture[item.id], x + 10, r.y + 38, FURN_W * 2, FURN_H * 2);
+    drawFitted(item.id, x + 14, r.y + 44, 92, 108);
     ctx.textAlign = "left";
-    drawIcon(sprites.coins[0], x + 64, r.y + 40, 27);
-    ctx.font = uiFont(30, "900");
+    drawIcon(sprites.coins[0], x + 114, r.y + 58, 30);
+    ctx.font = uiFont(32, "900");
     ctx.fillStyle = afford ? C.woodDark : C.red;
-    ctx.fillText(String(item.price), x + 96, r.y + 55);
-    let tx = x + 64;
-    if (item.tag) { drawIcon(sprites.wishes[item.tag], tx, r.y + 74, 24); tx += 30; }
-    ctx.font = uiFont(24, "900");
+    ctx.fillText(String(item.price), x + 150, r.y + 75);
+    drawIcon(sprites.wishes[item.tag], x + 114, r.y + 102, 28);
+    ctx.font = uiFont(26, "900");
     ctx.fillStyle = C.green;
-    ctx.fillText("+" + Math.round(item.appeal * cfg.rentPerAppeal), tx, r.y + 87);
+    ctx.fillText("+" + Math.round(item.appeal * cfg.rentPerAppeal), x + 150, r.y + 117);
     ctx.textAlign = "center";
+    // heart: this is the tenant's favourite item (+1 heart)
+    if (loved) drawIcon(sprites.relations.like, x - 8, r.y - 10, 40);
     // warning: this purchase would push the rent over what the tenant accepts
-    const room = state.rooms[state.zoom];
     if (room && room.tenant) {
       const after = roomRent(room, cfg) + Math.round(item.appeal * cfg.rentPerAppeal);
       const wishAfter = item.tag === room.tenant.wish || roomTags(room).includes(room.tenant.wish);
       const limit = wishAfter ? Math.round(room.tenant.budget * (1 + cfg.wishPremium)) : room.tenant.budget;
       if (after > limit) {
-        const wx = x + r.w - 20;
+        const wx = x + r.w - 22;
         const wy = r.y - 6;
-        ctx.fillStyle = C.ink; ctx.fillRect(wx, wy, 24, 24);
-        ctx.fillStyle = C.red; ctx.fillRect(wx + 3, wy + 3, 18, 18);
-        ctx.fillStyle = C.white; ctx.fillRect(wx + 10, wy + 6, 4, 8); ctx.fillRect(wx + 10, wy + 16, 4, 3);
+        ctx.fillStyle = C.ink; ctx.fillRect(wx, wy, 26, 26);
+        ctx.fillStyle = C.red; ctx.fillRect(wx + 3, wy + 3, 20, 20);
+        ctx.fillStyle = C.white; ctx.fillRect(wx + 11, wy + 6, 4, 9); ctx.fillRect(wx + 11, wy + 17, 4, 3);
       }
     }
     ctx.globalAlpha = 1;
@@ -1671,7 +1847,7 @@ function createGame(mode) {
   function drawSellPanel(id) {
     const item = furnitureById(id);
     const top = PANEL_TOP + 8;
-    ctx.drawImage(sprites.furniture[id], 54, top + 44, FURN_W * 5, FURN_H * 5);
+    drawFitted(id, 40, top + 20, 150, 210);
     ctx.direction = lang === "ar" ? "rtl" : "ltr";
     ctx.fillStyle = C.ink;
     fitFont(itemName(id), 220, 38, "900");
@@ -1703,7 +1879,10 @@ function createGame(mode) {
     }
     if (state.ftue !== "shop") return;
     let target = null;
-    if (state.slot >= 0 && !room.furniture[state.slot]) {
+    if (state.slot >= 0 && !room.furniture[state.slot] && state.shopTag !== "green") {
+      const r = shopTabRect(SHOP_TABS.indexOf("green"));
+      target = { x: r.x + r.w / 2, y: r.y + r.h / 2 + 10 };
+    } else if (state.slot >= 0 && !room.furniture[state.slot]) {
       const r = cardRect(0);
       target = { x: r.x + r.w / 2, y: r.y + r.h / 2 + 10 };
     } else {

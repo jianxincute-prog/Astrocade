@@ -55,12 +55,30 @@ drag each one into a room they like, then tap the rent coins that pop out before
   collecting everything, 1-3 stars and the best payout so far.
 - Keyboard: during Rent Day Space / C picks up a coin and Up / Down switch floor; Enter closes the results.
 
+## Stage 5: neighbours, 6-slot rooms, new furniture
+- Rooms hold 6 items: three against the back wall, three along the front. Tenants walk in the aisle between,
+  and everything is drawn back to front (a tenant passes in front of the desk and behind the TV).
+- 15 items, each drawn at its own size (a small pot is 10x15 px, a bed 22x27): bed, floor lamp, armchair,
+  plant, monstera, study desk, bookshelf, fridge, mini kitchen, guitar + amp, piano, pet house, aquarium,
+  TV + console, arcade. New wish tag "fun" (TV, arcade).
+- Each tenant type has a favourite item that suits them (student: desk, chef: kitchen, musician: guitar,
+  bookworm: bookshelf, nurse: armchair, gamer: TV): +1 heart when it is in their room; their wish is usually
+  that item's tag. Shop cards show a heart on the favourite.
+- The shop is sorted into 7 tag tabs; it opens on the tenant's missing wish (or their favourite's tag).
+  A red dot marks the wished tab.
+- Neighbours share the hall (left / right) or a wall (above / below). Liked pairs (student-chef,
+  musician-gamer, bookworm-nurse) show a heart between the rooms and each gain +1 heart on Rent Day.
+  Disliked pairs (student-musician, chef-gamer, musician-bookworm, nurse-gamer) show a bolt: complaints come
+  `noiseMult` (2x) sooner and are often "noise", which a free tap calms (no heart).
+- While dragging a tenant, the panel shows whom they like / dislike and free rooms show heart / bolt icons.
+- Keyboard in the zoom view: 1-6 pick a slot; with an empty slot picked, Q / E (or Tab) switch tab and 1-3 buy.
+
 ## Controls
 - Mobile / mouse: drag tenants (dragging over a floor tab switches floor), tap coins, rooms and tabs.
 - Keyboard: 1-4 send the first waiting tenant to that room on the shown floor (or unlock / zoom it),
   Up / Down (PageUp / PageDown) switch floor, C collects all coins, Enter / Space starts from the menu.
 - F fixes the first complaint on the shown floor (or in the zoomed room).
-- Zoom view: 1-4 pick a slot; with an empty slot picked, 1-8 buy that shop card; Delete / Backspace / S
+- Zoom view: 1-6 pick a slot; with an empty slot picked, 1-3 buy that shop card (Q / E switch tab); Delete / Backspace / S
   sells the picked item; Esc deselects, then closes the zoom.
 
 ## Files

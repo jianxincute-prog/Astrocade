@@ -1,4 +1,4 @@
-// Pixel art drawn in code: one 32-colour palette, tenants (16x25, 5 frames), rooms (76x80, top-down), furniture (24x30), coins, wish icons,
+// Pixel art drawn in code: one 32-colour palette, tenants (16x25, 5 frames), rooms (76x80, top-down), furniture (own sizes), coins, wish icons,
 // a 3x5 digit font and a 5x7 logo font. Everything is cached to small canvases while loading.
 
 export const PALETTE = {
@@ -285,108 +285,330 @@ function drawTenant(ctx, type, look, frame) {
 
 export const TENANT_FRAMES = 5;
 
+const F = {
+  woodL: "#c08a5c", teal: "#4f8f8a", tealL: "#7cbcb0", tealD: "#2f5f5b", steel: "#aeb8c4", steelL: "#e3e9ef",
+  steelD: "#7d8896", night: "#2a2838", pianoBody: "#3d2f4a", pianoL: "#5a4868", pink: "#e98aa0", pinkL: "#f6b8c4",
+  lilac: "#a88bd1", lilacD: "#6d4f96", water: "#5fb3d9", waterD: "#3d86b8", leafD: "#2f6b3a", sand: "#e9cf8f"
+};
+
+// rounded corner: clears the four corner pixels of a box
+function corners(ctx, x, y, w, h) {
+  ctx.clearRect(x, y, 1, 1); ctx.clearRect(x + w - 1, y, 1, 1); ctx.clearRect(x, y + h - 1, 1, 1); ctx.clearRect(x + w - 1, y + h - 1, 1, 1);
+}
+
 // ---- rooms (seen from above, back wall in 3/4 view) ----
-function planks(px, x0, y0, w, h, base, seam) {
-  px(x0, y0, base, w, h);
-  for (let y = y0 + 5; y < y0 + h; y += 6) px(x0, y, seam, w, 1);
-  for (let row = 0; row * 6 < h; row++) {
-    const y = y0 + row * 6;
-    for (let x = x0 + (row % 2 ? 9 : 3); x < x0 + w; x += 18) px(x, y, seam, 1, Math.min(5, y0 + h - y));
+// The middle band (y 40-58) is the aisle where tenants walk; furniture stands against the back wall
+// and along the front, so each theme puts its rug in the aisle.
+function planks(px, x0, y0, w, h, tones, seam) {
+  for (let row = 0; row * 5 < h; row++) {
+    const y = y0 + row * 5;
+    const rh = Math.min(5, y0 + h - y);
+    let x = x0 - ((row * 7) % 13);
+    let n = row;
+    while (x < x0 + w) {
+      const len = 12 + ((n * 5) % 3) * 4;
+      const sx = Math.max(x0, x);
+      const ex = Math.min(x0 + w, x + len);
+      px(sx, y, tones[n % tones.length], ex - sx, rh);
+      px(sx, y, "rgba(255,255,255,0.12)", ex - sx, 1);
+      if (x + len < x0 + w) px(x + len, y, seam, 1, rh);
+      if ((n * 3) % 4 === 1) px(sx + 4, y + 2, seam, 2, 1); // knot
+      x += len + 1;
+      n++;
+    }
+    px(x0, y + rh - 1, seam, w, 1);
   }
 }
 
 function backWall(px, wallColor, trim) {
   px(0, 0, wallColor, ROOM_W, BACK_WALL);
   px(0, 0, P.plum, ROOM_W, 1);
+  px(0, BACK_WALL - 3, P.white, ROOM_W, 1);
   px(0, BACK_WALL - 2, trim, ROOM_W, 2);
-  px(0, BACK_WALL, "rgba(43,29,46,0.25)", ROOM_W, 2); // wall shadow on the floor
+  px(0, BACK_WALL, "rgba(43,29,46,0.28)", ROOM_W, 2); // wall shadow on the floor
 }
 
-function windowOnWall(px, x) {
-  px(x, 2, P.ink, 16, 9); px(x + 1, 3, P.sky, 14, 7); px(x + 1, 3, P.skyLight, 5, 3);
-  px(x + 7, 3, P.cream, 2, 7); px(x - 1, 10, P.creamDark, 18, 1);
+// soft shade along the side walls and the front edge
+function roomEdges(px) {
+  px(0, BACK_WALL, "rgba(43,29,46,0.16)", 2, ROOM_H - BACK_WALL);
+  px(ROOM_W - 2, BACK_WALL, "rgba(43,29,46,0.16)", 2, ROOM_H - BACK_WALL);
+  px(0, ROOM_H - 2, "rgba(43,29,46,0.14)", ROOM_W, 2);
 }
+
+function windowOnWall(px, x, curtain, curtainDark) {
+  px(x, 1, P.ink, 18, 10); px(x + 1, 2, P.sky, 16, 8); px(x + 1, 2, P.skyLight, 16, 2); px(x + 2, 4, P.white, 3, 1);
+  px(x + 1, 7, P.mint, 16, 3); px(x + 3, 6, P.grass, 4, 2); px(x + 11, 7, P.grass, 5, 1);
+  px(x + 8, 2, P.cream, 2, 8); px(x + 1, 5, P.cream, 16, 1);
+  px(x - 1, 10, P.creamDark, 20, 2); px(x - 1, 10, P.white, 20, 1);
+  if (curtain) {
+    px(x - 3, 0, P.woodDark, 24, 1);
+    px(x - 3, 1, curtain, 4, 9); px(x + 17, 1, curtain, 4, 9);
+    px(x - 2, 1, curtainDark, 1, 9); px(x + 19, 1, curtainDark, 1, 9);
+  }
+}
+
+function frame(px, x, y, w, h, art) {
+  px(x, y, P.ink, w, h); px(x + 1, y + 1, P.wood, w - 2, h - 2); px(x + 2, y + 2, art[0], w - 4, h - 4);
+  px(x + 2, y + h - 4, art[1], w - 4, 2); px(x + 3, y + 3, art[2], 2, 1);
+}
+
+// an oval rug: rows of widths around a centre
+function rug(px, cx, y, rows, outer, inner, pattern) {
+  rows.forEach((w, n) => {
+    px(cx - w, y + n, outer, w * 2, 1);
+    if (n > 0 && n < rows.length - 1 && w > 3) px(cx - w + 2, y + n, inner, w * 2 - 4, 1);
+  });
+  if (pattern) pattern(cx, y);
+}
+
+const RUG_ROWS = [14, 18, 20, 21, 21, 21, 21, 21, 21, 21, 21, 20, 18, 14];
 
 function pottedPlant(px, x, y) {
   px(x + 1, y + 5, P.brickDark, 6, 4); px(x + 2, y + 5, P.brick, 4, 3);
   px(x, y, P.grassDark, 8, 6); px(x + 1, y - 1, P.green, 6, 6); px(x + 2, y + 1, P.mint, 2, 2); px(x + 5, y + 2, P.grassDark, 1, 2);
 }
 
-// Empty room in one of three looks (wallpaper, floor, window). Furniture is drawn on top in slots.
+// Empty room in one of three looks (wallpaper, floor, window, wall art, rug). Furniture is drawn on top in slots.
 function drawRoom(ctx, theme) {
   const px = pen(ctx);
   if (theme === "cozy") {
-    planks(px, 0, BACK_WALL, ROOM_W, ROOM_H - BACK_WALL, P.wood, P.woodDark);
+    planks(px, 0, BACK_WALL, ROOM_W, ROOM_H - BACK_WALL, [P.wood, "#a8744b", "#94633d"], P.woodDark);
     backWall(px, P.peach, P.brickLight);
-    for (let x = 3; x < ROOM_W; x += 6) px(x, 1, P.dusk, 2, BACK_WALL - 3);
-    windowOnWall(px, 30);
-    px(31, 38, P.red, 14, 22); px(29, 41, P.red, 18, 16); px(32, 41, P.dusk, 12, 16); px(35, 45, P.red, 6, 8); // rug
+    for (let x = 2; x < ROOM_W; x += 6) px(x, 1, P.dusk, 2, BACK_WALL - 4);
+    for (let x = 4; x < ROOM_W; x += 6) px(x, 5, "#f7d0a8", 1, 1);
+    windowOnWall(px, 29, P.red, P.brickDark);
+    frame(px, 6, 2, 10, 8, [P.skyLight, P.grass, P.white]);
+    frame(px, 61, 3, 8, 7, [P.dusk, P.brickLight, P.yellow]);
+    rug(px, 38, 41, RUG_ROWS, P.brickDark, P.red, (cx, y) => {
+      for (let n = 3; n < 11; n++) px(cx - 15, y + n, P.dusk, 30, 1);
+      for (let n = 4; n < 10; n++) px(cx - 13 + (n % 2), y + n, P.red, 26, 1);
+      px(cx - 8, y + 5, P.dusk, 16, 4); px(cx - 6, y + 6, P.yellow, 12, 2); px(cx - 1, y + 5, P.brickDark, 2, 4);
+    });
   } else if (theme === "green") {
     px(0, BACK_WALL, P.cream, ROOM_W, ROOM_H - BACK_WALL);
     for (let y = BACK_WALL; y < ROOM_H; y += 8) for (let x = ((y - BACK_WALL) / 8) % 2 ? 8 : 0; x < ROOM_W; x += 16) px(x, y, P.mint, 8, 8);
+    for (let y = BACK_WALL; y < ROOM_H; y += 8) px(0, y, "rgba(71,127,66,0.18)", ROOM_W, 1);
     backWall(px, P.mint, P.grassDark);
-    for (let y = 3; y < BACK_WALL - 3; y += 4) for (let x = (y % 8) ? 2 : 5; x < ROOM_W; x += 6) px(x, y, P.grass);
-    windowOnWall(px, 30);
+    for (let y = 2; y < BACK_WALL - 3; y += 4) for (let x = (y % 8) ? 2 : 5; x < ROOM_W; x += 6) { px(x, y, P.grass); px(x + 1, y + 1, P.grassDark); }
+    windowOnWall(px, 29, null);
+    px(8, 1, P.ink, 9, 9); px(9, 2, P.white, 7, 7); px(12, 3, P.ink, 1, 3); px(12, 5, P.ink, 3, 1); corners(ctx, 8, 1, 9, 9); // wall clock
+    px(60, 2, P.woodDark, 12, 1); px(61, 3, P.green, 3, 3); px(66, 3, P.brick, 2, 3); px(69, 3, P.yellow, 2, 3); // little shelf
+    rug(px, 38, 41, RUG_ROWS, P.woodDark, P.creamDark, (cx, y) => {
+      for (let n = 2; n < 12; n += 3) px(cx - 17, y + n, "#c9a978", 34, 1);
+      px(cx - 10, y + 5, P.green, 20, 4); px(cx - 8, y + 6, P.mint, 16, 2);
+    });
   } else {
     px(0, BACK_WALL, P.skyLight, ROOM_W, ROOM_H - BACK_WALL);
     for (let y = BACK_WALL + 2; y < ROOM_H; y += 4) for (let x = (y % 8) ? 1 : 3; x < ROOM_W; x += 4) px(x, y, "#b4d9e8");
     backWall(px, "#b8d4e6", P.blue);
-    windowOnWall(px, 30);
-    px(28, 1, P.blue, 4, 11); px(44, 1, P.blue, 4, 11); px(28, 1, P.woodDark, 20, 1); // curtains
-    px(30, 40, P.purple, 16, 18); px(32, 42, "#a88bd1", 12, 14); // rug
+    for (let x = 0; x < ROOM_W; x += 4) px(x, 1, "#a9c8de", 2, BACK_WALL - 4);
+    windowOnWall(px, 29, P.blue, "#3563a8");
+    frame(px, 5, 2, 12, 8, [P.purple, F.lilac, P.white]);
+    px(60, 3, P.ink, 10, 7); px(61, 4, P.cream, 8, 5); px(62, 5, P.road, 6, 1); px(62, 7, P.road, 4, 1); // notice board
+    rug(px, 38, 41, RUG_ROWS, F.lilacD, P.purple, (cx, y) => {
+      px(cx - 17, y + 3, F.lilac, 34, 8); px(cx - 15, y + 4, P.purple, 30, 6); px(cx - 12, y + 5, F.lilac, 24, 4);
+      for (let x = cx - 18; x < cx + 18; x += 3) { px(x, y - 1, P.cream, 1, 1); px(x, y + 14, P.cream, 1, 1); }
+    });
   }
+  roomEdges(px);
 }
 
-// ---- furniture (24x30 each, seen from above with fronts in 3/4 view) ----
-export const FURN_W = 24;
-export const FURNITURE_IDS = ["plant", "bed", "bookshelf", "tv", "pethouse", "ac", "kitchen", "piano"];
-export const FURN_H = 30;
+// ---- furniture (each at its own size; seen from above with fronts in 3/4 view) ----
+// Sizes differ by kind: a small pot is 10x15, a bed 22x27. Slots anchor items at their bottom centre.
+export const FURN_SIZE = {
+  bed: [22, 27], lamp: [9, 24], armchair: [17, 18], plant: [10, 15], monstera: [16, 24], desk: [22, 22],
+  bookshelf: [20, 27], fridge: [12, 26], kitchen: [24, 22], guitar: [13, 22], piano: [24, 22],
+  pethouse: [18, 17], aquarium: [20, 19], tv: [22, 21], arcade: [14, 26]
+};
+export const FURNITURE_IDS = Object.keys(FURN_SIZE);
+export const FURN_MAX_W = 24;
+export const FURN_MAX_H = 27;
+
+
 
 function drawFurniture(ctx, id) {
   const px = pen(ctx);
   const k = P.ink;
   if (id === "bed") {
-    px(1, 0, P.woodDark, 22, 4); px(1, 4, k, 22, 25); px(2, 4, P.white, 20, 8);
-    px(4, 5, P.cream, 7, 5); px(13, 5, P.cream, 7, 5);
-    px(2, 12, P.red, 20, 16); px(2, 12, P.brickLight, 20, 2);
-    for (let y = 16; y < 28; y += 4) px(2, y, P.brickDark, 20, 1);
-  } else if (id === "plant") {
-    px(6, 21, k, 12, 8); px(7, 21, P.brick, 10, 7); px(7, 21, P.brickLight, 10, 1);
-    px(3, 6, P.grassDark, 18, 15); px(5, 3, P.green, 14, 16); px(2, 9, P.green, 6, 8); px(16, 8, P.green, 6, 8);
-    px(7, 6, P.mint, 3, 3); px(14, 11, P.mint, 2, 2); px(11, 4, P.grassDark, 1, 12); px(8, 12, P.grassDark, 1, 6);
-  } else if (id === "bookshelf") {
-    px(1, 0, k, 22, 18); px(2, 1, P.wood, 20, 16);
-    const colors = [P.red, P.blue, P.yellow, P.green, P.purple, P.cream];
-    for (let row = 0; row < 2; row++) {
-      for (let i = 0; i < 9; i++) px(3 + i * 2, 2 + row * 8, colors[(i + row * 3) % 6], 2, 6 - ((i + row) % 3 === 0 ? 1 : 0));
-      px(2, 8 + row * 8, P.woodDark, 20, 1);
+    // headboard, mattress with two pillows, a folded quilt, wooden front rail
+    px(0, 0, k, 22, 7); px(1, 1, P.woodDark, 20, 5); px(1, 1, F.woodL, 20, 2); px(3, 3, P.wood, 16, 2);
+    px(0, 6, k, 22, 21); px(1, 6, P.white, 20, 19);
+    for (const x of [2, 12]) {
+      px(x, 8, P.creamDark, 8, 6); px(x + 1, 8, P.white, 6, 4); px(x, 9, P.cream, 1, 3); px(x + 7, 9, P.cream, 1, 3);
+      px(x + 1, 12, P.cream, 6, 1); px(x + 2, 9, P.skyLight, 2, 1); corners(ctx, x, 8, 8, 6);
     }
-    px(8, 21, k, 9, 8); px(9, 22, P.yellow, 7, 6); // reading stool
-  } else if (id === "tv") {
-    px(2, 0, k, 20, 13); px(3, 1, P.blue, 18, 10); px(4, 2, P.sky, 6, 3); px(15, 7, P.white, 4, 2);
-    px(1, 13, P.woodDark, 22, 6); px(2, 14, P.wood, 20, 4);
-    px(4, 22, k, 16, 8); px(5, 23, P.purple, 14, 6); px(5, 23, "#a88bd1", 14, 2); // sofa seat
-  } else if (id === "pethouse") {
-    px(2, 3, k, 18, 17); px(3, 3, P.red, 16, 7); for (let x = 3; x < 19; x += 3) px(x, 4, P.brickDark, 1, 6);
-    px(3, 10, P.wood, 16, 9); px(8, 12, k, 6, 7); px(1, 2, P.brickDark, 20, 2);
-    px(14, 23, k, 9, 5); px(15, 24, P.blue, 7, 3); px(16, 24, P.woodDark, 5, 1); // bowl
-    px(3, 25, P.white, 6, 2); px(2, 24, P.white, 2, 2); px(8, 24, P.white, 2, 2); // bone
-  } else if (id === "ac") {
-    px(2, 0, k, 20, 9); px(3, 1, P.white, 18, 7); px(4, 6, P.creamDark, 16, 1); px(17, 2, P.green, 2, 1);
-    for (let i = 0; i < 3; i++) { px(5 + i * 5, 11 + i, P.sky, 4, 1); px(7 + i * 5, 14 + i, P.skyLight, 4, 1); px(4 + i * 5, 18 + i, P.sky, 4, 1); }
-    px(7, 23, k, 10, 7); px(8, 24, P.skyLight, 8, 5); px(10, 25, P.blue, 4, 3); // fan
+    px(1, 15, P.red, 20, 9); px(1, 15, F.pinkL, 20, 2); px(1, 17, P.brickLight, 20, 1);
+    for (let y = 18; y < 24; y += 3) for (let x = 1 + ((y / 3) % 2) * 3; x < 21; x += 6) px(x, y, P.brickDark, 3, 1);
+    px(1, 23, P.brickDark, 20, 1);
+    px(1, 24, P.woodDark, 20, 2); px(1, 24, P.wood, 20, 1);
+    px(1, 26, k, 2, 1); px(19, 26, k, 2, 1);
+    corners(ctx, 0, 0, 22, 7);
+  } else if (id === "lamp") {
+    // fabric shade with a warm glow, brass pole and round foot
+    px(2, 0, k, 5, 1); px(1, 1, k, 7, 6); px(0, 3, k, 9, 4);
+    px(2, 1, P.cream, 5, 5); px(1, 3, P.cream, 7, 3); px(2, 1, P.white, 2, 3); px(1, 5, P.dusk, 7, 1);
+    px(3, 6, P.yellow, 3, 1);
+    px(4, 7, k, 1, 14); px(4, 8, P.gold, 1, 12);
+    px(1, 20, k, 7, 4); px(2, 21, P.gold, 5, 2); px(2, 21, P.yellow, 3, 1);
+    corners(ctx, 1, 20, 7, 4);
+  } else if (id === "armchair") {
+    // padded back, two round arms, a plump seat cushion and little wooden feet
+    px(2, 0, k, 13, 9); px(3, 1, F.teal, 11, 7); px(3, 1, F.tealL, 11, 2); px(5, 3, F.tealD, 1, 4); px(11, 3, F.tealD, 1, 4);
+    px(0, 5, k, 5, 11); px(1, 6, F.teal, 3, 9); px(1, 6, F.tealL, 3, 2);
+    px(12, 5, k, 5, 11); px(13, 6, F.teal, 3, 9); px(13, 6, F.tealL, 3, 2);
+    px(4, 8, k, 9, 7); px(5, 9, F.tealL, 7, 4); px(5, 9, P.white, 2, 1); px(5, 13, F.tealD, 7, 1);
+    px(1, 14, F.tealD, 15, 2);
+    px(1, 16, k, 2, 2); px(14, 16, k, 2, 2); px(2, 16, P.woodDark, 1, 1); px(14, 16, P.woodDark, 1, 1);
+    corners(ctx, 2, 0, 13, 9); corners(ctx, 0, 5, 5, 11); corners(ctx, 12, 5, 5, 11);
+  } else if (id === "plant") {
+    // small leafy plant in a terracotta pot with a rim
+    px(3, 0, P.grassDark, 4, 2); px(1, 2, P.grassDark, 8, 6); px(0, 4, P.grassDark, 3, 3); px(7, 3, P.grassDark, 3, 3);
+    px(3, 1, P.green, 3, 3); px(2, 3, P.green, 6, 4); px(1, 5, P.green, 1, 1); px(8, 4, P.green, 1, 1);
+    px(3, 2, P.mint, 1, 2); px(6, 4, P.mint, 1, 1); px(2, 5, P.mint, 1, 1); px(5, 3, F.leafD, 1, 4);
+    px(1, 8, k, 8, 3); px(2, 9, P.brickLight, 6, 1);
+    px(2, 10, k, 6, 5); px(3, 10, P.brick, 4, 4); px(3, 10, P.brickLight, 1, 3); px(3, 13, P.brickDark, 4, 1);
+    corners(ctx, 2, 10, 6, 5);
+  } else if (id === "monstera") {
+    // big split-leaf plant in a white ceramic pot
+    const leaf = (x, y, w, h, flip) => {
+      px(x, y, F.leafD, w, h); px(x + 1, y + 1, P.green, w - 2, h - 2); px(x + 1, y + 1, P.mint, flip ? 1 : 2, 1);
+      for (let n = y + 2; n < y + h - 1; n += 2) px(flip ? x + 1 : x + w - 3, n, F.leafD, 2, 1);
+      corners(ctx, x, y, w, h);
+    };
+    px(7, 6, P.grassDark, 1, 11); px(5, 10, P.grassDark, 1, 7); px(10, 8, P.grassDark, 1, 9);
+    leaf(0, 6, 7, 6, false); leaf(9, 3, 7, 7, true); leaf(3, 0, 7, 6, false); leaf(8, 10, 7, 5, true); leaf(1, 12, 6, 5, false);
+    px(3, 16, k, 10, 8); px(4, 17, P.white, 8, 6); px(4, 17, P.cream, 8, 1); px(10, 18, P.creamDark, 2, 5); px(4, 20, F.teal, 8, 1);
+    corners(ctx, 3, 16, 10, 8);
+  } else if (id === "desk") {
+    // study desk with a laptop, a lamp and a mug; a rolling chair in front
+    px(0, 2, k, 22, 13); px(1, 3, F.woodL, 20, 7); px(1, 3, "#d9a575", 20, 1); px(1, 10, P.wood, 20, 3); px(1, 12, P.woodDark, 20, 1);
+    px(1, 15, k, 2, 4); px(19, 15, k, 2, 4);
+    px(8, 0, k, 9, 5); px(9, 1, F.night, 7, 3); px(9, 1, P.blue, 7, 2); px(10, 1, P.skyLight, 2, 1);
+    px(8, 5, k, 9, 3); px(9, 5, F.steelL, 7, 2); px(10, 6, F.steelD, 5, 1);
+    px(2, 0, k, 4, 3); px(3, 0, P.yellow, 2, 2); px(3, 3, k, 2, 3); px(2, 6, k, 4, 1);
+    px(18, 5, k, 3, 3); px(18, 5, P.red, 2, 2); px(18, 5, P.white, 1, 1);
+    px(7, 14, k, 8, 5); px(8, 15, P.blue, 6, 3); px(8, 15, P.sky, 6, 1);
+    px(6, 17, k, 10, 3); px(7, 17, "#3a5fa3", 8, 2);
+    px(7, 20, k, 2, 2); px(13, 20, k, 2, 2); px(10, 19, k, 2, 2);
+    corners(ctx, 0, 2, 22, 13);
+  } else if (id === "bookshelf") {
+    // tall bookcase: three shelves of books, a little trophy and a plant on top
+    px(0, 2, k, 20, 25); px(1, 3, P.woodDark, 18, 22); px(1, 3, P.wood, 18, 1);
+    px(1, 24, P.wood, 18, 2); px(1, 24, F.woodL, 18, 1);
+    const colors = [P.red, P.blue, P.yellow, P.green, F.lilac, P.cream, P.brickLight, F.teal];
+    for (let row = 0; row < 3; row++) {
+      const y = 4 + row * 7;
+      px(2, y, "#4a2f22", 16, 6);
+      let x = 2;
+      let n = row * 3;
+      while (x < 18) {
+        const w = 1 + ((n * 7) % 3 === 0 ? 1 : 0);
+        const h = 4 + ((n * 5) % 3 === 0 ? 1 : 0) - (n % 4 === 3 ? 1 : 0);
+        if (n % 6 === 5 && x < 16) { px(x, y + 6 - 3, colors[n % 8], 3, 2); x += 3; n++; continue; } // a lying book
+        px(x, y + 6 - h, colors[n % 8], w, h); px(x, y + 6 - h, P.white, 1, 1);
+        x += w + (n % 5 === 4 ? 1 : 0);
+        n++;
+      }
+      px(1, y + 6, P.wood, 18, 1);
+    }
+    px(14, 0, k, 4, 3); px(15, 0, P.gold, 2, 2); // trophy
+    px(3, 0, P.grassDark, 4, 2); px(4, 0, P.green, 2, 1); px(3, 2, P.brick, 4, 1); // tiny plant
+    corners(ctx, 0, 2, 20, 25);
+  } else if (id === "fridge") {
+    // two-door fridge with handles and magnets
+    px(0, 0, k, 12, 26); px(1, 1, F.steelL, 10, 24); px(1, 1, P.white, 10, 2); px(10, 1, F.steel, 1, 24);
+    px(1, 9, k, 10, 1); px(1, 10, P.white, 9, 1);
+    px(8, 3, F.steelD, 1, 4); px(8, 12, F.steelD, 1, 7); px(8, 3, k, 1, 1); px(8, 12, k, 1, 1);
+    px(2, 4, P.red, 2, 2); px(4, 13, P.yellow, 2, 2); px(2, 16, P.green, 2, 1); px(5, 5, P.blue, 1, 2);
+    px(1, 23, F.steelD, 10, 2);
+    corners(ctx, 0, 0, 12, 26);
   } else if (id === "kitchen") {
-    px(0, 0, k, 24, 16); px(1, 1, P.cream, 22, 10); px(1, 11, P.woodDark, 22, 4);
-    px(3, 3, k, 5, 5); px(4, 4, P.road, 3, 3); px(9, 3, k, 5, 5); px(10, 4, P.road, 3, 3);
-    px(16, 2, P.roadLight, 6, 7); px(17, 3, P.skyLight, 4, 5);
-    px(3, 15, P.wood, 9, 1); px(13, 15, P.wood, 9, 1);
-    px(4, 19, k, 8, 7); px(5, 20, P.roadLight, 6, 5); px(3, 21, k, 1, 2); px(12, 21, k, 1, 2); // pot
-    px(15, 21, k, 7, 6); px(16, 22, P.red, 5, 4); // apple basket
+    // tiled splash, counter with two hobs (a pot steaming), a sink, cupboards with an oven door
+    px(0, 0, k, 24, 22); px(1, 1, P.white, 22, 4);
+    for (let x = 1; x < 23; x += 3) px(x, 1, P.skyLight, 1, 4);
+    px(1, 3, P.skyLight, 22, 1);
+    px(1, 5, F.steelL, 22, 6); px(1, 5, P.white, 22, 1); px(1, 10, F.steel, 22, 1);
+    px(2, 6, k, 4, 3); px(3, 7, P.red, 2, 1); px(7, 6, k, 4, 3); px(8, 7, P.red, 2, 1);
+    px(6, 4, k, 6, 4); px(7, 5, F.steelD, 4, 2); px(7, 5, F.steelL, 4, 1); // pot
+    px(8, 1, P.white, 1, 2); px(10, 0, P.white, 1, 2); // steam
+    px(15, 6, k, 7, 4); px(16, 7, F.water, 5, 2); px(16, 7, P.skyLight, 2, 1); px(18, 4, F.steelD, 1, 3);
+    px(1, 11, P.wood, 22, 9); px(1, 11, F.woodL, 22, 1);
+    px(2, 13, k, 9, 6); px(3, 14, F.night, 7, 4); px(4, 14, "#ff9a5c", 5, 1); px(3, 12, F.steelD, 7, 1);
+    px(12, 12, P.woodDark, 1, 8); px(17, 12, P.woodDark, 1, 8);
+    px(14, 15, P.gold, 1, 2); px(19, 15, P.gold, 1, 2);
+    px(1, 20, P.woodDark, 22, 1);
+    corners(ctx, 0, 0, 24, 22);
+  } else if (id === "guitar") {
+    // an acoustic guitar on a stand, beside a little practice amp
+    px(1, 0, k, 3, 3); px(2, 1, P.woodDark, 1, 1); px(0, 1, k, 1, 1); px(4, 1, k, 1, 1);
+    px(1, 3, k, 3, 7); px(2, 3, F.woodL, 1, 7);
+    px(0, 9, k, 6, 4); px(1, 10, P.brick, 4, 2);
+    px(0, 12, k, 7, 7);
+    px(1, 12, P.brick, 5, 6); px(1, 10, P.brick, 4, 3); px(2, 11, P.gold, 3, 6); px(2, 12, P.yellow, 2, 2);
+    px(3, 13, k, 1, 2); px(2, 16, k, 3, 1); px(2, 3, P.cream, 1, 1);
+    px(0, 19, k, 1, 3); px(5, 19, k, 1, 3); px(1, 20, k, 4, 1);
+    px(7, 10, k, 6, 12); px(8, 11, F.night, 4, 10); px(8, 11, "#4a4658", 4, 1); px(9, 9, k, 2, 1);
+    for (let y = 14; y < 20; y += 2) px(8 + (y % 4 === 0 ? 1 : 0), y, "#6a6680", 1, 1), px(10 + (y % 4 === 0 ? 1 : 0), y, "#6a6680", 1, 1);
+    px(9, 12, P.gold, 1, 1); px(11, 12, P.red, 1, 1);
+    corners(ctx, 0, 12, 7, 7); corners(ctx, 7, 10, 6, 12);
   } else if (id === "piano") {
-    px(0, 0, k, 24, 13); px(1, 1, "#3d2f4a", 22, 11); px(2, 2, "#5a4868", 8, 2);
-    px(0, 13, k, 24, 6); px(1, 13, P.white, 22, 5);
-    for (let x = 2; x < 22; x += 3) px(x, 13, k, 1, 3);
-    px(6, 22, k, 12, 6); px(7, 23, P.woodDark, 10, 4);
+    // upright piano: lid, sheet music, keys, a padded bench
+    px(0, 0, k, 24, 17); px(1, 1, F.pianoBody, 22, 15); px(1, 1, F.pianoL, 22, 2); px(1, 3, k, 22, 1);
+    px(8, 0, k, 8, 5); px(9, 1, P.white, 6, 3); px(10, 2, P.road, 4, 1);
+    px(2, 5, F.pianoL, 4, 6); px(18, 5, F.pianoL, 4, 6); px(7, 5, F.pianoL, 10, 3);
+    px(1, 11, k, 22, 1); px(1, 12, P.white, 22, 3); px(1, 14, P.creamDark, 22, 1);
+    for (let x = 2; x < 22; x += 3) { px(x, 12, k, 2, 2); }
+    px(19, 3, P.yellow, 1, 2); px(19, 2, "#ffe9a8", 1, 1); // candle
+    px(5, 17, k, 14, 5); px(6, 17, P.brick, 12, 2); px(6, 17, P.brickLight, 12, 1); px(6, 19, P.woodDark, 12, 1);
+    px(6, 20, k, 2, 2); px(16, 20, k, 2, 2);
+    corners(ctx, 0, 0, 24, 17); corners(ctx, 5, 17, 14, 5);
+  } else if (id === "pethouse") {
+    // wooden pet house with a gable roof, a sleepy cat in the door, a name plate and a food bowl
+    for (let y = 0; y < 8; y++) {
+      const hw = 2 + y;
+      px(9 - hw, y, k, hw * 2, 1);
+      if (y > 0) px(10 - hw, y, y % 2 ? P.red : P.brick, hw * 2 - 2, 1);
+    }
+    px(8, 1, P.brickLight, 2, 1); px(6, 3, P.brickLight, 2, 1); px(11, 5, P.brickLight, 2, 1);
+    px(0, 8, k, 18, 1);
+    px(2, 9, k, 14, 7); px(3, 9, F.woodL, 12, 6); px(3, 9, P.woodDark, 12, 1); px(3, 14, P.wood, 12, 1);
+    px(6, 10, k, 6, 6); px(7, 11, F.night, 4, 5); corners(ctx, 6, 10, 6, 6);
+    px(7, 13, P.hair2, 4, 3); px(7, 12, P.hair2, 1, 1); px(10, 12, P.hair2, 1, 1); px(8, 14, k, 1, 1); px(10, 14, k, 1, 1); px(9, 15, P.peach, 1, 1);
+    px(13, 11, P.gold, 2, 2); px(4, 11, P.wood, 1, 3);
+    px(13, 15, k, 5, 2); px(14, 15, P.blue, 3, 1); px(14, 15, "#b87a4a", 3, 1);
+  } else if (id === "aquarium") {
+    // glass tank: sand, weed, two fish, bubbles; on a small wooden stand
+    px(0, 0, k, 20, 13); px(1, 1, F.water, 18, 11); px(1, 1, P.sky, 18, 3); px(1, 1, P.skyLight, 18, 1);
+    px(1, 10, F.sand, 18, 2); px(3, 10, P.creamDark, 2, 1); px(12, 11, P.gold, 2, 1);
+    px(3, 5, P.green, 1, 5); px(4, 7, P.green, 1, 3); px(15, 4, P.green, 1, 6); px(16, 6, P.grassDark, 1, 4);
+    px(7, 5, "#ff8a3d", 3, 2); px(6, 5, "#ff8a3d", 1, 1); px(6, 6, "#ff8a3d", 1, 1); px(9, 5, k, 1, 1);
+    px(11, 8, P.yellow, 3, 1); px(14, 8, P.yellow, 1, 1); px(11, 8, k, 1, 1);
+    px(12, 3, P.white, 1, 1); px(13, 1, P.white, 1, 1); px(2, 2, P.white, 1, 3); // bubbles, glint
+    px(1, 13, k, 18, 6); px(2, 13, P.wood, 16, 5); px(2, 13, F.woodL, 16, 1); px(9, 14, P.woodDark, 1, 4);
+    px(7, 15, P.gold, 1, 1); px(11, 15, P.gold, 1, 1);
+    corners(ctx, 0, 0, 20, 13);
+  } else if (id === "tv") {
+    // flat TV showing a game, on a low cabinet with a console and a controller
+    px(0, 0, k, 22, 13); px(1, 1, F.night, 20, 11);
+    px(2, 2, P.sky, 18, 5); px(2, 7, P.green, 18, 3); px(2, 7, P.mint, 18, 1);
+    px(5, 4, P.white, 3, 1); px(14, 3, P.white, 4, 1); px(9, 5, P.red, 2, 2); px(16, 5, P.yellow, 1, 1);
+    px(2, 10, F.night, 18, 1); px(3, 2, "#c9eefc", 1, 1);
+    px(10, 12, k, 2, 2);
+    px(0, 13, k, 22, 8); px(1, 14, P.wood, 20, 5); px(1, 14, F.woodL, 20, 1); px(11, 15, P.woodDark, 1, 4);
+    px(3, 15, k, 6, 3); px(4, 15, P.white, 4, 2); px(4, 16, P.green, 1, 1);
+    px(13, 16, k, 6, 2); px(14, 16, P.roadLight, 4, 1); px(14, 16, P.red, 1, 1); px(17, 16, P.blue, 1, 1);
+    px(1, 19, P.woodDark, 20, 1);
+    corners(ctx, 0, 0, 22, 13);
+  } else if (id === "arcade") {
+    // tall arcade cabinet: marquee, glowing screen, joystick and buttons
+    px(0, 0, k, 14, 26); px(1, 1, F.lilacD, 12, 24); px(1, 1, F.lilac, 2, 24);
+    px(1, 1, P.red, 12, 4); px(2, 2, P.yellow, 10, 1); px(4, 3, P.white, 6, 1);
+    px(2, 6, k, 10, 7); px(3, 7, F.night, 8, 5); px(4, 8, P.green, 2, 1); px(8, 9, P.red, 2, 2); px(4, 10, P.yellow, 3, 1); px(3, 7, P.blue, 8, 1);
+    px(1, 13, k, 12, 4); px(2, 14, P.cream, 10, 2);
+    px(3, 13, k, 2, 2); px(3, 12, P.red, 2, 1); px(7, 14, P.blue, 1, 1); px(9, 14, P.yellow, 1, 1); px(11, 14, P.green, 1, 1);
+    px(5, 19, k, 4, 3); px(6, 20, P.gold, 2, 1);
+    px(1, 24, k, 12, 1);
+    corners(ctx, 0, 0, 14, 26);
   }
 }
 
@@ -419,6 +641,7 @@ function drawComplaint(ctx, type) {
   if (type === "leak") { px(3, 0, P.blue); px(2, 1, P.blue, 3, 2); px(1, 3, P.blue, 5, 3); px(2, 6, P.blue, 3, 1); px(2, 3, P.skyLight, 1, 2); }
   if (type === "light") { px(2, 0, P.creamDark, 3, 1); px(1, 1, P.creamDark, 5, 3); px(2, 4, P.creamDark, 3, 1); px(2, 5, P.road, 3, 2); px(2, 1, P.white, 1, 2); px(5, 0, P.ink); px(6, 1, P.ink); }
   if (type === "wifi") { px(1, 1, P.blue, 5, 1); px(0, 2, P.blue); px(6, 2, P.blue); px(2, 3, P.blue, 3, 1); px(3, 5, P.blue); px(0, 6, P.red); px(1, 5, P.red); px(2, 4, P.red); px(4, 2, P.red); px(5, 1, P.red); px(6, 0, P.red); }
+  if (type === "noise") { px(0, 2, P.purple, 2, 3); px(2, 1, P.purple, 1, 5); px(3, 0, P.purple, 1, 7); px(5, 1, P.red); px(6, 0, P.red); px(5, 3, P.red, 2, 1); px(5, 5, P.red); px(6, 6, P.red); }
   if (type === "rent") { px(1, 2, P.gold, 4, 5); px(0, 3, P.gold, 1, 3); px(2, 3, P.yellow, 1, 3); px(5, 0, P.red); px(4, 1, P.red, 3, 1); px(5, 2, P.red, 1, 3); }
 }
 
@@ -429,7 +652,19 @@ function drawWish(ctx, wish) {
   if (wish === "quiet") { px(2, 0, P.yellow, 3, 1); px(1, 1, P.yellow, 2, 5); px(2, 6, P.yellow, 3, 1); px(5, 5, P.yellow); px(5, 1, P.yellow); }
   if (wish === "music") { px(2, 0, P.purple, 4, 1); px(5, 0, P.purple, 1, 5); px(2, 0, P.purple, 1, 6); px(0, 5, P.purple, 3, 2); px(4, 4, P.purple, 2, 2); }
   if (wish === "kitchen") { px(0, 2, P.roadLight, 7, 1); px(1, 3, P.roadLight, 5, 3); px(1, 6, P.road, 5, 1); px(3, 0, P.road, 1, 2); px(0, 3, P.road); px(6, 3, P.road); }
+  if (wish === "fun") { px(1, 1, P.ink, 5, 1); px(0, 2, P.ink, 7, 4); px(1, 2, P.roadLight, 5, 3); px(1, 3, P.ink, 1, 1); px(0, 6, P.ink, 2, 1); px(5, 6, P.ink, 2, 1); px(4, 3, P.red); px(5, 2, P.blue); px(2, 2, P.ink, 1, 3); px(1, 3, P.ink, 3, 1); }
   if (wish === "pet") { px(2, 3, P.woodDark, 3, 3); px(1, 6, P.woodDark, 1, 1); px(0, 1, P.woodDark, 2, 2); px(5, 1, P.woodDark, 2, 2); px(2, 0, P.woodDark, 1, 2); px(4, 0, P.woodDark, 1, 2); }
+}
+
+// Neighbour icons (9x9 with outline): a heart (they get on) and a lightning bolt (they clash).
+function drawRelation(ctx, rel) {
+  const rows = rel === "like"
+    ? [".kk.kk...", "krrkrrk..", "krwrrrk..", "krrrrrk..", ".krrrk...", "..krk....", "...k....."].map((r) => r.slice(0, 7))
+    : ["...kkk", "..kyyk", ".kyyk.", "kyyyyk", "kkyyk.", ".kyk..", ".kk...", "kk....", "k....."];
+  const color = { k: P.ink, r: P.red, w: P.white, y: P.yellow };
+  const ox = rel === "like" ? 1 : 1;
+  const oy = rel === "like" ? 1 : 0;
+  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (color[ch]) { ctx.fillStyle = color[ch]; ctx.fillRect(ox + x, oy + y, 1, 1); } }));
 }
 
 const DIGITS = {
@@ -524,7 +759,7 @@ export async function buildSprites(onProgress) {
   });
   steps.push(() => {
     for (const id of FURNITURE_IDS) {
-      const { canvas, ctx } = makeCanvas(FURN_W, FURN_H);
+      const { canvas, ctx } = makeCanvas(FURN_SIZE[id][0], FURN_SIZE[id][1]);
       drawFurniture(ctx, id);
       sprites.furniture[id] = canvas;
     }
@@ -536,15 +771,21 @@ export async function buildSprites(onProgress) {
       sprites.coins.push(canvas);
     }
     sprites.complaints = {};
-    for (const type of ["leak", "light", "wifi", "rent"]) {
+    for (const type of ["leak", "light", "wifi", "rent", "noise"]) {
       const { canvas, ctx } = makeCanvas(7, 7);
       drawComplaint(ctx, type);
       sprites.complaints[type] = canvas;
     }
-    for (const wish of ["quiet", "pet", "kitchen", "music", "green", "cozy"]) {
+    for (const wish of ["quiet", "pet", "kitchen", "music", "green", "cozy", "fun"]) {
       const { canvas, ctx } = makeCanvas(7, 7);
       drawWish(ctx, wish);
       sprites.wishes[wish] = canvas;
+    }
+    sprites.relations = {};
+    for (const rel of ["like", "dislike"]) {
+      const { canvas, ctx } = makeCanvas(9, 9);
+      drawRelation(ctx, rel);
+      sprites.relations[rel] = canvas;
     }
   });
   for (let i = 0; i < steps.length; i++) {
