@@ -3,8 +3,13 @@
 // upgrade a turret / helper building. Progress lives in the save outside the run, so it survives game over.
 import { TURRET_TYPES, SUPPORT_TYPES, TURRET_MAX, SUPPORT_MAX } from './rules.js';
 
-export const SPIRIT_KINDS = ['wisp', 'sheet', 'bat', 'giggler', 'boss'];
-export const KILL_TIERS = { wisp: [10, 50, 200], sheet: [10, 50, 200], bat: [10, 50, 200], giggler: [10, 50, 200], boss: [2, 5, 15] };
+export const SPIRIT_KINDS = ['wisp', 'sock', 'sheet', 'blot', 'bat', 'giggler', 'rattler', 'boss', 'bride'];
+export const KILL_TIERS = {
+  wisp: [10, 50, 200], sock: [15, 75, 300], sheet: [10, 50, 200], blot: [10, 50, 200], bat: [10, 50, 200], giggler: [10, 50, 200],
+  rattler: [3, 10, 30], boss: [2, 5, 15], bride: [1, 3, 8],
+};
+/** Bosses also have a Holo card for the first win. */
+export const HOLO_KINDS = ['boss', 'bride'];
 export const TURRET_TIERS = [1, 5, 10];
 export const SUPPORT_TIERS = [1, 3, 5];
 export const BONUS_PER_TIER = 0.02; // +2% per Bronze/Silver/Gold card of a subject, max +6%
@@ -12,7 +17,7 @@ export const BONUS_PER_TIER = 0.02; // +2% per Bronze/Silver/Gold card of a subj
 function build() {
   const out = [];
   for (const k of SPIRIT_KINDS) {
-    if (k === 'boss') out.push({ id: 'boss_4', group: 'spirit', subject: 'boss', tier: 4, need: 1 });
+    if (HOLO_KINDS.includes(k)) out.push({ id: `${k}_4`, group: 'spirit', subject: k, tier: 4, need: 1 });
     KILL_TIERS[k].forEach((n, i) => out.push({ id: `${k}_${i + 1}`, group: 'spirit', subject: k, tier: i + 1, need: n }));
   }
   for (const k of TURRET_TYPES) TURRET_TIERS.forEach((n, i) => out.push({ id: `${k}_${i + 1}`, group: 'turret', subject: k, tier: i + 1, need: n }));

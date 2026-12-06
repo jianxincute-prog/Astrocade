@@ -59,7 +59,8 @@ function iconBtn(id, x, y, name, fn, opt) {
   const s = o.size || 96, pressed = S.pressed === id;
   rr(x, y + 5, s, s, 22, 'rgba(20,12,40,.4)');
   rr(x, y + (pressed ? 4 : 0), s, s, 22, lg(0, y, 0, y + s, o.cols || ['#8c7ae6', '#5f4bb6']), OUT, 3);
-  icon(name, x + s / 2, y + s / 2 + (pressed ? 4 : 0), s * 0.52);
+  if (o.flip) { const c = G.ctx; c.save(); c.translate(x + s / 2, 0); c.scale(-1, 1); icon(name, 0, y + s / 2 + (pressed ? 4 : 0), s * 0.52); c.restore(); }
+  else icon(name, x + s / 2, y + s / 2 + (pressed ? 4 : 0), s * 0.52);
   if (o.badge) { ell(x + s - 10, y + 10, 14, 14, '#ff6b6b', OUT, 2); otxt(o.badge, x + s - 10, y + 10, 16); }
   hit(id, x, y, s, s, fn);
 }
@@ -697,8 +698,9 @@ function paintShare(kind, o) {
       c.save(); c.translate(360, 470); c.scale(1, 1); icon('trophy', 0, 0, 300); c.restore();
       otxt('#' + o.rank, 360, 470, 96, '#fff', 'center', 300, 12);
     } else if (kind === 'boss') {
+      const bk = o.bossKind || 'boss';
       c.save(); c.translate(360, 470); c.scale(2.4, 2.4);
-      drawSpirit({ kind: 'boss', x: 0, y: 0, r: 56, seed: 0.3, alpha: 1, hit: 0, slow: 0, stun: 1, ward: 0 }, tt);
+      drawSpirit({ kind: bk, x: 0, y: 0, r: SPIRITS[bk].r, seed: 0.3, alpha: 1, hit: 0, slow: 0, stun: 1, ward: 0 }, tt);
       c.restore();
       c.save(); c.translate(360, 640); c.rotate(-0.12);
       rr(-220, -46, 440, 92, 20, '#40c057', OUT, 5); otxt(t('banishedStamp'), 0, 2, 50, '#fff', 'center', 400, 8);
@@ -771,8 +773,9 @@ function drawDawn(o) {
   const x = 80, y = 300 - nc * 130, w = 560, h = 640 + nc * 250;
   card(x, y, w, h, '', ['#ffd43b', '#ff922b']);
   icon('sun', W / 2, y + 44, 80);
-  otxt(o.boss ? t('bossDown') : t('dawnTitle'), W / 2, y + 150, 40, '#ff922b', 'center', w - 60);
-  if (o.boss) shareBtn('dawnShare', MX(x + w - 100, 80), y + 4, 'boss', () => ({ head: t('shareBoss', { n: o.night }), sub: t('shareBanished', { n: o.banished }) }), 80);
+  const bride = o.bossKind === 'bride';
+  otxt(o.boss ? t(bride ? 'brideDown' : 'bossDown') : t('dawnTitle'), W / 2, y + 150, 40, '#ff922b', 'center', w - 60);
+  if (o.boss) shareBtn('dawnShare', MX(x + w - 100, 80), y + 4, 'boss', () => ({ bossKind: o.bossKind, head: t(bride ? 'shareBride' : 'shareBoss', { n: o.night }), sub: t('shareBanished', { n: o.banished }) }), 80);
   const rows = [['moon', t('dawnSurvived', { n: o.night }), ''], ['ghost', t('dawnBanished'), String(o.banished)], ['coin', t('dawnCoins'), '+' + o.coins]];
   rows.forEach(([ic, label, val], i) => {
     const ry = y + 220 + i * 92;
@@ -991,12 +994,29 @@ function drawAlbum(o) {
   const gy = y + 278;
   if (o.tab === 'skin') { drawSkins(x, gy, w); return; }
   const cw = 138, ch = 190, gap = 14, gx0 = x + (w - (4 * cw + 3 * gap)) / 2;
-  albumList(o.tab).forEach((cd, i) => {
+  const list = albumList(o.tab), pages = Math.max(1, Math.ceil(list.length / ALBUM_PAGE));
+  o.page = Math.min(pages - 1, Math.max(0, (o.pages && o.pages[o.tab]) || 0));
+  list.slice(o.page * ALBUM_PAGE, (o.page + 1) * ALBUM_PAGE).forEach((cd, i) => {
     const cx = MX(gx0 + (i % 4) * (cw + gap), cw), cy = gy + Math.floor(i / 4) * (ch + gap);
     drawCardTile(cd, cx, cy, cw, ch, S.t);
     hit('cd' + cd.id, cx, cy, cw, ch, () => { S.overlay = { type: 'cardView', id: cd.id, back: o }; });
   });
+  if (pages > 1) {
+    // page arrows + dots (arrows swap sides in RTL so "next" always points forward)
+    const py = y + h - 120, setPage = (p) => { o.pages = o.pages || {}; o.pages[o.tab] = (p + pages) % pages; };
+    const prev = () => setPage(o.page - 1), next = () => setPage(o.page + 1);
+    iconBtn('alPrev', x + 40, py, 'play', G.rtl ? next : prev, { size: 90, flip: true });
+    iconBtn('alNext', x + w - 130, py, 'play', G.rtl ? prev : next, { size: 90 });
+    for (let i = 0; i < pages; i++) {
+      const fresh = list.slice(i * ALBUM_PAGE, (i + 1) * ALBUM_PAGE).some((cd) => col.fresh.includes(cd.id));
+      const dx = W / 2 + (G.rtl ? -1 : 1) * (i - (pages - 1) / 2) * 44;
+      ell(dx, py + 45, i === o.page ? 14 : 10, i === o.page ? 14 : 10, i === o.page ? '#7048e8' : '#d0bfff', OUT, 2.5);
+      if (fresh && i !== o.page) ell(dx + 10, py + 33, 6, 6, '#ff6b6b', OUT, 1.5);
+      hit('alDot' + i, dx - 22, py, 44, 90, () => setPage(i));
+    }
+  }
 }
+const ALBUM_PAGE = 12;
 
 function drawSkins(x, y, w) {
   const c = G.ctx, col = S.save.col;
@@ -1038,11 +1058,11 @@ function drawCardView(o) {
   let line, colr;
   if (own) {
     colr = '#2b8a3e';
-    line = cd.tier === 4 ? t('holoDesc') : t(cd.group === 'spirit' ? 'bonusSpirit' : 'bonusBuild', { v: Math.round(BONUS_PER_TIER * 100) });
+    line = cd.tier === 4 ? t(cd.subject === 'bride' ? 'holoBride' : 'holoDesc') : t(cd.group === 'spirit' ? 'bonusSpirit' : 'bonusBuild', { v: Math.round(BONUS_PER_TIER * 100) });
   } else {
     colr = '#7048e8';
     const hv = Math.min(have(col, cd), cd.need);
-    if (cd.tier === 4) line = t('needBoss');
+    if (cd.tier === 4) line = t(cd.subject === 'bride' ? 'needBride' : 'needBoss');
     else if (cd.group === 'spirit') line = t('needKill', { n: cd.need, have: hv });
     else if (cd.tier === 1) line = t('needBuild');
     else line = t('needLevel', { n: cd.need, have: hv });

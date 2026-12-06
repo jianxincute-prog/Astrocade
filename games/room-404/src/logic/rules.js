@@ -28,6 +28,31 @@ export const SPIRITS = {
   bat:     { hp: 25,  speed: 80,  dps: 5,  coins: 5,   from: 4, r: 24 },
   giggler: { hp: 12,  speed: 120, dps: 3,  coins: 4,   from: 5, r: 22 },
   boss:    { hp: 400, speed: 25,  dps: 20, coins: 100, from: 5, r: 56 },
+  // newer kinds: two minions, one elite, and a second boss
+  sock:    { hp: 14,  speed: 95,  dps: 3,  coins: 2,   from: 2, r: 22 },
+  blot:    { hp: 40,  speed: 40,  dps: 6,  coins: 5,   from: 3, r: 28 },
+  rattler: { hp: 130, speed: 30,  dps: 12, coins: 25,  from: 6, r: 40, elite: true },
+  bride:   { hp: 380, speed: 28,  dps: 18, coins: 120, from: 10, r: 54 },
+};
+export const isBossKind = (k) => k === 'boss' || k === 'bride';
+/** Boss of a night, or null: the Warden on nights 5, 15, 25…, the Crimson Bride on 10, 20, 30… */
+export function bossKindFor(night, cfg) {
+  if (!(cfg.bossEvery > 0) || night % cfg.bossEvery !== 0) return null;
+  return (night / cfg.bossEvery) % 2 === 0 ? 'bride' : 'boss';
+}
+/** Sockling queue entries spawn as a little group. */
+export const SOCK_GROUP = 3;
+/** Ink Blots split into this many small blots when banished (small ones do not split). */
+export const BLOT_SPLIT = 2;
+/** Chain Rattler (elite): chained armor cuts turret damage until the flashlight breaks it. */
+export const ELITE = { armorCut: 0.5 };
+/** Elite Rattlers in a night's queue. */
+export function eliteCount(night) { return night >= 16 ? 2 : night >= 6 ? 1 : 0; }
+// Crimson Bride: glides to another defense every few seconds, and sings a lullaby that slows the
+// turrets; a flashlight hit during the song breaks it and stuns her. Inside she needs many taps.
+export const BRIDE = {
+  glideEvery: 7, glideTime: 0.9, songEvery: 11, songFirst: 4, songTime: 3.5, songSlow: 0.5, songBreakStun: 1.5,
+  insideTaps: 12, insideDrainMul: 4,
 };
 
 /** Cost to raise something to level L (L >= 2): round(base * growth^(L-2)). */
@@ -120,16 +145,21 @@ export function buildNightQueue(night, cfg, rng, ftue) {
   for (let i = 0; i < n; i++) {
     const r = rng();
     let k = 'wisp';
-    if (night >= 5 && r < 0.2) k = 'giggler';
-    else if (night >= 4 && r < 0.35) k = 'bat';
-    else if (night >= 3 && r < 0.6) k = 'sheet';
+    if (night >= 5 && r < 0.16) k = 'giggler';
+    else if (night >= 4 && r < 0.3) k = 'bat';
+    else if (night >= 3 && r < 0.48) k = 'sheet';
+    else if (night >= 3 && r < 0.62) k = 'blot';
+    else if (night >= 2 && r < 0.74) k = 'sock';
     // the first spirits of a night are always gentle wisps
     if (i < 2) k = 'wisp';
     q.push(k);
   }
-  if (cfg.bossEvery > 0 && night % cfg.bossEvery === 0) {
-    q.splice(Math.floor(q.length * 0.6), 0, 'boss');
+  if (!(ftue && night === 1)) {
+    const ne = eliteCount(night);
+    for (let e = 0; e < ne; e++) q.splice(Math.floor(q.length * (0.35 + 0.4 * e)), 0, 'rattler');
   }
+  const bk = bossKindFor(night, cfg);
+  if (bk) q.splice(Math.floor(q.length * 0.6), 0, bk);
   return q;
 }
 
@@ -186,8 +216,8 @@ export const BOSS = {
   summonEvery: 6, summonCount: 2, wardEvery: 9, wardTime: 3.5, wardFlashMul: 3,
   smashEvery: 4, smash: 22, insideTaps: 10, insideDrainMul: 4, hpGrowthPerBoss: 0.35,
 };
-/** Warden HP on a night: normal HP growth, plus 35% for each earlier Warden night. */
-export function bossHp(night, cfg) {
+/** Boss HP on a night: normal HP growth, plus 35% for each earlier boss night. */
+export function bossHp(night, cfg, kind = 'boss') {
   const n = cfg.bossEvery > 0 ? Math.max(1, Math.floor(night / cfg.bossEvery)) : 1;
-  return SPIRITS.boss.hp * hpMult(night, cfg) * (1 + BOSS.hpGrowthPerBoss * (n - 1));
+  return (SPIRITS[kind] || SPIRITS.boss).hp * hpMult(night, cfg) * (1 + BOSS.hpGrowthPerBoss * (n - 1));
 }

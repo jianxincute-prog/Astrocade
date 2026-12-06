@@ -5,10 +5,10 @@ import {
   sanitizeCollection, skinUnlocked, SKINS,
 } from '../src/logic/cards.js';
 
-test('album has 46 unique cards', () => {
-  assert.equal(CARD_COUNT, 46);
-  assert.equal(new Set(CARDS.map((c) => c.id)).size, 46);
-  assert.equal(SKINS[SKINS.length - 1].need, 46);
+test('album has 59 unique cards', () => {
+  assert.equal(CARD_COUNT, 59);
+  assert.equal(new Set(CARDS.map((c) => c.id)).size, 59);
+  assert.equal(SKINS[SKINS.length - 1].need, 59);
 });
 
 test('kill milestones unlock bronze, silver, gold in order', () => {

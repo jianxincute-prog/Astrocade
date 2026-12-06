@@ -14,6 +14,10 @@ const PAL = {
   bat: { aura: '170,100,255', eye: '#ffa94d', glow: '255,150,60' },
   giggler: { aura: '255,110,190', eye: '#f783ac', glow: '255,90,170' },
   boss: { aura: '150,90,255', eye: '#ffe066', glow: '255,220,90' },
+  sock: { aura: '120,230,200', eye: '#96f2d7', glow: '110,255,200' },
+  blot: { aura: '90,120,255', eye: '#ffffff', glow: '150,170,255' },
+  rattler: { aura: '160,200,150', eye: '#ff922b', glow: '255,140,40' },
+  bride: { aura: '255,90,110', eye: '#ffe3e3', glow: '255,120,140' },
 };
 
 function vgrad(c, y0, y1, stops) {
@@ -88,20 +92,41 @@ export function drawSpirit(s, t) {
   const ph = t + s.seed * 10;
   const wob = Math.sin(ph * 2.6) * 3;
   const hit = s.hit > 0;
-  const shadowY = k === 'sheet' ? r * 1.8 : k === 'boss' ? r * 1.7 : k === 'giggler' ? r * 2.3 : k === 'wisp' ? r * 1.6 : r + 12;
+  const shadowY = k === 'sheet' ? r * 1.8 : k === 'boss' ? r * 1.7 : k === 'giggler' ? r * 2.3 : k === 'wisp' ? r * 1.6
+    : k === 'bride' ? r * 1.75 : k === 'rattler' ? r * 1.45 : k === 'blot' ? r * 0.75 : k === 'sock' ? r * 1.5 : r + 12;
   c.save(); c.translate(s.x, s.y + wob);
   if (s.alpha < 1) c.globalAlpha = Math.max(0, s.alpha);
   ell(0, shadowY - wob, r * 0.75, r * 0.17, 'rgba(10,0,30,.3)');
   if (G.glow && G.night) {
     c.globalCompositeOperation = 'lighter';
-    glowDot(c, 0, k === 'sheet' ? r * 0.3 : 0, r * (k === 'boss' ? 2.4 : 2), pal.aura, 0.32);
+    glowDot(c, 0, k === 'sheet' ? r * 0.3 : 0, r * (k === 'boss' || k === 'bride' ? 2.4 : 2), pal.aura, 0.32);
     c.globalCompositeOperation = 'source-over';
   }
   if (k === 'wisp') drawWisp(c, r, ph, hit, pal);
   else if (k === 'sheet') drawShroud(c, r, ph, hit, pal);
   else if (k === 'bat') drawShadeBat(c, r, ph, hit, pal);
   else if (k === 'giggler') drawGrinMask(c, r, ph, hit, pal);
+  else if (k === 'sock') drawSockling(c, r, ph, hit, pal);
+  else if (k === 'blot') drawInkBlot(c, r, ph, hit, pal);
+  else if (k === 'rattler') drawRattler(c, r, ph, hit, pal, s.armor !== false);
+  else if (k === 'bride') drawBride(c, r, ph, hit, pal);
   else drawWarden(c, r, ph, hit, pal);
+  if (k === 'rattler') {
+    // elite marker: a small gold crown over the head
+    c.save(); c.translate(0, -r * 1.55 + Math.sin(ph * 3) * 2);
+    c.beginPath(); c.moveTo(-14, 6); c.lineTo(-14, -6); c.lineTo(-7, 0); c.lineTo(0, -10); c.lineTo(7, 0); c.lineTo(14, -6); c.lineTo(14, 6); c.closePath();
+    c.fillStyle = '#ffd43b'; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 2.5; c.lineJoin = 'round'; c.stroke();
+    c.restore();
+  }
+  if (s.song > 0) {
+    // the Bride's lullaby: notes drifting toward the room
+    for (let i = 0; i < 4; i++) {
+      const p = (t * 0.7 + i / 4) % 1;
+      note(c, -r * 0.6 - p * r * 2.2, -r * 0.9 + Math.sin(p * 9 + i) * r * 0.3 - p * r * 0.4, 1 - p);
+    }
+    const pw = 0.5 + 0.5 * Math.sin(t * 6);
+    c.save(); c.globalAlpha = 0.25 + 0.15 * pw; ell(0, 0, r * 1.5, r * 1.5, null, '#ffc9c9', 4); c.restore();
+  }
   if (s.slow > 0) { c.globalAlpha = 0.3; ell(0, 0, r * 1.1, r * 1.1, '#74c0fc'); c.globalAlpha = 1; for (let i = 0; i < 3; i++) { const a = ph * 2 + i * 2.1; ell(Math.cos(a) * r, Math.sin(a) * r * 0.6, 3, 3, '#d0ebff'); } }
   if (s.ward > 0) {
     // Warden's ward: a pulsing violet shell; only the flashlight gets through
@@ -116,9 +141,9 @@ export function drawSpirit(s, t) {
   c.restore();
   // health bar (only when damaged)
   if (s.hp < s.maxHp) {
-    const w = Math.max(38, r * 1.6), by = s.y - r * (k === 'boss' ? 1.9 : 1.55) - 10;
+    const big = k === 'boss' || k === 'bride', w = Math.max(38, r * 1.6), by = s.y - r * (big ? 1.9 : k === 'rattler' ? 1.95 : 1.55) - 10;
     rr(s.x - w / 2, by, w, 9, 4.5, 'rgba(13,6,24,.75)', SOUT, 1.5);
-    rr(s.x - w / 2 + 1.5, by + 1.5, Math.max(3, (w - 3) * (s.hp / s.maxHp)), 6, 3, k === 'boss' ? '#ff6b6b' : '#b197fc');
+    rr(s.x - w / 2 + 1.5, by + 1.5, Math.max(3, (w - 3) * (s.hp / s.maxHp)), 6, 3, big ? '#ff6b6b' : k === 'rattler' ? '#ffa94d' : '#b197fc');
   }
 }
 
@@ -397,6 +422,250 @@ function drawWarden(c, r, ph, hit, pal) {
       ell(x, y, 6, 6, '#e5dbff', SOUT, 1.5);
     }
   }
+}
+
+/* ---------------- newer spirits ---------------- */
+// Sockling: a lost striped sock with a ghostly glow leaking from its cuff. Comes in little groups.
+function drawSockling(c, r, ph, hit, pal) {
+  c.rotate(Math.sin(ph * 5) * 0.12);
+  for (let i = 0; i < 3; i++) {
+    const p = (ph * 0.8 + i / 3) % 1;
+    ell(r * 0.05 + Math.sin(ph * 3 + i * 2) * r * 0.25, -r * 1.15 - p * r * 0.9, r * 0.16 * (1 - p) + 1, r * 0.16 * (1 - p) + 1, 'rgba(195,250,232,' + (0.8 * (1 - p)).toFixed(2) + ')');
+  }
+  const wig = Math.sin(ph * 7) * r * 0.08;
+  const sock = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.35, -r * 1.05);
+    c.lineTo(r * 0.45, -r * 1.05);
+    c.lineTo(r * 0.45, r * 0.35);
+    c.quadraticCurveTo(r * 0.45, r * 0.95, -r * 0.1, r * 0.95);
+    c.lineTo(-r * 0.9, r * 0.95 + wig);
+    c.quadraticCurveTo(-r * 1.35, r * 0.95 + wig, -r * 1.35, r * 0.55 + wig);
+    c.quadraticCurveTo(-r * 1.35, r * 0.15 + wig, -r * 0.9, r * 0.15 + wig);
+    c.lineTo(-r * 0.35, r * 0.15);
+    c.closePath();
+  };
+  strokePath(c, sock, OLS);
+  fillPath(c, sock, hit ? '#fff' : vgrad(c, -r * 1.05, r, ['#f8f9fa', '#e6fcf5', '#c3fae8']));
+  if (!hit) {
+    c.save(); sock(); c.clip();
+    for (let i = 0; i < 4; i++) { c.fillStyle = i % 2 ? '#63e6be' : '#f783ac'; c.fillRect(-r * 0.4, -r * 0.62 + i * r * 0.26, r * 0.9, r * 0.13); }
+    ell(-r * 1.2, r * 0.6 + wig, r * 0.38, r * 0.45, '#f783ac');   // toe cap
+    ell(r * 0.3, r * 0.75, r * 0.32, r * 0.3, '#63e6be');           // heel patch
+    c.fillStyle = 'rgba(20,10,40,.12)'; c.fillRect(r * 0.2, -r * 1.1, r * 0.4, r * 2.2);
+    c.restore();
+  }
+  rr(-r * 0.42, -r * 1.12, r * 0.94, r * 0.26, r * 0.1, hit ? '#fff' : '#ffffff', SOUT, 2.5);   // cuff
+  ell(r * 0.05, -r * 1.0, r * 0.36, r * 0.06, 'rgba(13,6,24,.55)');                            // the opening
+  glowEye(c, -r * 0.12, -r * 0.42, r * 0.11, r * 0.13, 0, pal);
+  glowEye(c, r * 0.22, -r * 0.42, r * 0.11, r * 0.13, 0, pal);
+  ell(r * 0.05, -r * 0.12, r * 0.07, r * 0.09, VOID);
+}
+
+// Ink Blot: a wobbling puddle of night ink with one big eye. Splits into two small blots.
+function drawInkBlot(c, r, ph, hit, pal) {
+  const blob = () => {
+    c.beginPath();
+    const n = 28;
+    for (let i = 0; i <= n; i++) {
+      const a = Math.PI + (i / n) * Math.PI; // top half dome
+      const rad = r * (1 + 0.1 * Math.sin(a * 3 + ph * 3) + 0.06 * Math.sin(a * 5 - ph * 2));
+      const x = Math.cos(a) * rad * 1.05, y = Math.sin(a) * rad * 0.95 + r * 0.35;
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    }
+    // a dripping puddle edge along the bottom
+    const m = 6;
+    for (let i = 0; i <= m; i++) {
+      const x = r * 1.05 - (i / m) * r * 2.1;
+      c.lineTo(x, r * 0.35 + (i % 2 ? r * 0.28 : r * 0.12) + Math.sin(ph * 4 + i) * r * 0.06);
+    }
+    c.closePath();
+  };
+  const arm = [[-r * 0.6, r * 0.05], [-r * 1.05, -r * 0.1 + Math.sin(ph * 4) * r * 0.12], [-r * 1.4, r * 0.15 + Math.sin(ph * 4 + 1) * r * 0.12]];
+  taper(c, arm, r * 0.3, r * 0.12, SOUT, OLS);
+  strokePath(c, blob, OLS);
+  taper(c, arm, r * 0.3, r * 0.12, hit ? '#fff' : '#3b5bdb', 0);
+  fillPath(c, blob, hit ? '#fff' : vgrad(c, -r * 0.7, r * 0.7, ['#5c7cfa', '#364fc7', '#1c2a6b']));
+  if (!hit) {
+    ell(-r * 0.4, -r * 0.3, r * 0.28, r * 0.13, 'rgba(255,255,255,.45)', null, 0, -0.4);
+    ell(-r * 0.62, -r * 0.18, r * 0.07, r * 0.05, 'rgba(255,255,255,.6)');
+  }
+  // one big eye looking at the room, one small sleepy one
+  ell(-r * 0.15, -r * 0.05, r * 0.36, r * 0.38, '#fff', SOUT, 2.5);
+  ell(-r * 0.28, -r * 0.02, r * 0.17, r * 0.2, VOID);
+  ell(-r * 0.33, -r * 0.1, r * 0.06, r * 0.07, '#fff');
+  ell(r * 0.48, r * 0.05, r * 0.15, r * 0.12, '#fff', SOUT, 2);
+  ell(r * 0.43, r * 0.07, r * 0.07, r * 0.07, VOID);
+  if (G.glow && G.night) { c.globalCompositeOperation = 'lighter'; glowDot(c, -r * 0.15, -r * 0.05, r * 0.9, pal.glow, 0.25); c.globalCompositeOperation = 'source-over'; }
+  ectoDrips(c, r * 0.8, ph, r * 0.75, 'rgba(76,110,245,.8)');
+}
+
+// Chain Rattler (elite): a hulking ghost wrapped in toy chains and a big padlock.
+// While chained, turrets only do half damage; one flashlight hit snaps the chains.
+function drawRattler(c, r, ph, hit, pal, chained) {
+  const sway = Math.sin(ph * 1.6) * r * 0.07, h1 = Math.sin(ph * 2.2) * r * 0.06, h2 = Math.sin(ph * 2.2 + 1.2) * r * 0.06;
+  const body = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.95, -r * 0.4);
+    c.bezierCurveTo(-r * 1.0, -r * 1.2, -r * 0.4, -r * 1.35, 0, -r * 1.35);
+    c.bezierCurveTo(r * 0.5, -r * 1.35, r * 1.0, -r * 1.15, r * 0.95, -r * 0.4);
+    c.bezierCurveTo(r * 1.05, r * 0.3, r * 0.95 + sway, r * 0.8, r * 0.9 + sway, r * 1.15);
+    const x0 = r * 0.9 + sway, x1 = -r * 0.9 + sway * 0.5, n = 6;
+    for (let i = 0; i < n; i++) {
+      const xa = x0 + (x1 - x0) * (i + 0.5) / n, xb = x0 + (x1 - x0) * (i + 1) / n;
+      c.lineTo(xa, r * 1.15 + r * (i % 2 ? 0.16 : 0.3) + Math.sin(ph * 4 + i) * r * 0.05);
+      c.lineTo(xb, r * 1.1);
+    }
+    c.bezierCurveTo(-r * 1.0, r * 0.8, -r * 1.05, r * 0.2, -r * 0.95, -r * 0.4);
+    c.closePath();
+  };
+  const armF = [[-r * 0.7, r * 0.05], [-r * 1.15, r * 0.2 + h1], [-r * 1.5, -r * 0.05 + h1]];
+  const armB = [[r * 0.75, 0], [r * 1.15, r * 0.3 + h2], [r * 1.3, r * 0.6 + h2]];
+  clawArm(c, armB, r * 0.36, r * 0.16, r * 0.34, 'out');
+  strokePath(c, body, OLS);
+  clawArm(c, armF, r * 0.4, r * 0.16, r * 0.38, 'out');
+  const claw = hit ? '#fff' : '#ebfbee';
+  clawArm(c, armB, r * 0.36, r * 0.16, r * 0.34, hit ? '#fff' : '#8ca88f', claw);
+  fillPath(c, body, hit ? '#fff' : vgrad(c, -r * 1.35, r * 1.4, ['#d3f9d8', '#a9c6ab', '#6f8f73', 'rgba(50,70,60,.85)']));
+  clawArm(c, armF, r * 0.4, r * 0.16, r * 0.38, hit ? '#fff' : '#b2cdb4', claw);
+  if (!hit) {
+    c.save(); body(); c.clip();
+    c.fillStyle = 'rgba(20,40,30,.22)'; c.fillRect(r * 0.35, -r * 1.5, r, r * 3);
+    c.restore();
+    rimLight(c, body, -r * 0.1, -r * 0.3, r * 1.1, -2.6, -1.4, '230,255,230');
+  }
+  // heavy brow and glowing eyes
+  ell(-r * 0.2, -r * 0.62, r * 0.5, r * 0.32, VOID, SOUT, 2.5);
+  c.fillStyle = hit ? '#fff' : '#6f8f73'; c.beginPath(); c.moveTo(-r * 0.75, -r * 0.82); c.lineTo(r * 0.32, -r * 0.82); c.lineTo(r * 0.25, -r * 0.66); c.lineTo(-r * 0.68, -r * 0.66); c.closePath(); c.fill();
+  c.strokeStyle = SOUT; c.lineWidth = 2.5; c.stroke();
+  glowEye(c, -r * 0.42, -r * 0.55, r * 0.11, r * 0.07, 0.2, pal);
+  glowEye(c, r * 0.02, -r * 0.55, r * 0.11, r * 0.07, -0.2, pal);
+  if (chained) {
+    // two crossing chains and a padlock
+    for (const [ax, ay, bx, by] of [[-r * 0.95, -r * 0.2, r * 0.95, r * 0.75], [r * 0.95, -r * 0.2, -r * 0.95, r * 0.75]]) {
+      const n = 9;
+      for (let i = 0; i <= n; i++) {
+        const f = i / n, x = ax + (bx - ax) * f, y = ay + (by - ay) * f + Math.sin(f * Math.PI) * r * 0.12;
+        ell(x, y, r * 0.13, r * 0.08, i % 2 ? '#ced4da' : '#adb5bd', SOUT, 2, Math.atan2(by - ay, bx - ax) + (i % 2 ? Math.PI / 2 : 0));
+      }
+    }
+    const ly = r * 0.38 + Math.sin(ph * 3) * 2;
+    c.strokeStyle = SOUT; c.lineWidth = 6; c.beginPath(); c.arc(0, ly - r * 0.12, r * 0.16, Math.PI, 0); c.stroke();
+    c.strokeStyle = '#ced4da'; c.lineWidth = 3; c.stroke();
+    rr(-r * 0.24, ly - r * 0.12, r * 0.48, r * 0.38, 5, hit ? '#fff' : '#fcc419', SOUT, 2.5);
+    ell(0, ly + r * 0.04, r * 0.05, r * 0.07, SOUT);
+  } else {
+    // snapped chain ends hanging loose
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) ell(sx * r * 0.85, r * 0.05 + i * r * 0.16, r * 0.1, r * 0.06, '#adb5bd', SOUT, 1.5, i % 2 ? Math.PI / 2 : 0);
+  }
+}
+
+// Crimson Bride (boss): a floating bride in a red gown, a long veil trailing behind and a bouquet of
+// dark roses. Glides between defenses and sings a lullaby that makes the turrets drowsy.
+function drawBride(c, r, ph, hit, pal) {
+  const sway = Math.sin(ph * 1.3) * r * 0.1, h1 = Math.sin(ph * 2) * r * 0.05;
+  // drifting rose petals behind her
+  for (let i = 0; i < 5; i++) {
+    const p = (ph * 0.35 + i / 5) % 1, x = r * 1.2 - p * r * 0.4 + Math.sin(ph + i * 2) * r * 0.5, y = -r * 0.8 + p * r * 2.4;
+    c.save(); c.translate(x, y); c.rotate(ph * 2 + i); c.globalAlpha *= 1 - p; ell(0, 0, r * 0.09, r * 0.05, '#ff6b6b', SOUT, 1); c.restore();
+  }
+  // the veil flows out behind (to the right)
+  const veil = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.25, -r * 1.55);
+    c.bezierCurveTo(r * 0.6, -r * 1.7, r * 1.3 + sway, -r * 0.6, r * 1.5 + sway * 1.5, r * 0.6);
+    c.quadraticCurveTo(r * 1.35 + sway, r * 0.9, r * 1.1 + sway, r * 0.75);
+    c.bezierCurveTo(r * 0.9, r * 0.1, r * 0.6, -r * 0.6, r * 0.1, -r * 0.9);
+    c.closePath();
+  };
+  const gown = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.32, -r * 0.55);
+    c.bezierCurveTo(-r * 0.4, -r * 0.1, -r * 0.55, r * 0.4, -r * 1.0 + sway, r * 1.25);
+    const x0 = -r * 1.0 + sway, x1 = r * 1.0 + sway * 1.3, n = 8;
+    for (let i = 0; i < n; i++) {
+      const xa = x0 + (x1 - x0) * (i + 0.5) / n, xb = x0 + (x1 - x0) * (i + 1) / n;
+      c.lineTo(xa, r * 1.25 + r * (i % 2 ? 0.14 : 0.3) + Math.sin(ph * 5 + i * 1.7) * r * 0.06);
+      c.lineTo(xb, r * 1.22 + Math.sin(ph * 4 + i) * r * 0.04);
+    }
+    c.bezierCurveTo(r * 0.55, r * 0.4, r * 0.4, -r * 0.1, r * 0.32, -r * 0.55);
+    c.quadraticCurveTo(0, -r * 0.7, -r * 0.32, -r * 0.55);
+    c.closePath();
+  };
+  const head = () => { c.beginPath(); c.ellipse(0, -r * 0.92, r * 0.27, r * 0.32, 0, 0, Math.PI * 2); };
+  // long dark hair falling past the shoulders
+  const hair = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.1, -r * 1.36);
+    c.bezierCurveTo(-r * 0.45, -r * 1.36, -r * 0.48, -r * 1.0, -r * 0.46, -r * 0.7);
+    c.quadraticCurveTo(-r * 0.5, -r * 0.35, -r * 0.42 + sway * 0.3, -r * 0.18);
+    c.lineTo(-r * 0.22, -r * 0.3);
+    c.quadraticCurveTo(-r * 0.3, -r * 0.6, -r * 0.24, -r * 0.92);
+    c.lineTo(r * 0.24, -r * 0.92);
+    c.quadraticCurveTo(r * 0.3, -r * 0.6, r * 0.22, -r * 0.3);
+    c.lineTo(r * 0.42 + sway * 0.3, -r * 0.18);
+    c.quadraticCurveTo(r * 0.5, -r * 0.35, r * 0.46, -r * 0.7);
+    c.bezierCurveTo(r * 0.48, -r * 1.0, r * 0.45, -r * 1.36, r * 0.1, -r * 1.36);
+    c.closePath();
+  };
+  // a sheer front veil from the crown to the shoulders
+  const fveil = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.3, -r * 1.25);
+    c.quadraticCurveTo(0, -r * 1.42, r * 0.3, -r * 1.25);
+    c.quadraticCurveTo(r * 0.52, -r * 0.8, r * 0.5, -r * 0.45);
+    c.quadraticCurveTo(0, -r * 0.32, -r * 0.5, -r * 0.45);
+    c.quadraticCurveTo(-r * 0.52, -r * 0.8, -r * 0.3, -r * 1.25);
+    c.closePath();
+  };
+  const armF = [[-r * 0.28, -r * 0.4], [-r * 0.75, -r * 0.25 + h1], [-r * 1.2, -r * 0.45 + h1]];
+  const armB = [[r * 0.28, -r * 0.4], [r * 0.45, -r * 0.05], [r * 0.1, r * 0.2]];
+  // outline pass
+  strokePath(c, veil, OLS);
+  taper(c, armB, r * 0.16, r * 0.11, SOUT, OLS);
+  strokePath(c, gown, OLS);
+  strokePath(c, hair, OLS);
+  clawArm(c, armF, r * 0.17, r * 0.1, r * 0.2, 'out');
+  // fill pass
+  fillPath(c, veil, hit ? '#fff' : vgrad(c, -r * 1.6, r * 0.9, ['rgba(255,245,247,.95)', 'rgba(255,222,230,.75)', 'rgba(255,200,215,.35)']));
+  taper(c, armB, r * 0.16, r * 0.11, hit ? '#fff' : '#ffe3e3', 0);
+  fillPath(c, gown, hit ? '#fff' : vgrad(c, -r * 0.6, r * 1.5, ['#ff8787', '#e03131', '#a61e4d', 'rgba(90,10,40,.85)']));
+  if (!hit) {
+    c.save(); gown(); c.clip();
+    c.fillStyle = 'rgba(60,0,20,.22)'; c.fillRect(r * 0.15, -r, r * 1.5, r * 2.6);
+    c.strokeStyle = 'rgba(255,200,200,.35)'; c.lineWidth = 2;
+    for (const fx of [-0.45, 0, 0.45]) { c.beginPath(); c.moveTo(r * fx * 0.5, -r * 0.2); c.quadraticCurveTo(r * fx + sway * 0.5, r * 0.6, r * fx * 1.6 + sway, r * 1.3); c.stroke(); }
+    // lace trim along the waist
+    for (let i = 0; i < 6; i++) ell(-r * 0.36 + i * r * 0.145, -r * 0.2, r * 0.07, r * 0.05, 'rgba(255,240,245,.85)');
+    c.restore();
+    rimLight(c, gown, 0, r * 0.2, r * 1.1, -2.7, -1.6, '255,200,210');
+  }
+  fillPath(c, hair, hit ? '#fff' : vgrad(c, -r * 1.36, -r * 0.2, ['#3b2f4f', '#241a33', '#160c26']));
+  if (!hit) { c.strokeStyle = 'rgba(160,140,200,.35)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-r * 0.3, -r * 1.25); c.quadraticCurveTo(-r * 0.42, -r * 0.9, -r * 0.36, -r * 0.4); c.stroke(); }
+  c.save(); head(); c.lineWidth = 2.5; c.strokeStyle = SOUT; c.stroke(); c.restore();
+  fillPath(c, head, hit ? '#fff' : vgrad(c, -r * 1.2, -r * 0.6, ['#f8f0fc', '#e5dbff']));
+  // shadowed eye band with two glowing eyes, and a small sad mouth
+  ell(0, -r * 0.94, r * 0.22, r * 0.09, 'rgba(70,30,80,.55)');
+  glowEye(c, -r * 0.1, -r * 0.94, r * 0.07, r * 0.045, 0.25, pal);
+  glowEye(c, r * 0.1, -r * 0.94, r * 0.07, r * 0.045, -0.25, pal);
+  c.strokeStyle = 'rgba(120,40,70,.8)'; c.lineWidth = 2; c.beginPath(); c.arc(0, -r * 0.74, r * 0.06, 1.15 * Math.PI, 1.85 * Math.PI); c.stroke();
+  fillPath(c, fveil, 'rgba(255,240,245,.28)');
+  c.save(); fveil(); c.strokeStyle = 'rgba(255,240,245,.75)'; c.lineWidth = 1.5; c.stroke(); c.restore();
+  for (let i = 0; i < 7; i++) ell(-r * 0.45 + i * r * 0.15, -r * 0.43 + Math.sin(i * 1.3) * 2, r * 0.035, r * 0.035, 'rgba(255,245,248,.9)');
+  // a crown of little roses
+  for (let i = 0; i < 5; i++) {
+    const a = Math.PI * (1.15 + i * 0.175), x = Math.cos(a) * r * 0.36, y = -r * 0.98 + Math.sin(a) * r * 0.4;
+    ell(x, y, r * 0.08, r * 0.08, '#c92a2a', SOUT, 1.5); ell(x, y, r * 0.035, r * 0.035, '#ff8787');
+  }
+  // the reaching arm in a lace glove
+  clawArm(c, armF, r * 0.17, r * 0.1, r * 0.2, hit ? '#fff' : '#fff5f5', hit ? '#fff' : '#ffe3e3');
+  // a drooping bouquet of dark roses
+  const bx = armB[2][0], by = armB[2][1];
+  c.strokeStyle = '#2b8a3e'; c.lineWidth = 3; c.beginPath(); c.moveTo(bx, by); c.lineTo(bx - 4, by + r * 0.35); c.moveTo(bx, by); c.lineTo(bx + 6, by + r * 0.32); c.stroke();
+  for (const [dx, dy] of [[-r * 0.12, -r * 0.05], [r * 0.1, -r * 0.08], [0, r * 0.06], [-r * 0.05, -r * 0.18]]) {
+    ell(bx + dx, by + dy, r * 0.1, r * 0.09, hit ? '#fff' : '#7a1035', SOUT, 1.5); ell(bx + dx, by + dy, r * 0.04, r * 0.04, '#e64980');
+  }
+  ell(bx + r * 0.05, by + r * 0.18, r * 0.12, r * 0.05, '#fff5f5', SOUT, 1.5);   // ribbon
 }
 
 /** Slow drifting fog over the hallway at night (mid/high tiers). */

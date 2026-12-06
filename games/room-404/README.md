@@ -31,18 +31,25 @@ a long open hallway on the right, with the door, window and a weak wall between 
   Taps outside the light are ignored; the day clock waits; Skip is always shown. Night 1 cannot end mid-tutorial.
 - **Interns:** desk 1 opens after 3 finished runs, desk 2 after 5 (`runs` in the save). Hire 40, Lv 2 for 100,
   Lv 3 for 220; they earn 1 / 1.8 / 2.8 coins per second during the day on their own.
-- **Warden (boss, every 5th night):** HP grows +35% per earlier Warden. Calls 2 wisps every 6 s, raises a ward for
+- **New spirits:** Sockling (night 2+, HP 14, fast, arrives in groups of 3), Ink Blot (night 3+, HP 40, splits
+  into 2 small blots at 35% HP when banished), Chain Rattler (elite, night 6+, 1 per night, 2 from night 16; HP 130,
+  gold crown; chained armor halves turret damage until one flashlight hit snaps it; 4 taps if it gets inside).
+- **Crimson Bride (boss, nights 10, 20, 30…; the Warden keeps 5, 15, 25…):** a ghost bride in a red gown and veil.
+  Every 11 s (first at 4 s) she sings a 3.5 s lullaby that halves turret fire rate; a flashlight hit during the song
+  breaks it and stuns her 1.5 s. Every 7 s she glides (0.9 s, untargetable) to another unbroken defense. Same HP
+  growth as the Warden (base 380); inside she needs 12 taps and drains courage x4.
+- **Warden (boss, nights 5, 15, 25…):** HP grows +35% per earlier Warden. Calls 2 wisps every 6 s, raises a ward for
   3.5 s every 9 s (turrets do nothing, the flashlight does x3), smashes its target for 22 every 4 s. Once inside it
-  drains Courage 4x from the moment it enters and needs 10 taps. Sim (16 runs each): slow tappers lose on night 5,
-  fast tappers with a good economy reach night 15+.
-- **Card album (46 cards, fixed milestones, no random packs):** banish 10/50/200 of each spirit (Warden 2/5/15,
-  plus a Holo card for the first Warden), build turrets to Lv 1/5/10 and helpers to Lv 1/3/5. Each Bronze/Silver/Gold
+  drains Courage 4x from the moment it enters and needs 10 taps. Sim (8 runs each, with all spirits): slow tappers lose on night 5,
+  fast casual tappers often fall to the Bride (10) or the Warden (15), fast skilled players mostly reach 17+.
+- **Card album (59 cards, 12 per page with arrows and dots, fixed milestones, no random packs):** banish 10/50/200 of each spirit (Sockling 15/75/300, Rattler 3/10/30,
+  Warden 2/5/15, Bride 1/3/8, plus a Holo card for the first win over each boss), build turrets to Lv 1/5/10 and helpers to Lv 1/3/5. Each Bronze/Silver/Gold
   card gives +2% (max +6%): damage vs that spirit, or power for that building. Outfits for the kid unlock at
-  10/25/46 cards. Progress is kept outside the run, so it survives game over. New cards show at dawn, in a toast
+  10/25/59 cards. Progress is kept outside the run, so it survives game over. New cards show at dawn, in a toast
   after building, and as a badge on the album icon (menu and pause).
 
 - **Sharing (`lib.share`, `src/share.js`):** a green share button appears only when the host has `lib.share`.
-  Moments: game over (new best or nights survived + score), dawn after a Warden night, Gold/Holo cards in the
+  Moments: game over (new best or nights survived + score), dawn after a boss night (Warden or Bride), Gold/Holo cards in the
   album, and your rank on the leaderboard. Each paints its own 720x1080 image with the game's vector art, keeping
   y 940-1041 clear for the host's PLAY button; title/description/text are localized and cut to 48/120/140 chars.
 
@@ -53,7 +60,7 @@ a long open hallway on the right, with the door, window and a weak wall between 
 - `src/ui.js`: immediate-mode screens: loading, menu, HUD, day/night bottom bars, build panels, overlays
   (settings, language, leaderboard, pause, dawn, game over, confirm), FTUE arrows, edit-mode preview.
 - `src/scene.js`: cached day/night background layers (room + hallway), door/window/wall, slots, the kid.
-- `src/entities.js`: spirits (Ghost-fire Wisp, Tattered Shroud, Shade Bat, Grinning Mask, Hollow Warden boss: creepy but
+- `src/entities.js`: spirits (Ghost-fire Wisp, Tattered Shroud, Shade Bat, Grinning Mask, Sockling, Ink Blot, Chain Rattler, Hollow Warden and Crimson Bride bosses: creepy but
   no gore), hallway night fog, turrets, helper buildings, item icons. `src/gfx.js`: outlined cartoon drawing helpers
   and vector icons. `src/audio.js`: procedural WebAudio SFX + step-sequencer music.
 - `src/logic/rules.js` (economy, levels, waves), `lang.js` (device language -> en/id/ar/es/fr), `save.js`

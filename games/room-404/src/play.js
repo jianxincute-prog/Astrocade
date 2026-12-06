@@ -10,6 +10,7 @@ import {
   pickTarget, workGrade, workPay, runScore, repairCost,
   TURRET_RUN_UNLOCK, turretTypeUnlocked, turretsNewlyUnlocked,
   INTERN_MAX, INTERN_HIRE, internRate, internUpgradeCost, internSlotsOpen, INTERN_UNLOCK_RUNS, BOSS, bossHp,
+  isBossKind, bossKindFor, SOCK_GROUP, BLOT_SPLIT, ELITE, BRIDE,
 } from './logic/rules.js';
 import { DEF_GEOM, ROOM_R, HALL_L, TURRET_POS, SUPPORT_POS, INTERN_POS, DESK_SPOT, BED_SPOT, IDLE_SPOT, SPAWN_Y } from './scene.js';
 import { persist } from './persist.js';
@@ -115,8 +116,8 @@ function endNight() {
   S.save.bestNights = Math.max(S.save.bestNights, r.day);
   S.save.run = { ...snapshot(r), day: r.day + 1, courage: CFG.courageMax };
   persist();
-  const boss = CFG.bossEvery > 0 && r.day % CFG.bossEvery === 0;
-  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0), boss };
+  const bossKind = bossKindFor(r.day, CFG);
+  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0), boss: !!bossKind, bossKind };
   SFX.dawn(); hap('success');
 }
 
@@ -381,7 +382,7 @@ export function flashAt(x, y) {
   if (!r || r.phase !== 'night') return false;
   let best = null, bd = 1e9;
   for (const s of r.spirits) {
-    if (s.dead) continue;
+    if (s.dead || s.glide > 0) continue;
     const d = Math.hypot(s.x - x, s.y - y);
     if (d < s.r + 30 && d < bd) { bd = d; best = s; }
   }
@@ -395,11 +396,15 @@ export function flashNearest() {
   if (!r || r.phase !== 'night') return;
   let best = null, bs = -1e9;
   for (const s of r.spirits) {
-    if (s.dead) continue;
+    if (s.dead || s.glide > 0) continue;
     const sc = (s.inside ? 10000 : 0) + (s.state === 'attack' ? 5000 : 0) + s.y - Math.abs(s.x - HALL_L) * 0.5;
     if (sc > bs) { bs = sc; best = s; }
   }
   if (best) flashSpirit(best);
+}
+
+function insideTaps(kind) {
+  return kind === 'boss' ? BOSS.insideTaps : kind === 'bride' ? BRIDE.insideTaps : kind === 'rattler' ? 4 : 2;
 }
 
 function flashSpirit(s) {
@@ -407,7 +412,7 @@ function flashSpirit(s) {
   if (s.inside) {
     s.taps += 1; s.hit = 0.15; SFX.flash(); hap('tap');
     burst(s.x, s.y, '#fff3bf', 5, 120);
-    if (s.taps >= (s.kind === 'boss' ? BOSS.insideTaps : 2)) killSpirit(s);
+    if (s.taps >= insideTaps(s.kind)) killSpirit(s);
     r.flashed += 1;
     return;
   }
@@ -458,23 +463,39 @@ export function emergencyRepair(k) {
 }
 
 /* ---------------- spirits ---------------- */
-function spawnSpirit(kind, at) {
+function spawnSpirit(kind, at, opt) {
   const r = S.run;
+  const o = opt || {};
   const base = SPIRITS[kind];
-  const target = kind === 'bat' ? 'window' : pickTarget(rng, CFG.targetWeights);
+  // Socklings arrive as a little group heading for the same spot
+  if (kind === 'sock' && !o.one) {
+    const target = pickTarget(rng, CFG.targetWeights);
+    for (let i = 0; i < SOCK_GROUP; i++) spawnSpirit('sock', at, { one: true, target, dx: (i - 1) * 46, dy: -i * 26 });
+    return;
+  }
+  const target = o.target || (kind === 'bat' ? 'window' : pickTarget(rng, CFG.targetWeights));
   const g = DEF_GEOM[target];
   const ty = (g.y0 + g.y1) / 2 + (rng() - 0.5) * (g.y1 - g.y0) * 0.5;
-  const hp = kind === 'boss' ? bossHp(r.day, CFG) : base.hp * hpMult(r.day, CFG) * (r.ftue && r.day === 1 ? 0.8 : 1);
+  const small = !!o.small;
+  const hp = isBossKind(kind) ? bossHp(r.day, CFG, kind) : base.hp * hpMult(r.day, CFG) * (r.ftue && r.day === 1 ? 0.8 : 1) * (small ? 0.35 : 1);
   const s = {
-    kind, target, ty, hp, maxHp: hp, r: base.r, speed: base.speed * CFG.spiritSpeedMul * (r.ftue && r.day === 1 ? 0.75 : 1),
-    dps: base.dps, coins: base.coins, x: 0, y: 0, state: 'approach', seed: rng(), hit: 0, slow: 0, slowNow: 0, stun: 0,
-    ax: 450 + rng() * 150, reachedA: false, inside: false, taps: 0, hitSfx: 0, alpha: 0, dead: false,
+    kind, target, ty, hp, maxHp: hp, r: small ? 18 : base.r, speed: base.speed * CFG.spiritSpeedMul * (r.ftue && r.day === 1 ? 0.75 : 1) * (small ? 1.4 : 1),
+    dps: base.dps * (small ? 0.5 : 1), coins: small ? 2 : base.coins, x: 0, y: 0, state: 'approach', seed: rng(), hit: 0, slow: 0, slowNow: 0, stun: 0,
+    ax: 450 + rng() * 150, reachedA: false, inside: false, taps: 0, hitSfx: 0, alpha: 0, dead: false, small,
   };
-  if (at) { s.x = at[0] + (rng() - 0.5) * 40; s.y = at[1] + (rng() - 0.5) * 40; s.alpha = 1; }
+  if (at) { s.x = at[0] + (o.dx || 0) + (rng() - 0.5) * 40; s.y = at[1] + (o.dy || 0) + (rng() - 0.5) * 40; s.alpha = 1; }
   else if (kind === 'bat') { s.x = 740; s.y = 160 + rng() * 120; }
-  else { s.x = 490 + rng() * 120; s.y = SPAWN_Y; }
+  else { s.x = Math.min(650, Math.max(420, 490 + rng() * 120 + (o.dx || 0))); s.y = SPAWN_Y + (o.dy || 0); }
   if (kind === 'boss') { s.bt = { summon: 4, ward: 5, smash: 2 }; s.ward = 0; }
   if (kind === 'boss') { toast(t('boss'), '#ff8787'); SFX.boss(); hap('thud'); S.shake = 0.5; }
+  if (kind === 'bride') {
+    s.bt = { glide: BRIDE.glideEvery, song: BRIDE.songFirst }; s.song = 0; s.glide = 0;
+    toast(t('bride'), '#ff8787'); SFX.bride(); hap('thud'); S.shake = 0.5;
+  }
+  if (kind === 'rattler') {
+    s.armor = true;
+    if (!r.eliteSeen) { r.eliteSeen = true; toast(t('eliteHint'), '#ffd43b'); hap('warning'); }
+  }
   r.spirits.push(s);
 }
 
@@ -493,6 +514,18 @@ function damage(s, dmg, src) {
     if (src !== 'flash') { s.wardPing = 0.2; return; }
     dmg *= BOSS.wardFlashMul;
   }
+  if (src === 'flash') {
+    if (s.armor) {
+      // the flashlight snaps the elite's chains: turrets hit it fully from now on
+      s.armor = false; SFX.chains(); hap('thud');
+      burst(s.x, s.y, '#adb5bd', 12, 200); floater(s.x, s.y - s.r - 20, t('chainsBroken'), '#ffd43b', 26);
+    }
+    if (s.song > 0) {
+      s.song = 0; s.stun = Math.max(s.stun, BRIDE.songBreakStun);
+      toast(t('songBroken'), '#69db7c'); hap('success');
+      burst(s.x, s.y, '#ffc9c9', 14, 200);
+    }
+  } else if (s.armor) dmg *= ELITE.armorCut;
   s.hp -= dmg * (1 + spiritBonus(S.save.col, s.kind)); s.hit = 0.1;
   if (s.hp <= 0) killSpirit(s);
 }
@@ -504,13 +537,19 @@ function killSpirit(s) {
   r.coins += s.coins; r.earned += s.coins; r.banished += 1; r.banishedNight += 1;
   const got = addKill(S.save.col, s.kind);
   if (got.length) r.newCards.push(...got);
-  floater(s.x, s.y - s.r, '+' + s.coins, '#ffd43b', s.kind === 'boss' ? 44 : 26);
-  burst(s.x, s.y, '#e3fafc', s.kind === 'boss' ? 30 : 10, 180);
+  const big = isBossKind(s.kind);
+  floater(s.x, s.y - s.r, '+' + s.coins, '#ffd43b', big ? 44 : 26);
+  burst(s.x, s.y, s.kind === 'bride' ? '#ffc9c9' : '#e3fafc', big ? 30 : 10, 180);
   burst(s.x, s.y, '#ffd43b', 4, 120);
   SFX.poof();
-  if (s.kind === 'boss') {
+  if (big) {
     hap('success'); S.shake = 0.4;
     for (let i = 0; i < 3; i++) spawnSpirit('wisp', [s.inside ? HALL_L + 60 : s.x, s.y]);
+  }
+  if (s.kind === 'blot' && !s.small) {
+    // the blot splashes into smaller blots
+    for (let i = 0; i < BLOT_SPLIT; i++) spawnSpirit('blot', [s.inside ? HALL_L + 60 : s.x, s.y], { small: true, target: s.target, dx: (i - 0.5) * 50 });
+    burst(s.x, s.y, '#4263eb', 8, 160);
   }
 }
 
@@ -527,9 +566,10 @@ function updateSpirits(dt) {
     for (const z of r.salt) if (!s.inside && Math.hypot(s.x - z.x, s.y - z.y) < z.r) s.slowNow = Math.max(s.slowNow, 0.5);
     s.slow = s.slowNow; s.slowNow = 0;
     const v = s.stun > 0 ? 0 : s.speed * (1 - s.slow);
+    if (s.kind === 'boss') bossTick(s, r.defs[s.target], DEF_GEOM[s.target], fridge, dt);
+    else if (s.kind === 'bride') { brideTick(s, dt); if (s.glide > 0) continue; }
     const d = r.defs[s.target];
     const g = DEF_GEOM[s.target];
-    if (s.kind === 'boss') bossTick(s, d, g, fridge, dt);
     if (s.state === 'approach') {
       const bx = HALL_L + 34 + s.r * 0.6;
       if (!s.reachedA && s.kind !== 'bat' && s.y < s.ty - 70) { if (moveTo(s, s.ax, s.ty - 70, v, dt)) s.reachedA = true; }
@@ -557,8 +597,8 @@ function updateSpirits(dt) {
       }
     } else if (s.state === 'inside') {
       const there = moveTo(s, s.bx, s.by, v * 0.9, dt);
-      // the Warden's dread starts the moment it is inside; other spirits scare once they reach the bed
-      if (s.stun <= 0 && (there || s.kind === 'boss')) r.courage -= drain * dt * (s.kind === 'boss' ? BOSS.insideDrainMul : 1);
+      // a boss's dread starts the moment it is inside; other spirits scare once they reach the bed
+      if (s.stun <= 0 && (there || isBossKind(s.kind))) r.courage -= drain * dt * (s.kind === 'boss' ? BOSS.insideDrainMul : s.kind === 'bride' ? BRIDE.insideDrainMul : 1);
     }
   }
   r.spirits = r.spirits.filter((s) => !s.dead);
@@ -592,17 +632,51 @@ function bossTick(s, d, g, fridge, dt) {
   }
 }
 
+function brideTick(s, dt) {
+  const b = s.bt;
+  if (s.inside || s.state === 'enter') { s.song = 0; s.glide = 0; s.alpha = 1; return; }
+  if (s.glide > 0) {
+    // fades out, reappears in front of another defense, fades back in
+    s.glide -= dt;
+    const k = Math.max(0, s.glide) / BRIDE.glideTime;
+    s.alpha = Math.abs(k * 2 - 1);
+    if (!s.glided && k < 0.5) {
+      s.glided = true;
+      const opts = DEFENSES.filter((x) => x !== s.target && !S.run.defs[x].broken);
+      const nt = opts.length ? opts[Math.floor(rng() * opts.length)] : s.target;
+      const g = DEF_GEOM[nt];
+      s.target = nt; s.ty = (g.y0 + g.y1) / 2; s.y = s.ty; s.x = HALL_L + 34 + s.r * 0.6 + 40;
+      s.state = 'approach'; s.reachedA = true;
+      burst(s.x, s.y, '#ffc9c9', 10, 140);
+    }
+    if (s.glide <= 0) { s.glide = 0; s.alpha = 1; }
+    return;
+  }
+  if (s.song > 0) s.song = Math.max(0, s.song - dt);
+  if (s.stun > 0) return;
+  b.song -= dt;
+  if (b.song <= 0 && s.song <= 0) {
+    b.song = BRIDE.songEvery; s.song = BRIDE.songTime;
+    toast(t('brideSong'), '#ffc9c9'); SFX.song(); hap('warning');
+  }
+  if (s.reachedA && s.song <= 0) {
+    b.glide -= dt;
+    if (b.glide <= 0) { b.glide = BRIDE.glideEvery; s.glide = BRIDE.glideTime; s.glided = false; SFX.glide(); }
+  }
+}
+
 /* ---------------- turrets ---------------- */
 function spiritsInRange(x, y, range) {
   const out = [];
-  for (const s of S.run.spirits) if (!s.dead && !s.inside && s.state !== 'enter' && Math.hypot(s.x - x, s.y - y) <= range + s.r * 0.5) out.push(s);
+  for (const s of S.run.spirits) if (!s.dead && !s.inside && s.state !== 'enter' && !(s.glide > 0) && Math.hypot(s.x - x, s.y - y) <= range + s.r * 0.5) out.push(s);
   return out;
 }
 function priority(s) { return (s.state === 'attack' ? 2000 : 0) + s.y; }
 
 function updateTurrets(dt) {
   const r = S.run;
-  const fireMul = 1 + supportVal('radio');
+  const singing = r.spirits.some((s) => !s.dead && s.song > 0);
+  const fireMul = (1 + supportVal('radio')) * (singing ? BRIDE.songSlow : 1);
   r.turrets.forEach((tu, i) => {
     if (!tu) return;
     const [x, y] = TURRET_POS[i];
@@ -633,7 +707,7 @@ function updateTurrets(dt) {
         dmg *= st.falloff;
         let best = null, bd = st.hop;
         for (const s of r.spirits) {
-          if (s.dead || s.inside || s.state === 'enter' || hitSet.includes(s)) continue;
+          if (s.dead || s.inside || s.state === 'enter' || s.glide > 0 || hitSet.includes(s)) continue;
           const dd = Math.hypot(s.x - cur.x, s.y - cur.y);
           if (dd < bd) { bd = dd; best = s; }
         }
@@ -688,10 +762,10 @@ function updateTurrets(dt) {
     if (k >= 1) {
       pl.land = 0.35;
       for (const s of r.spirits) {
-        if (s.dead || s.inside || s.state === 'enter') continue;
+        if (s.dead || s.inside || s.state === 'enter' || s.glide > 0) continue;
         if (Math.hypot(s.x - pl.tx, s.y - pl.ty) <= pl.splash + s.r * 0.5) {
           damage(s, pl.dmg);
-          if (s.kind !== 'boss') s.stun = Math.max(s.stun, pl.stun);
+          if (!isBossKind(s.kind)) s.stun = Math.max(s.stun, pl.stun);
         }
       }
       burst(pl.tx, pl.ty, '#fff', 8, 160);
