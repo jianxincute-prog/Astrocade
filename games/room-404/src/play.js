@@ -11,6 +11,7 @@ import {
 } from './logic/rules.js';
 import { DEF_GEOM, ROOM_R, HALL_L, TURRET_POS, SUPPORT_POS, DESK_SPOT, BED_SPOT, IDLE_SPOT, SPAWN_Y } from './scene.js';
 import { persist } from './persist.js';
+import { addKill, noteLevel, spiritBonus, buildBonus, CARD_BY_ID } from './logic/cards.js';
 
 export const RING_MAX = 70, RING_TARGET = 22;
 let rng = makeRng(Date.now() & 0xffffffff);
@@ -57,6 +58,9 @@ export function continueRun() { if (S.save.run) startRunFrom(S.save.run); else n
 
 function startRunFrom(snap) {
   S.run = fromSnap(snap);
+  S.run.newCards = [];
+  // older saves: count buildings the run already has toward the album (marked NEW, no toast)
+  for (const b of [...S.run.turrets, ...S.run.supports]) if (b) noteLevel(S.save.col, b.type, b.lvl);
   S.screen = 'game'; S.overlay = null;
   S.particles.length = 0; S.floaters.length = 0; S.toasts.length = 0;
   startDay();
@@ -103,7 +107,7 @@ function endNight() {
   S.save.bestNights = Math.max(S.save.bestNights, r.day);
   S.save.run = { ...snapshot(r), day: r.day + 1, courage: CFG.courageMax };
   persist();
-  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned };
+  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0) };
   SFX.dawn(); hap('success');
 }
 
@@ -125,7 +129,7 @@ function gameOver() {
   S.save.best = Math.max(S.save.best, score);
   S.save.bestNights = Math.max(S.save.bestNights, nights);
   S.save.run = null;
-  S.overlay = { type: 'over', nights, score, newBest, rank: null, canRetry: !r.retryUsed && !!r.dawnSnap };
+  S.overlay = { type: 'over', nights, score, newBest, rank: null, canRetry: !r.retryUsed && !!r.dawnSnap, cards: r.newCards.splice(0) };
   persist();
   SFX.over(); hap('error');
   playMusic('menu');
@@ -145,6 +149,7 @@ export function retryFromDawn() {
 export function abandonToMenu() {
   // the run stays saved at its last dawn; return to the menu
   S.screen = 'menu'; S.overlay = null; S.run = null;
+  persist(); // keeps album progress earned mid-night
   playMusic('menu');
 }
 
@@ -164,7 +169,7 @@ export function supportLevel(type) {
   const s = S.run.supports.find((x) => x && x.type === type);
   return s ? s.lvl : 0;
 }
-const supportVal = (type) => { const L = supportLevel(type); return L ? supportEffect(type, L) : 0; };
+const supportVal = (type) => { const L = supportLevel(type); return L ? supportEffect(type, L) * (1 + buildBonus(S.save.col, type)) : 0; };
 
 export function isTurretUnlocked(i) { return S.run.day >= TURRET_UNLOCK[i]; }
 export function isSupportUnlocked(i) { return S.run.day >= SUPPORT_UNLOCK[i]; }
@@ -225,6 +230,7 @@ export function buildTurret(i, type) {
   r.turrets[i] = { type, lvl: 1, spent: CFG.turretBuildCost, cd: 0, kick: 0, beam: [] };
   r.panel = null;
   built(TURRET_POS[i]);
+  cardsFor(type, 1);
 }
 
 export function upgradeTurret(i) {
@@ -234,6 +240,7 @@ export function upgradeTurret(i) {
   if (!pay(cost)) return;
   tu.lvl += 1; tu.spent += cost;
   built(TURRET_POS[i], tu.lvl === 5 || tu.lvl === 10);
+  cardsFor(tu.type, tu.lvl);
 }
 
 export function sellTurret(i) {
@@ -251,6 +258,7 @@ export function buildSupport(i, type) {
   r.supports[i] = { type, lvl: 1, spent: CFG.supportBuildCost };
   r.panel = null;
   built(SUPPORT_POS[i]);
+  cardsFor(type, 1);
 }
 
 export function upgradeSupport(i) {
@@ -260,6 +268,7 @@ export function upgradeSupport(i) {
   if (!pay(cost)) return;
   sp.lvl += 1; sp.spent += cost;
   built(SUPPORT_POS[i], sp.lvl === SUPPORT_MAX);
+  cardsFor(sp.type, sp.lvl);
 }
 
 export function sellSupport(i) {
@@ -305,6 +314,23 @@ export function buyItem(type) {
   if (r.items.length >= ITEM_MAX) { toast(t('bagFull'), '#ff8787'); SFX.error(); return; }
   if (!pay(ITEM_PRICE[type])) return;
   r.items.push(type); SFX.coin(); hap('tap');
+}
+
+/** Card name for toasts and the album, e.g. "Wisp · Gold". */
+export function cardName(id) {
+  const c = CARD_BY_ID[id];
+  if (!c) return id;
+  const key = (c.group === 'spirit' ? 'n_' : c.group === 'turret' ? 't_' : 's_') + c.subject;
+  return t(key) + ' · ' + t('tier' + c.tier);
+}
+
+function cardsFor(type, lvl) {
+  const got = noteLevel(S.save.col, type, lvl);
+  if (!got.length) return;
+  S.run.newCards.push(...got);
+  for (const id of got) toast(t('cardNew', { name: cardName(id) }), '#ffd43b');
+  SFX.coin();
+  persist();
 }
 
 function built(pos, big) {
@@ -424,7 +450,7 @@ function moveTo(s, x, y, v, dt) {
 
 function damage(s, dmg) {
   if (s.dead) return;
-  s.hp -= dmg; s.hit = 0.1;
+  s.hp -= dmg * (1 + spiritBonus(S.save.col, s.kind)); s.hit = 0.1;
   if (s.hp <= 0) killSpirit(s);
 }
 
@@ -433,6 +459,8 @@ function killSpirit(s) {
   const r = S.run;
   s.dead = true;
   r.coins += s.coins; r.earned += s.coins; r.banished += 1; r.banishedNight += 1;
+  const got = addKill(S.save.col, s.kind);
+  if (got.length) r.newCards.push(...got);
   floater(s.x, s.y - s.r, '+' + s.coins, '#ffd43b', s.kind === 'boss' ? 44 : 26);
   burst(s.x, s.y, '#e3fafc', s.kind === 'boss' ? 30 : 10, 180);
   burst(s.x, s.y, '#ffd43b', 4, 120);
@@ -506,6 +534,9 @@ function updateTurrets(dt) {
     const [x, y] = TURRET_POS[i];
     tu.kick = Math.max(0, tu.kick - dt * 4);
     const st = turretStats(tu.type, tu.lvl, CFG, fireMul);
+    const bm = 1 + buildBonus(S.save.col, tu.type);
+    if (st.damage) st.damage *= bm;
+    if (st.dps) st.dps *= bm;
     if (tu.type === 'torch') {
       const list = spiritsInRange(x, y - 28, st.range).sort((a, b) => priority(b) - priority(a)).slice(0, st.beams);
       tu.beam = list;

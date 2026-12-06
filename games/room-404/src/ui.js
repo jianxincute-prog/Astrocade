@@ -2,7 +2,7 @@
 import { S } from './state.js';
 import { CFG } from './config.js';
 import { t, isRTL } from './i18n.js';
-import { G, OUT, rr, ell, lg, txt, otxt, btn3d, panelBg, bar, icon, star } from './gfx.js';
+import { G, OUT, FONT, rr, ell, lg, txt, otxt, btn3d, panelBg, bar, icon, star } from './gfx.js';
 import {
   W, H, PLAY_TOP, PLAY_BOT, ROOM_R, HALL_L, DEF_GEOM, TURRET_POS, SUPPORT_POS, DESK, BED, BED_SPOT,
   drawBackground, drawDivider, drawDefense, drawSlotEmpty, drawKid,
@@ -13,6 +13,8 @@ import {
   TURRET_UNLOCK, SUPPORT_UNLOCK, defenseMaxHp, supportEffect, turretStats,
 } from './logic/rules.js';
 import { LANGS, LANG_NAMES } from './logic/lang.js';
+import { SPIRITS } from './logic/rules.js';
+import { CARDS, CARD_COUNT, CARD_BY_ID, SKINS, SPIRIT_KINDS, BONUS_PER_TIER, isUnlocked, have, ownedCount, skinUnlocked } from './logic/cards.js';
 import * as P from './play.js';
 
 /* ---------------- hit regions ---------------- */
@@ -104,7 +106,7 @@ const menuWisps = [0, 1, 2].map((i) => ({ kind: 'wisp', r: 26, x: 0, y: 0, hp: 1
 
 export function drawMenu() {
   const c = G.ctx, tt = S.t;
-  G.night = true;
+  G.night = true; G.kidSkin = S.save.col.skin;
   drawBackground(1);
   drawDivider(1);
   for (const k of DEFENSES) drawDefense(k, { lvl: 1, hp: defenseMaxHp(k, 1), broken: false, flash: 0, shield: 0 }, tt);
@@ -129,10 +131,11 @@ export function drawMenu() {
   }
   button('play', 160, 910, 400, 130, hasRun ? t('newGame') : t('play'), '#ff922b', '#d9480f',
     () => { if (hasRun) S.overlay = { type: 'confirm' }; else P.newRun(); }, { icon: hasRun ? null : 'play', size: 48 });
-  const y = 1110;
-  iconBtn('lb', MX(164, 96), y, 'trophy', () => openLeaderboard());
-  iconBtn('snd', MX(312, 96), y, S.save.settings.sound ? 'sound' : 'mute', () => window.__toggleSound());
-  iconBtn('set', MX(460, 96), y, 'gear', () => { S.overlay = { type: 'settings' }; });
+  const y = 1110, nf = S.save.col.fresh.length;
+  iconBtn('lb', MX(90, 96), y, 'trophy', () => openLeaderboard());
+  iconBtn('album', MX(238, 96), y, 'cards', () => openAlbum(), { cols: ['#ffd43b', '#f08c00'], badge: nf ? String(Math.min(nf, 99)) : null });
+  iconBtn('snd', MX(386, 96), y, S.save.settings.sound ? 'sound' : 'mute', () => window.__toggleSound());
+  iconBtn('set', MX(534, 96), y, 'gear', () => { S.overlay = { type: 'settings' }; });
 }
 
 export function openLeaderboard() {
@@ -150,6 +153,7 @@ export function drawGame(dt) {
   const r = S.run;
   if (!r) return;
   const c = G.ctx, tt = S.t;
+  G.kidSkin = S.save.col.skin;
   G.night = r.nightK > 0.5;
   c.save();
   if (S.shake > 0) c.translate((Math.random() - 0.5) * 10 * S.shake, (Math.random() - 0.5) * 10 * S.shake);
@@ -498,6 +502,8 @@ export function drawOverlay() {
   else if (o.type === 'dawn') drawDawn(o);
   else if (o.type === 'over') drawOver(o);
   else if (o.type === 'confirm') drawConfirm();
+  else if (o.type === 'album') drawAlbum(o);
+  else if (o.type === 'cardView') drawCardView(o);
 }
 
 function back() {
@@ -585,14 +591,16 @@ function drawPause() {
   const x = 110, y = 380, w = 500, h = 520;
   card(x, y, w, h, t('paused'));
   button('resume', x + 50, y + 140, w - 100, 130, t('resume'), '#40c057', '#2b8a3e', () => { S.overlay = null; }, { icon: 'play' });
-  iconBtn('psnd', x + 70, y + 330, S.save.settings.sound ? 'sound' : 'mute', () => window.__toggleSound());
-  iconBtn('pset', x + w / 2 - 48, y + 330, 'gear', () => { S.overlay = { type: 'settings', back: S.overlay }; });
-  iconBtn('phome', x + w - 166, y + 330, 'home', () => P.abandonToMenu(), { cols: ['#ff8787', '#e03131'] });
+  iconBtn('psnd', x + 30, y + 330, S.save.settings.sound ? 'sound' : 'mute', () => window.__toggleSound());
+  iconBtn('palbum', x + 148, y + 330, 'cards', () => openAlbum(S.overlay), { cols: ['#ffd43b', '#f08c00'] });
+  iconBtn('pset', x + 266, y + 330, 'gear', () => { S.overlay = { type: 'settings', back: S.overlay }; });
+  iconBtn('phome', x + 384, y + 330, 'home', () => P.abandonToMenu(), { cols: ['#ff8787', '#e03131'] });
 }
 
 function drawDawn(o) {
   dim(0.45); blocker(() => {});
-  const x = 80, y = 300, w = 560, h = 640;
+  const nc = o.cards && o.cards.length ? 1 : 0;
+  const x = 80, y = 300 - nc * 130, w = 560, h = 640 + nc * 250;
   card(x, y, w, h, '', ['#ffd43b', '#ff922b']);
   icon('sun', W / 2, y + 44, 80);
   otxt(t('dawnTitle'), W / 2, y + 150, 40, '#ff922b', 'center', w - 60);
@@ -604,12 +612,14 @@ function drawDawn(o) {
     txt(label, MX(x + 116), ry + 39, 28, OUT, AL('left'), val ? 290 : 380);
     if (val) otxt(val, MX(x + w - 60), ry + 40, 32, '#ffd43b', AL('right'));
   });
+  if (nc) { rr(x + 30, y + 500, w - 60, 232, 22, 'rgba(112,72,232,.9)', OUT, 3); drawNewCardsStrip(o.cards, W / 2, y + 528, o); }
   button('dawnGo', x + 60, y + h - 150, w - 120, 120, t('next'), '#40c057', '#2b8a3e', () => P.continueAfterDawn(), { icon: 'sun' });
 }
 
 function drawOver(o) {
   dim(0.55); blocker(() => {});
-  const x = 70, y = 220, w = 580, h = o.canRetry ? 880 : 760;
+  const nc = o.cards && o.cards.length ? 44 : 0;
+  const x = 70, y = 220 - nc / 2, w = 580, h = (o.canRetry ? 880 : 760) + nc;
   card(x, y, w, h, '', ['#ff8787', '#e03131']);
   icon('ghost', W / 2, y + 44, 70);
   otxt(t('overTitle'), W / 2, y + 150, 40, '#e03131', 'center', w - 60);
@@ -624,7 +634,8 @@ function drawOver(o) {
   if (o.newBest) otxt(t('newBest'), W / 2, y + 420, 36, '#ffd43b');
   else otxt(t('best', { n: S.save.bestNights }), W / 2, y + 420, 28, '#ffd43b');
   if (o.rank) txt(t('lbYou', { n: o.rank }), W / 2, y + 462, 26, '#6c5f8f', 'center', 400, '600');
-  let by = y + 500;
+  if (nc) { icon('cards', W / 2 - 150, y + 500, 34); txt(t('newCards', { n: o.cards.length }), W / 2 + 20, y + 500, 28, '#7048e8', 'center', 300); }
+  let by = y + 500 + nc;
   if (o.canRetry) {
     button('retry', x + 50, by, w - 100, 110, t('retryDawn'), '#7048e8', '#4c2fb0', () => P.retryFromDawn(), { icon: 'sun' });
     by += 130;
@@ -664,3 +675,188 @@ export function drawEditPreview() {
 }
 
 export { DESK };
+
+/* ---------------- card album ---------------- */
+const TIER_FRAME = { 1: ['#ffc078', '#c2410c'], 2: ['#ffffff', '#868e96'], 3: ['#fff3bf', '#e67700'] };
+const GROUP_BG = { spirit: ['#4a3a7a', '#1a1330'], turret: ['#fff4e0', '#e0a96d'], support: ['#e6fcf5', '#96dbb4'] };
+const ART_LVL = { turret: [1, 5, 10], support: [1, 3, 5] };
+const ART_K = { spirit: 0, turret: 0.86, support: 0.86 };
+const cardSpirit = { kind: 'wisp', r: 26, x: 0, y: 0, hp: 1, maxHp: 1, seed: 0.3, slow: 0, stun: 0, hit: 0, alpha: 1 };
+const subjName = (cd) => t((cd.group === 'spirit' ? 'n_' : cd.group === 'turret' ? 't_' : 's_') + cd.subject);
+
+function wrapText(s, cx, y, maxW, size, col, lh) {
+  const c = G.ctx;
+  c.font = '600 ' + size + 'px ' + FONT;
+  const words = String(s).split(' '), lines = [];
+  let cur = '';
+  for (const w of words) { const tst = cur ? cur + ' ' + w : w; if (c.measureText(tst).width > maxW && cur) { lines.push(cur); cur = w; } else cur = tst; }
+  if (cur) lines.push(cur);
+  lines.forEach((l, i) => txt(l, cx, y + i * lh, size, col, 'center', maxW, '600'));
+}
+
+function cardArt(cd, cx, cy, s, tt) {
+  const c = G.ctx, keep = G.night;
+  G.night = true;
+  c.save(); c.translate(cx, cy);
+  if (cd.group === 'spirit') {
+    const r = SPIRITS[cd.subject].r;
+    c.scale(s * 30 / r, s * 30 / r); c.translate(0, -r * 0.1);
+    cardSpirit.kind = cd.subject; cardSpirit.r = r; cardSpirit.seed = cd.tier * 0.21;
+    drawSpirit(cardSpirit, tt);
+  } else {
+    c.scale(s * ART_K[cd.group], s * ART_K[cd.group]); c.translate(0, -6);
+    if (cd.group === 'turret') drawTurret({ type: cd.subject, lvl: ART_LVL.turret[cd.tier - 1], kick: 0 }, 0, 0, tt);
+    else drawSupport({ type: cd.subject, lvl: ART_LVL.support[cd.tier - 1] }, 0, 0, tt);
+  }
+  c.restore();
+  G.night = keep;
+}
+
+/** One collection card. Base size 138x190; s scales everything (detail view). */
+function drawCardTile(cd, x, y, w, h, tt) {
+  const c = G.ctx, col = S.save.col, own = isUnlocked(col, cd), s = w / 138;
+  rr(x + 4 * s, y + 7 * s, w, h, 16 * s, 'rgba(10,6,25,.4)');
+  let fr;
+  if (!own) fr = lg(0, y, 0, y + h, ['#adb5bd', '#5c5f66']);
+  else if (cd.tier === 4) {
+    fr = c.createLinearGradient(x, y, x + w, y + h);
+    for (let i = 0; i <= 4; i++) fr.addColorStop(i / 4, `hsl(${(tt * 70 + i * 75) % 360},90%,72%)`);
+  } else fr = lg(0, y, 0, y + h, TIER_FRAME[cd.tier]);
+  rr(x, y, w, h, 16 * s, fr, OUT, 3.5 * s);
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x + 14 * s, y + 4 * s, w - 28 * s, 3 * s);
+  const ix = x + 9 * s, iy = y + 9 * s, iw = w - 18 * s, ih = h * 0.6;
+  rr(ix, iy, iw, ih, 10 * s, own ? lg(0, iy, 0, iy + ih, GROUP_BG[cd.group]) : '#2b2235', OUT, 2.5 * s);
+  c.save(); c.beginPath(); c.roundRect(ix, iy, iw, ih, 10 * s); c.clip();
+  if (own && cd.group === 'spirit') {
+    const g = c.createRadialGradient(ix + iw / 2, iy + ih / 2, 2, ix + iw / 2, iy + ih / 2, iw * 0.6);
+    g.addColorStop(0, 'rgba(177,151,252,.45)'); g.addColorStop(1, 'rgba(177,151,252,0)'); c.fillStyle = g; c.fillRect(ix, iy, iw, ih);
+  }
+  cardArt(cd, ix + iw / 2, iy + ih * 0.5, s, tt);
+  if (!own) {
+    c.fillStyle = 'rgba(30,22,48,.9)'; c.fillRect(ix, iy, iw, ih);
+    otxt('?', ix + iw / 2, iy + ih / 2, 56 * s, '#868e96', 'center', 0, 4 * s);
+  } else if (cd.tier >= 3) {
+    // a light sweep across Gold and Holo cards
+    const p = ((tt * 0.45 + cd.subject.length * 0.13) % 1.8) - 0.4;
+    c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath();
+    c.moveTo(ix + iw * p, iy); c.lineTo(ix + iw * (p + 0.22), iy); c.lineTo(ix + iw * (p - 0.18), iy + ih); c.lineTo(ix + iw * (p - 0.4), iy + ih); c.closePath(); c.fill();
+  }
+  c.restore();
+  const ny = iy + ih + 7 * s;
+  rr(ix, ny, iw, 30 * s, 8 * s, own ? '#fff8e7' : '#dee2e6', OUT, 2 * s);
+  txt(own ? subjName(cd) : '???', x + w / 2, ny + 15.5 * s, 16 * s, OUT, 'center', iw - 10 * s);
+  const py = (ny + 30 * s + y + h) / 2;
+  if (own) {
+    if (cd.tier === 4) star(x + w / 2, py, 12 * s, '#fff');
+    else for (let i = 0; i < cd.tier; i++) star(x + w / 2 + (i - (cd.tier - 1) / 2) * 24 * s, py, 9 * s, '#ffd43b');
+  } else {
+    const hv = Math.min(have(col, cd), cd.need);
+    bar(x + 14 * s, py - 7 * s, w - 28 * s, 14 * s, hv / cd.need, '#b197fc');
+  }
+  if (col.fresh.includes(cd.id)) {
+    rr(x + w - 52 * s, y - 8 * s, 58 * s, 26 * s, 13 * s, '#ff6b6b', OUT, 2.5 * s);
+    otxt(t('new'), x + w - 23 * s, y + 5 * s, 15 * s, '#fff', 'center', 52 * s, 3 * s);
+  }
+}
+
+const SPIRIT_ORDER = (c) => (SPIRIT_KINDS.indexOf(c.subject) * 10 + c.tier);
+function albumList(group) {
+  const list = CARDS.filter((c) => c.group === group);
+  return group === 'spirit' ? list.slice().sort((a, b) => SPIRIT_ORDER(a) - SPIRIT_ORDER(b)) : list;
+}
+
+export function openAlbum(back) { S.overlay = { type: 'album', tab: 'spirit', back: back || null }; }
+function closeAlbum(o) { S.save.col.fresh = []; window.__persist(); S.overlay = o.back || null; }
+
+function drawAlbum(o) {
+  dim(); blocker(() => closeAlbum(o));
+  const x = 24, y = 92, w = 672, h = 1120, col = S.save.col;
+  hit('alCard', x, y, w, h, () => {});
+  card(x, y, w, h, t('album'), ['#b197fc', '#7048e8']);
+  icon('cards', MX(x + 60), y + 46, 54);
+  closeBtn(MX(x + w - 94, 80), y + 4, () => closeAlbum(o));
+  const owned = ownedCount(col);
+  bar(x + 40, y + 108, w - 80, 24, owned / CARD_COUNT, '#ffd43b');
+  txt(t('cardsOwned', { n: owned, m: CARD_COUNT }), W / 2, y + 152, 24, '#6c5f8f', 'center', 500, '600');
+  const tabs = [['spirit', 'tabSpirits'], ['turret', 'tabTurrets'], ['support', 'tabHelpers'], ['skin', 'tabSkins']];
+  const tw = (w - 60 - 3 * 10) / 4;
+  tabs.forEach(([k, key], i) => {
+    const bx = MX(x + 30 + i * (tw + 10), tw), on = o.tab === k;
+    const fresh = k !== 'skin' && CARDS.some((c) => c.group === k && col.fresh.includes(c.id));
+    button('tab' + k, bx, y + 180, tw, 70, t(key), on ? '#7048e8' : '#adb5bd', on ? '#4c2fb0' : '#868e96', () => { o.tab = k; }, { size: 24 });
+    if (fresh) ell(bx + tw - 8, y + 184, 10, 10, '#ff6b6b', OUT, 2);
+  });
+  const gy = y + 278;
+  if (o.tab === 'skin') { drawSkins(x, gy, w); return; }
+  const cw = 138, ch = 190, gap = 14, gx0 = x + (w - (4 * cw + 3 * gap)) / 2;
+  albumList(o.tab).forEach((cd, i) => {
+    const cx = MX(gx0 + (i % 4) * (cw + gap), cw), cy = gy + Math.floor(i / 4) * (ch + gap);
+    drawCardTile(cd, cx, cy, cw, ch, S.t);
+    hit('cd' + cd.id, cx, cy, cw, ch, () => { S.overlay = { type: 'cardView', id: cd.id, back: o }; });
+  });
+}
+
+function drawSkins(x, y, w) {
+  const c = G.ctx, col = S.save.col;
+  const tw = 296, th = 396, gap = 20;
+  SKINS.forEach((sk, i) => {
+    const gx = MX(x + (w - 2 * tw - gap) / 2 + (i % 2) * (tw + gap), tw), gy = y + Math.floor(i / 2) * (th + gap);
+    const open = skinUnlocked(col, sk.id), on = col.skin === sk.id;
+    rr(gx + 4, gy + 8, tw, th, 24, 'rgba(10,6,25,.3)');
+    rr(gx, gy, tw, th, 24, open ? lg(0, gy, 0, gy + th, ['#fff8e7', '#e5dbff']) : lg(0, gy, 0, gy + th, ['#ced4da', '#868e96']), on ? '#f59f00' : OUT, on ? 6 : 3.5);
+    ell(gx + tw / 2, gy + 276, 64, 14, 'rgba(25,12,40,.18)');
+    c.save(); c.beginPath(); c.rect(gx + 6, gy + 6, tw - 12, th - 12); c.clip(); c.translate(gx + tw / 2, gy + 190); c.scale(2.3, 2.3);
+    const keep = G.kidSkin; G.kidSkin = sk.id; drawKid(0, 0, 'idle', S.t + i, 1); G.kidSkin = keep;
+    c.restore();
+    if (!open) {
+      rr(gx + 3, gy + 3, tw - 6, th - 6, 22, 'rgba(43,34,53,.55)');
+      icon('lock', gx + tw / 2, gy + 150, 70);
+    }
+    txt(t('skin_' + sk.id), gx + tw / 2, gy + th - 84, 30, OUT, 'center', tw - 30);
+    if (on) { icon('check', gx + tw / 2 - 70, gy + th - 46, 30); txt(t('equipped'), gx + tw / 2 + 14, gy + th - 46, 24, '#2b8a3e', 'center', 170, '600'); }
+    else if (open) txt(t('equip'), gx + tw / 2, gy + th - 46, 26, '#7048e8', 'center', tw - 40);
+    else txt(t('skinNeed', { n: sk.need }), gx + tw / 2, gy + th - 46, 22, '#fff3bf', 'center', tw - 30, '600');
+    hit('skin' + sk.id, gx, gy, tw, th, open ? () => { col.skin = sk.id; window.__persist(); } : null);
+  });
+}
+
+function drawCardView(o) {
+  dim(0.78); blocker(() => back());
+  const cd = CARD_BY_ID[o.id], col = S.save.col;
+  if (!cd) { back(); return; }
+  const own = isUnlocked(col, cd);
+  col.fresh = col.fresh.filter((id) => id !== cd.id);
+  const w = 340, h = 468, x = (W - w) / 2, y = 120;
+  drawCardTile(cd, x, y, w, h, S.t);
+  const py = y + h + 36;
+  rr(54, py + 6, 612, 330, 28, 'rgba(10,6,25,.4)');
+  rr(50, py, 620, 330, 28, '#fff8e7', OUT, 4);
+  txt(own ? P.cardName(cd.id) : '??? · ' + t('tier' + cd.tier), W / 2, py + 48, 34, OUT, 'center', 560);
+  wrapText(own ? t('lore_' + cd.subject) : '…', W / 2, py + 112, 540, 25, '#6c5f8f', 34);
+  let line, colr;
+  if (own) {
+    colr = '#2b8a3e';
+    line = cd.tier === 4 ? t('holoDesc') : t(cd.group === 'spirit' ? 'bonusSpirit' : 'bonusBuild', { v: Math.round(BONUS_PER_TIER * 100) });
+  } else {
+    colr = '#7048e8';
+    const hv = Math.min(have(col, cd), cd.need);
+    if (cd.tier === 4) line = t('needBoss');
+    else if (cd.group === 'spirit') line = t('needKill', { n: cd.need, have: hv });
+    else if (cd.tier === 1) line = t('needBuild');
+    else line = t('needLevel', { n: cd.need, have: hv });
+  }
+  rr(90, py + 220, 540, 76, 22, own ? '#d3f9d8' : '#e5dbff', OUT, 2.5);
+  txt(line, W / 2, py + 258, 26, colr, 'center', 500);
+}
+
+function drawNewCardsStrip(ids, cx, y, back0) {
+  const n = ids.length, show = ids.slice(0, 4);
+  otxt(t('newCards', { n }), cx, y, 30, '#ffd43b');
+  const cw = 104, ch = 143, gap = 12, total = show.length * cw + (show.length - 1) * gap;
+  show.forEach((id, i) => {
+    const bx = cx - total / 2 + i * (cw + gap), by = y + 28 + Math.sin(S.t * 3 + i) * 3;
+    drawCardTile(CARD_BY_ID[id], bx, by, cw, ch, S.t);
+  });
+  if (n > 4) otxt('+' + (n - 4), cx + total / 2 + 30, y + 100, 30, '#fff');
+  hit('stripAlbum', cx - total / 2, y + 20, total, ch + 16, () => openAlbum(back0));
+}

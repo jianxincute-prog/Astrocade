@@ -507,6 +507,13 @@ const KID = {
   jacket: '#22a37f', jacketSh: '#147259', jacketHi: '#5fe0b8', accent: '#ff922b',
   pants: '#2c3a6e', pantsSh: '#1d2750', shoe: '#f8f9fa', sole: '#ff6b35', belt: '#4a3222',
 };
+// Outfits unlocked in the card album (collection skins). Only jacket, accent and pants change.
+export const SKIN_PAL = {
+  classic: { jacket: '#22a37f', jacketSh: '#147259', jacketHi: '#5fe0b8', accent: '#ff922b', pants: '#2c3a6e', pantsSh: '#1d2750' },
+  midnight: { jacket: '#7048e8', jacketSh: '#4527a0', jacketHi: '#b197fc', accent: '#66d9e8', pants: '#25262b', pantsSh: '#141517' },
+  moon: { jacket: '#4dabf7', jacketSh: '#1c6fb8', jacketHi: '#d0ebff', accent: '#f1f3f5', pants: '#364fc7', pantsSh: '#243a9e' },
+  sunrise: { jacket: '#fcc419', jacketSh: '#e67700', jacketHi: '#fff3bf', accent: '#ff6b6b', pants: '#862e9c', pantsSh: '#5f1f70' },
+};
 const OL = 5.5; // outline thickness
 
 function limbPath(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); }
@@ -561,6 +568,7 @@ function kidRig(pose, t, night) {
 
 /** pose: idle | walk | work | hide | scared. At night the kid holds a flashlight. */
 export function drawKid(x, y, pose, t, face) {
+  Object.assign(KID, SKIN_PAL[G.kidSkin] || SKIN_PAL.classic);
   const c = G.ctx;
   if (pose === 'hide') {
     // a trembling lump under the blanket, hair tuft, headband and two eyes peeking out

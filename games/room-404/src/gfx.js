@@ -246,6 +246,12 @@ export function icon(name, x, y, s, col) {
       c.strokeStyle = '#adb5bd'; c.lineWidth = s * 0.14; c.stroke();
       ell(h * 0.35, -h * 0.35, h * 0.38, h * 0.38, '#adb5bd', OUT, 2.5); ell(h * 0.5, -h * 0.5, h * 0.16, h * 0.16, '#495057');
       break;
+    case 'cards':
+      // two fanned collection cards with a star
+      c.save(); c.rotate(-0.22); rr(-h * 0.62, -h * 0.72, h * 0.95, h * 1.3, h * 0.14, '#b197fc', OUT, 2.5); c.restore();
+      c.save(); c.rotate(0.16); rr(-h * 0.3, -h * 0.68, h * 0.95, h * 1.3, h * 0.14, '#fff8e7', OUT, 2.5);
+      star(h * 0.17, -h * 0.03, h * 0.36, '#ffd43b'); c.restore();
+      break;
     case 'up':
       c.fillStyle = '#51cf66'; c.strokeStyle = OUT; c.lineWidth = 2.5;
       c.beginPath(); c.moveTo(0, -h * 0.8); c.lineTo(h * 0.7, 0); c.lineTo(h * 0.3, 0); c.lineTo(h * 0.3, h * 0.7); c.lineTo(-h * 0.3, h * 0.7); c.lineTo(-h * 0.3, 0); c.lineTo(-h * 0.7, 0); c.closePath(); c.fill(); c.stroke();

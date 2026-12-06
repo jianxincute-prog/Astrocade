@@ -21,6 +21,11 @@ a long open hallway on the right, with the door, window and a weak wall between 
   shoo it). Courage 0 ends the run. Night count min(5 + 2N, 60), HP x(1 + 0.1(N-1)), boss every 5th night.
 - **Dawn:** summary, broken spots patched to 30%, run saved. Game over offers one "retry from dawn" per run.
 - Score = nights survived x 1000 + spirits banished (leaderboard, descending).
+- **Card album (40 cards, fixed milestones, no random packs):** banish 10/50/200 of each spirit (Warden 2/5/15,
+  plus a Holo card for the first Warden), build turrets to Lv 1/5/10 and helpers to Lv 1/3/5. Each Bronze/Silver/Gold
+  card gives +2% (max +6%): damage vs that spirit, or power for that building. Outfits for the kid unlock at
+  10/25/40 cards. Progress is kept outside the run, so it survives game over. New cards show at dawn, in a toast
+  after building, and as a badge on the album icon (menu and pause).
 
 ## Code
 - `game.js`: boot (`run(mode)`), loading steps with a real progress bar + FPS probe, quality tiers, loop, input
@@ -33,12 +38,12 @@ a long open hallway on the right, with the door, window and a weak wall between 
   no gore), hallway night fog, turrets, helper buildings, item icons. `src/gfx.js`: outlined cartoon drawing helpers
   and vector icons. `src/audio.js`: procedural WebAudio SFX + step-sequencer music.
 - `src/logic/rules.js` (economy, levels, waves), `lang.js` (device language -> en/id/ar/es/fr), `save.js`
-  (save sanitizing), `rng.js` are pure and unit-tested (tests live in the source repository: `node --test tests/*.mjs`).
+  (save sanitizing), `cards.js` (card list, milestones, bonuses, outfits), `rng.js` are pure and unit-tested (tests live in the source repository: `node --test tests/*.mjs`).
 - `src/config.js`: defaults merged with `gameConfig.cfg`; sliders via `lib.showGameParameters`.
 - Text lives in `game_config.json -> strings.{en,id,ar,es,fr}`; `t(key)` falls back to English. Language is
   auto-detected from `navigator.languages`; the globe in Settings saves a manual choice (`language`) that wins.
   Arabic mirrors HUD/panels only, never the world.
-- Save (`lib.saveUserGameState`): best, settings, language, ftueDone, and the run snapshot taken at each dawn.
+- Save (`lib.saveUserGameState`): best, settings, language, ftueDone, card collection (`col`), and the run snapshot taken at each dawn.
 
 ## Quality
 Auto/Low/Med/High. Low: pixel ratio 1, no glow, 40 particles, no lamp flicker. Med: 1.5, 120. High: 2, 250.

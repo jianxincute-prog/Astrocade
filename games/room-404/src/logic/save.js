@@ -1,5 +1,6 @@
 // Save sanitizing (lib.saveUserGameState payload). Pure, unit-tested.
 import { LANGS } from './lang.js';
+import { defaultCollection, sanitizeCollection } from './cards.js';
 import { TURRET_TYPES, SUPPORT_TYPES, DEFENSES, ITEM_TYPES, TURRET_MAX, SUPPORT_MAX, DEFENSE_MAX, ITEM_MAX, defenseMaxHp } from './rules.js';
 
 export const QUALITIES = ['auto', 'low', 'med', 'high'];
@@ -13,6 +14,7 @@ export function defaultSave() {
     settings: { sound: true, haptics: true, quality: 'auto', tips: true },
     language: null,
     run: null,
+    col: defaultCollection(),
   };
 }
 
@@ -61,5 +63,6 @@ export function sanitizeSave(raw) {
   s.settings.quality = QUALITIES.includes(st.quality) ? st.quality : 'auto';
   s.language = LANGS.includes(raw.language) ? raw.language : null;
   s.run = sanitizeRun(raw.run);
+  s.col = sanitizeCollection(raw.col);
   return s;
 }
