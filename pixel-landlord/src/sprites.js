@@ -12,8 +12,9 @@ export const PALETTE = {
 };
 const P = PALETTE;
 
-export const ROOM_W = 72;
-export const ROOM_H = 44;
+export const ROOM_W = 76;
+export const ROOM_H = 80;
+export const BACK_WALL = 14; // top band of a room: the back wall seen in 3/4 view
 export const TENANT_W = 12;
 export const TENANT_H = 16;
 
@@ -86,55 +87,88 @@ function drawTenant(ctx, type, look, frame) {
   if (type === "student") { px(10, 8, P.yellow, 2, 4); px(10, 8, k); }
 }
 
-// ---- rooms ----
+// ---- rooms (seen from above, back wall in 3/4 view) ----
+function planks(px, x0, y0, w, h, base, seam) {
+  px(x0, y0, base, w, h);
+  for (let y = y0 + 5; y < y0 + h; y += 6) px(x0, y, seam, w, 1);
+  for (let row = 0; row * 6 < h; row++) {
+    const y = y0 + row * 6;
+    for (let x = x0 + (row % 2 ? 9 : 3); x < x0 + w; x += 18) px(x, y, seam, 1, Math.min(5, y0 + h - y));
+  }
+}
+
+function backWall(px, wallColor, trim) {
+  px(0, 0, wallColor, ROOM_W, BACK_WALL);
+  px(0, 0, P.plum, ROOM_W, 1);
+  px(0, BACK_WALL - 2, trim, ROOM_W, 2);
+  px(0, BACK_WALL, "rgba(43,29,46,0.25)", ROOM_W, 2); // wall shadow on the floor
+}
+
+function windowOnWall(px, x) {
+  px(x, 2, P.ink, 16, 9); px(x + 1, 3, P.sky, 14, 7); px(x + 1, 3, P.skyLight, 5, 3);
+  px(x + 7, 3, P.cream, 2, 7); px(x - 1, 10, P.creamDark, 18, 1);
+}
+
+function pottedPlant(px, x, y) {
+  px(x + 1, y + 5, P.brickDark, 6, 4); px(x + 2, y + 5, P.brick, 4, 3);
+  px(x, y, P.grassDark, 8, 6); px(x + 1, y - 1, P.green, 6, 6); px(x + 2, y + 1, P.mint, 2, 2); px(x + 5, y + 2, P.grassDark, 1, 2);
+}
+
 function drawRoom(ctx, tag) {
   const px = pen(ctx);
-  const wall = tag === "cozy" ? P.peach : tag === "green" ? P.mint : P.skyLight;
-  px(0, 0, wall, ROOM_W, ROOM_H);
-  if (tag === "cozy") for (let x = 3; x < ROOM_W; x += 6) px(x, 0, P.dusk, 2, 39);
-  if (tag === "green") for (let y = 3; y < 38; y += 6) for (let x = (y / 6) % 2 ? 2 : 5; x < ROOM_W; x += 6) px(x, y, P.grass);
-  if (tag === "quiet") { px(0, 26, P.sky, ROOM_W, 2); px(0, 0, P.sky, ROOM_W, 1); }
-  px(0, 0, P.plum, ROOM_W, 2); // ceiling shadow
-  // window
-  px(8, 8, P.ink, 18, 15); px(9, 9, P.sky, 16, 13); px(9, 9, P.skyLight, 6, 4);
-  px(16, 9, P.cream, 2, 13); px(9, 15, P.cream, 16, 1); px(7, 22, P.creamDark, 20, 2);
-  if (tag === "quiet") { px(6, 7, P.blue, 4, 16); px(24, 7, P.blue, 4, 16); px(6, 6, P.woodDark, 22, 1); }
-  // floor
-  px(0, 38, P.creamDark, ROOM_W, 1);
-  px(0, 39, P.wood, ROOM_W, 5);
-  for (let x = 5; x < ROOM_W; x += 12) px(x, 40, P.woodDark, 1, 4);
-  // built-in feature
   if (tag === "cozy") {
-    px(26, 37, P.red, 22, 2); px(27, 37, P.brickLight, 2, 1); px(44, 37, P.brickLight, 2, 1);
-    px(60, 14, P.ink, 9, 1); px(60, 15, P.yellow, 9, 5); px(61, 15, P.white, 2, 2); px(64, 20, P.woodDark, 1, 18); px(61, 37, P.woodDark, 7, 1);
-  }
-  if (tag === "green") {
-    px(57, 31, P.ink, 10, 1); px(58, 32, P.brick, 8, 6); px(58, 32, P.brickLight, 8, 1);
-    px(59, 20, P.green, 6, 11); px(57, 23, P.green, 3, 5); px(64, 22, P.green, 4, 6); px(61, 18, P.green, 2, 3);
-    px(60, 24, P.grassDark, 1, 6); px(63, 21, P.grassDark, 1, 9);
-  }
-  if (tag === "quiet") {
-    px(48, 12, P.woodDark, 16, 26); px(49, 13, P.wood, 14, 24);
-    for (let row = 0; row < 3; row++) {
-      const y = 14 + row * 8;
-      px(49, y + 6, P.woodDark, 14, 1);
-      const colors = [P.red, P.blue, P.yellow, P.green, P.purple, P.cream];
-      for (let i = 0; i < 6; i++) px(50 + i * 2, y + (i % 2), colors[(i + row) % colors.length], 2, 6 - (i % 2));
-    }
+    planks(px, 0, BACK_WALL, ROOM_W, ROOM_H - BACK_WALL, P.wood, P.woodDark);
+    backWall(px, P.peach, P.brickLight);
+    for (let x = 3; x < ROOM_W; x += 6) px(x, 1, P.dusk, 2, BACK_WALL - 3);
+    windowOnWall(px, 44);
+    px(64, 3, P.ink, 8, 7); px(65, 4, P.yellow, 6, 5); px(66, 5, P.red, 2, 2); // picture
+    // bed against the back wall
+    px(4, 12, P.woodDark, 22, 4); px(4, 16, P.ink, 22, 28); px(5, 16, P.white, 20, 8);
+    px(7, 17, P.cream, 7, 5); px(16, 17, P.cream, 7, 5);
+    px(5, 24, P.red, 20, 19); px(5, 24, P.brickLight, 20, 2); for (let y = 28; y < 43; y += 4) px(5, y, P.brickDark, 20, 1);
+    // bedside lamp and round rug
+    px(28, 15, P.woodDark, 7, 7); px(29, 15, P.yellow, 5, 4); px(30, 16, P.white, 2, 1);
+    px(30, 50, P.red, 22, 16); px(28, 53, P.red, 26, 10); px(32, 53, P.dusk, 18, 10); px(36, 56, P.red, 10, 4);
+    // armchair
+    px(58, 58, P.ink, 14, 14); px(59, 59, P.brick, 12, 12); px(61, 62, P.brickLight, 8, 7);
+  } else if (tag === "green") {
+    px(0, BACK_WALL, P.cream, ROOM_W, ROOM_H - BACK_WALL);
+    for (let y = BACK_WALL; y < ROOM_H; y += 8) for (let x = ((y - BACK_WALL) / 8) % 2 ? 8 : 0; x < ROOM_W; x += 16) px(x, y, P.mint, 8, 8);
+    backWall(px, P.mint, P.grassDark);
+    for (let y = 3; y < BACK_WALL - 3; y += 4) for (let x = (y % 8) ? 2 : 5; x < ROOM_W; x += 6) px(x, y, P.grass);
+    windowOnWall(px, 8);
+    windowOnWall(px, 48);
+    // sofa bed, low table, plants everywhere
+    px(28, 14, P.ink, 18, 12); px(29, 15, P.green, 16, 10); px(29, 15, P.mint, 16, 2); px(30, 19, P.white, 5, 4);
+    px(28, 44, P.woodDark, 18, 10); px(29, 45, P.wood, 16, 8); px(31, 46, P.white, 4, 3); px(39, 47, P.green, 3, 3);
+    pottedPlant(px, 4, 16); pottedPlant(px, 62, 16); pottedPlant(px, 4, 66); pottedPlant(px, 63, 66); pottedPlant(px, 50, 30);
+  } else {
+    px(0, BACK_WALL, P.skyLight, ROOM_W, ROOM_H - BACK_WALL);
+    for (let y = BACK_WALL + 2; y < ROOM_H; y += 4) for (let x = (y % 8) ? 1 : 3; x < ROOM_W; x += 4) px(x, y, "#b4d9e8");
+    backWall(px, "#b8d4e6", P.blue);
+    windowOnWall(px, 30);
+    px(28, 1, P.blue, 4, 11); px(44, 1, P.blue, 4, 11); px(28, 1, P.woodDark, 20, 1); // curtains
+    // tall bookshelf against the back wall
+    px(3, 2, P.woodDark, 22, 16); px(4, 3, P.wood, 20, 14);
+    const colors = [P.red, P.blue, P.yellow, P.green, P.purple, P.cream];
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 9; i++) px(5 + i * 2, 4 + row * 7, colors[(i + row * 2) % 6], 2, 5);
+    // desk with lamp, chair, bed, rug
+    px(50, 14, P.ink, 22, 12); px(51, 15, P.wood, 20, 10); px(53, 16, P.road, 8, 6); px(54, 17, P.sky, 6, 4); px(65, 16, P.yellow, 4, 4);
+    px(57, 28, P.ink, 8, 8); px(58, 29, P.blue, 6, 6);
+    px(4, 50, P.ink, 20, 26); px(5, 51, P.white, 18, 6); px(5, 57, P.blue, 18, 18); px(5, 57, P.sky, 18, 2);
+    px(30, 44, P.purple, 24, 18); px(32, 46, "#a88bd1", 20, 14);
   }
 }
 
 function drawLockedRoom(ctx) {
   const px = pen(ctx);
   px(0, 0, P.plum, ROOM_W, ROOM_H);
-  px(0, 39, P.woodDark, ROOM_W, 5);
-  for (let i = 0; i < 3; i++) {
-    const y = 8 + i * 11;
-    px(4, y, P.wood, ROOM_W - 8, 5);
-    px(4, y, P.brickLight, ROOM_W - 8, 1);
-    px(4, y + 4, P.woodDark, ROOM_W - 8, 1);
-    px(8, y + 2, P.ink); px(ROOM_W - 9, y + 2, P.ink);
-  }
+  px(0, 0, P.ink, ROOM_W, BACK_WALL); px(0, BACK_WALL - 2, P.woodDark, ROOM_W, 2);
+  for (let y = BACK_WALL + 3; y < ROOM_H; y += 6) px(0, y, "#55405a", ROOM_W, 1);
+  // boxes and planks of an unfinished room
+  px(5, 60, P.woodDark, 14, 14); px(6, 61, P.wood, 12, 12); px(6, 66, P.woodDark, 12, 1);
+  px(56, 18, P.woodDark, 14, 12); px(57, 19, P.wood, 12, 10); px(62, 19, P.woodDark, 1, 10);
+  px(8, 22, P.wood, 30, 3); px(8, 22, P.brickLight, 30, 1); px(44, 66, P.wood, 26, 3); px(44, 66, P.brickLight, 26, 1);
 }
 
 // ---- small things ----
