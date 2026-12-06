@@ -10,13 +10,15 @@ import {
 import { drawSpirit, drawTurret, drawSupport, drawTypeIcon, drawHallFog } from './entities.js';
 import {
   TURRET_TYPES, SUPPORT_TYPES, DEFENSES, ITEM_TYPES, ITEM_PRICE, ITEM_MAX, TURRET_MAX, SUPPORT_MAX, DEFENSE_MAX,
-  TURRET_UNLOCK, SUPPORT_UNLOCK, defenseMaxHp, supportEffect, turretStats,
+  TURRET_UNLOCK, SUPPORT_UNLOCK, TURRET_RUN_UNLOCK, turretTypeUnlocked, defenseMaxHp, supportEffect, turretStats,
   INTERN_MAX, INTERN_HIRE, INTERN_UNLOCK_RUNS, internRate, internUpgradeCost, internSlotsOpen,
 } from './logic/rules.js';
 import { LANGS, LANG_NAMES } from './logic/lang.js';
 import { SPIRITS } from './logic/rules.js';
 import { CARDS, CARD_COUNT, CARD_BY_ID, SKINS, SPIRIT_KINDS, BONUS_PER_TIER, isUnlocked, have, ownedCount, skinUnlocked } from './logic/cards.js';
+import { SFX } from './audio.js';
 import * as P from './play.js';
+import { canShare, shareMoment } from './share.js';
 
 /* ---------------- hit regions ---------------- */
 export function hit(id, x, y, w, h, fn) { S.hits.push({ id, x, y, w, h, fn }); }
@@ -211,6 +213,36 @@ export function drawGame(dt) {
   for (const s of sp) drawSpirit(s, tt);
   for (const p of r.projectiles) { ell(p.x, p.y, 9, 9, '#fff9db', OUT, 2); ell(p.x, p.y, 4, 4, '#fff'); }
   for (const pu of r.pulses) { c.globalAlpha = Math.max(0, pu.t / 0.45); ell(pu.x, pu.y, pu.r, pu.r * 0.75, null, '#c5f6fa', 6); c.globalAlpha = 1; }
+  // fairy-light zaps: jagged polylines that fade out
+  for (const z of r.zaps) {
+    c.save(); c.globalAlpha = Math.min(1, z.t / 0.12); c.lineJoin = 'round'; c.lineCap = 'round';
+    c.beginPath();
+    for (let k = 0; k < z.pts.length - 1; k++) {
+      const [ax, ay] = z.pts[k], [bx, by] = z.pts[k + 1];
+      if (k === 0) c.moveTo(ax, ay);
+      for (let q = 1; q <= 4; q++) {
+        const f = q / 4, j = q < 4 ? Math.sin(z.seed + k * 7 + q * 3.1 + S.t * 40) * 12 : 0;
+        c.lineTo(ax + (bx - ax) * f - (by - ay) / 100 * j, ay + (by - ay) * f + (bx - ax) / 100 * j);
+      }
+    }
+    c.strokeStyle = '#ff922b'; c.lineWidth = 9; c.stroke();
+    c.strokeStyle = '#fff3bf'; c.lineWidth = 4; c.stroke();
+    c.restore();
+    for (let k = 1; k < z.pts.length; k++) ell(z.pts[k][0], z.pts[k][1], 8, 8, '#fff3bf');
+  }
+  // pillows: shadow on the ground, pillow in the air, puff ring on landing
+  for (const pl of r.pillows) {
+    if (pl.land != null) {
+      const k = 1 - pl.land / 0.35;
+      c.globalAlpha = 1 - k; ell(pl.tx, pl.ty, pl.splash * (0.5 + k * 0.6), pl.splash * (0.35 + k * 0.4), 'rgba(255,255,255,.35)', '#fff', 5); c.globalAlpha = 1;
+      continue;
+    }
+    const k = Math.min(1, pl.t / pl.dur);
+    ell(pl.sx + (pl.tx - pl.sx) * k, pl.sy + (pl.ty - pl.sy) * k + 6, 22, 9, 'rgba(0,0,0,.25)');
+    c.save(); c.translate(pl.x, pl.y); c.rotate(pl.t * 7);
+    rr(-24, -15, 48, 30, 12, '#fff', OUT, 3); rr(-16, -8, 32, 16, 7, '#d0ebff');
+    c.restore();
+  }
   if (r.flashFx) {
     c.save(); c.globalAlpha = r.flashFx.t / 0.18; c.globalCompositeOperation = 'lighter';
     const rg = c.createRadialGradient(r.flashFx.x, r.flashFx.y, 4, r.flashFx.x, r.flashFx.y, 70);
@@ -382,7 +414,9 @@ function drawPanel() {
       title(t('buildTurret'));
       TURRET_TYPES.forEach((ty, j) => {
         const free = r.freeBuild && pn.i === 0;
-        row(j, ty, t('t_' + ty), t('td_' + ty), free ? 'FREE' : CFG.turretBuildCost, () => P.buildTurret(pn.i, ty), !free && r.coins < CFG.turretBuildCost);
+        const open = turretTypeUnlocked(ty, S.save.runs);
+        const desc = open ? t('td_' + ty) : t('lockedRuns', { n: TURRET_RUN_UNLOCK[ty], have: S.save.runs });
+        row(j, ty, t('t_' + ty), desc, free ? 'FREE' : CFG.turretBuildCost, () => P.buildTurret(pn.i, ty), !open || (!free && r.coins < CFG.turretBuildCost), ROW_H, !open);
       });
     } else {
       title(t('t_' + tu.type));
@@ -395,7 +429,7 @@ function drawPanel() {
     if (!sp) {
       title(t('buildSupport'));
       const avail = SUPPORT_TYPES.filter((ty) => !r.supports.some((x) => x && x.type === ty));
-      avail.forEach((ty, j) => row(j, ty, t('s_' + ty), supportDesc(ty, 1), CFG.supportBuildCost, () => P.buildSupport(pn.i, ty), r.coins < CFG.supportBuildCost, 96));
+      avail.forEach((ty, j) => row(j, ty, t('s_' + ty), supportDesc(ty, 1), CFG.supportBuildCost, () => P.buildSupport(pn.i, ty), r.coins < CFG.supportBuildCost, ROW_H));
     } else {
       title(t('s_' + sp.type));
       const cost = sp.lvl >= SUPPORT_MAX ? 'MAX' : P.supportUpgradeCost(sp.lvl);
@@ -427,6 +461,7 @@ function turretLine(tu) {
   const st = turretStats(tu.type, tu.lvl, CFG, 1);
   const lv = t('level', { n: tu.lvl }) + ' / ' + TURRET_MAX;
   if (tu.type === 'torch') return lv + '   ⚡ ' + st.dps.toFixed(1) + '/s';
+  if (tu.type === 'fairy') return lv + '   ⚡ ' + st.damage.toFixed(1) + ' ×' + (st.chains + 1);
   return lv + '   ⚡ ' + st.damage.toFixed(1);
 }
 
@@ -436,7 +471,8 @@ function supportDesc(type, lvl) {
   return t('sd_' + type, { v: val });
 }
 
-function row(j, kind, name, desc, cost, fn, disabled, hgt) {
+const ROW_H = 88; // five compact rows fit between the panel header and the screen bottom
+function row(j, kind, name, desc, cost, fn, disabled, hgt, locked) {
   const h = hgt || 118, y = PANEL_Y + 104 + j * (h + 8);
   const id = 'row' + j;
   rr(24, y, W - 48, h, 22, j % 2 ? '#f3ecff' : '#fff', OUT, 3);
@@ -444,9 +480,14 @@ function row(j, kind, name, desc, cost, fn, disabled, hgt) {
   ell(ix, y + h / 2, h * 0.42, h * 0.42, '#e5dbff', OUT, 2.5);
   if (kind.startsWith('intern')) { const c = G.ctx; c.save(); c.translate(ix, y + h / 2 + 4); c.scale(0.62, 0.62); drawIntern({ lvl: 1 }, Number(kind.slice(6)), 0, -10, S.t, false); c.restore(); }
   else drawTypeIcon(kind, ix, y + h / 2 + 2, h * 0.62, S.t);
+  if (locked) { ell(ix, y + h / 2, h * 0.42, h * 0.42, 'rgba(43,34,53,.45)'); icon('lock', ix, y + h / 2, h * 0.42); }
   const tx = MX(160);
   txt(name, tx, y + h * 0.34, 30, OUT, AL('left'), 300);
-  txt(desc, tx, y + h * 0.7, 22, '#6c5f8f', AL('left'), 310, '600');
+  txt(desc, tx, y + h * 0.7, 22, locked ? '#c2255c' : '#6c5f8f', AL('left'), 310, '600');
+  if (locked) {
+    button(id, MX(490, 190), y + h / 2 - 38, 190, 70, '', '#adb5bd', '#868e96', fn, { icon: 'lock', disabled: true, tapDisabled: true });
+    return;
+  }
   button(id, MX(490, 190), y + h / 2 - 38, 190, 70, '', disabled ? '#adb5bd' : '#40c057', disabled ? '#868e96' : '#2b8a3e', fn, { coin: cost, disabled, tapDisabled: true });
 }
 
@@ -512,7 +553,7 @@ function tutHole(step) {
   switch (step) {
     case 'work': case 'ring': return pad(160, 1020, 400, 136, 12, 34);
     case 'turret': return pad(TURRET_POS[0][0] - 60, TURRET_POS[0][1] - 66, 120, 124, 10, 60);
-    case 'build': return pad(MX(490, 190), PANEL_Y + 104 + 59 - 38, 190, 76, 10, 26);
+    case 'build': return pad(MX(490, 190), PANEL_Y + 104 + ROW_H / 2 - 38, 190, 76, 10, 26);
     case 'night': return pad(160, 1170, 400, 90, 10, 30);
     case 'flash': { const s = P.tutSpirit(); if (!s) return null; const rad = s.r + 46; return { x: s.x - rad, y: s.y - rad, w: rad * 2, h: rad * 2, r: rad }; }
     case 'repair': { const g = DEF_GEOM.window; return pad(ROOM_R - 40, g.y0 - 26, HALL_L + 90 - (ROOM_R - 40), g.y1 - g.y0 + 36, 6, 24); }
@@ -631,6 +672,63 @@ function drawLang() {
   });
 }
 
+/* ---------------- sharing (lib.share) ---------------- */
+// Share images are 720x1080; the host draws its PLAY button over y 940-1041, so art stays above 920.
+function paintShare(kind, o) {
+  return (c) => {
+    const tt = S.t;
+    G.night = true;
+    c.fillStyle = lg(0, 0, 0, 1080, ['#3b2f7a', '#1c1748', '#0f0b26']); c.fillRect(0, 0, 720, 1080);
+    for (let i = 0; i < 40; i++) {
+      const sx = (i * 173) % 720, sy = (i * 97) % 900;
+      c.globalAlpha = 0.25 + (i % 5) * 0.12; star(sx, sy, 2 + (i % 3), '#fff9db'); c.globalAlpha = 1;
+    }
+    // game title
+    c.save(); c.translate(360, 92); c.rotate(-0.03); otxt(t('title1'), 0, 0, 64, '#fff', 'center', 600, 10); c.restore();
+    otxt(t('title2'), 360, 160, 34, '#ffd43b', 'center', 620, 8);
+    // hero art
+    const glow = c.createRadialGradient(360, 480, 20, 360, 480, 300);
+    glow.addColorStop(0, 'rgba(255,212,59,.35)'); glow.addColorStop(1, 'rgba(255,212,59,0)');
+    c.fillStyle = glow; c.fillRect(0, 180, 720, 600);
+    if (kind === 'card') {
+      const cd = CARD_BY_ID[o.id];
+      if (cd) drawCardTile(cd, 220, 210, 280, 280 * 468 / 340, tt);
+    } else if (kind === 'rank') {
+      c.save(); c.translate(360, 470); c.scale(1, 1); icon('trophy', 0, 0, 300); c.restore();
+      otxt('#' + o.rank, 360, 470, 96, '#fff', 'center', 300, 12);
+    } else if (kind === 'boss') {
+      c.save(); c.translate(360, 470); c.scale(2.4, 2.4);
+      drawSpirit({ kind: 'boss', x: 0, y: 0, r: 56, seed: 0.3, alpha: 1, hit: 0, slow: 0, stun: 1, ward: 0 }, tt);
+      c.restore();
+      c.save(); c.translate(360, 640); c.rotate(-0.12);
+      rr(-220, -46, 440, 92, 20, '#40c057', OUT, 5); otxt(t('banishedStamp'), 0, 2, 50, '#fff', 'center', 400, 8);
+      c.restore();
+    } else {
+      // the kid holding the line with two turrets
+      c.save(); c.translate(360, 560); c.scale(2.6, 2.6); drawKid(0, 0, 'idle', tt, 1); c.restore();
+      for (const [ty, tx] of [['lantern', 130], [o.turret || 'fairy', 590]]) {
+        c.save(); c.translate(tx, 620); c.scale(1.7, 1.7); drawTurret({ type: ty, lvl: 6, kick: 0 }, 0, 0, tt); c.restore();
+      }
+      drawSpirit({ kind: 'wisp', x: 120, y: 330, r: 26, seed: 0.1, alpha: 1, hit: 0, slow: 0, stun: 0, ward: 0 }, tt);
+      drawSpirit({ kind: 'sheet', x: 600, y: 300, r: 32, seed: 0.6, alpha: 1, hit: 0, slow: 0, stun: 0, ward: 0 }, tt);
+    }
+    // headline + detail line
+    rr(40, 760, 640, 150, 30, 'rgba(255,248,231,.96)', OUT, 4);
+    otxt(o.head, 360, 812, 40, '#ff922b', 'center', 600, 8);
+    txt(o.sub || '', 360, 868, 30, '#6c5f8f', 'center', 600, '700');
+  };
+}
+
+function shareNow(kind, o) {
+  const ok = shareMoment(paintShare(kind, o), o.head, t('shareDesc'), o.head + ' ' + t('shareInvite'));
+  if (ok) SFX.share();
+}
+
+function shareBtn(id, x, y, kind, o, size) {
+  if (!canShare()) return;
+  iconBtn(id, x, y, 'share', () => shareNow(kind, typeof o === 'function' ? o() : o), { size: size || 96, cols: ['#69db7c', '#2f9e44'] });
+}
+
 function drawLeaderboard() {
   dim(); blocker(() => back());
   const x = 50, y = 170, w = 620, h = 960;
@@ -650,7 +748,10 @@ function drawLeaderboard() {
     txt(String(e.username || '?').slice(0, 16), MX(x + 100), ry + 33, 26, OUT, AL('left'), 280);
     txt(t('night', { n: Math.floor((e.score || 0) / 1000) }), MX(x + w - 44), ry + 33, 26, '#7048e8', AL('right'), 200);
   });
-  if (lb.userRank) otxt(t('lbYou', { n: lb.userRank }), W / 2, y + h - 50, 30, '#ffd43b');
+  if (lb.userRank) {
+    otxt(t('lbYou', { n: lb.userRank }), W / 2, y + h - 50, 30, '#ffd43b');
+    shareBtn('lbShare', MX(x + 14, 80), y + 4, 'rank', () => ({ rank: lb.userRank, head: t('shareRank', { n: lb.userRank }), sub: t('best', { n: S.save.bestNights }) }), 80);
+  }
 }
 
 function drawPause() {
@@ -670,7 +771,8 @@ function drawDawn(o) {
   const x = 80, y = 300 - nc * 130, w = 560, h = 640 + nc * 250;
   card(x, y, w, h, '', ['#ffd43b', '#ff922b']);
   icon('sun', W / 2, y + 44, 80);
-  otxt(t('dawnTitle'), W / 2, y + 150, 40, '#ff922b', 'center', w - 60);
+  otxt(o.boss ? t('bossDown') : t('dawnTitle'), W / 2, y + 150, 40, '#ff922b', 'center', w - 60);
+  if (o.boss) shareBtn('dawnShare', MX(x + w - 100, 80), y + 4, 'boss', () => ({ head: t('shareBoss', { n: o.night }), sub: t('shareBanished', { n: o.banished }) }), 80);
   const rows = [['moon', t('dawnSurvived', { n: o.night }), ''], ['ghost', t('dawnBanished'), String(o.banished)], ['coin', t('dawnCoins'), '+' + o.coins]];
   rows.forEach(([ic, label, val], i) => {
     const ry = y + 220 + i * 92;
@@ -687,7 +789,10 @@ function drawOver(o) {
   dim(0.55); blocker(() => {});
   const slots = internSlotsOpen(S.save.runs);
   const ni = o.internNew || slots < INTERN_UNLOCK_RUNS.length ? 44 : 0;
-  const nc = (o.cards && o.cards.length ? 44 : 0) + ni;
+  const tn = o.turretNew && o.turretNew.length ? o.turretNew : null;
+  const nextT = Object.keys(TURRET_RUN_UNLOCK).map((k) => TURRET_RUN_UNLOCK[k]).filter((n) => n > S.save.runs).sort((a, b) => a - b)[0];
+  const nt = tn || nextT ? 44 : 0;
+  const nc = (o.cards && o.cards.length ? 44 : 0) + ni + nt;
   const x = 70, y = 220 - nc / 2, w = 580, h = (o.canRetry ? 880 : 760) + nc;
   card(x, y, w, h, '', ['#ff8787', '#e03131']);
   icon('ghost', W / 2, y + 44, 70);
@@ -704,6 +809,11 @@ function drawOver(o) {
   else otxt(t('best', { n: S.save.bestNights }), W / 2, y + 420, 28, '#ffd43b');
   if (o.rank) txt(t('lbYou', { n: o.rank }), W / 2, y + 462, 26, '#6c5f8f', 'center', 400, '600');
   if (o.cards && o.cards.length) { icon('cards', W / 2 - 150, y + 500, 34); txt(t('newCards', { n: o.cards.length }), W / 2 + 20, y + 500, 28, '#7048e8', 'center', 300); }
+  if (nt) {
+    const ty = y + 500 + nc - ni - nt;
+    if (tn) otxt(t('turretNew', { name: tn.map((k) => t('t_' + k)).join(', ') }), W / 2, ty, 28, '#e8590c', 'center', w - 80);
+    else txt(t('turretProgress', { have: S.save.runs, n: nextT }), W / 2, ty, 24, '#6c5f8f', 'center', w - 80, '600');
+  }
   if (ni) {
     const iy = y + 500 + nc - ni;
     if (o.internNew) otxt(t('internNew'), W / 2, iy, 28, '#2b8a3e', 'center', w - 80);
@@ -716,6 +826,9 @@ function drawOver(o) {
   }
   button('again', x + 50, by, w - 100, 120, t('playAgain'), '#ff922b', '#d9480f', () => P.newRun(), { icon: 'play' });
   iconBtn('ohome', MX(x + 50, 96), by + 140, 'home', () => P.abandonToMenu(), { cols: ['#adb5bd', '#868e96'] });
+  shareBtn('oshare', W / 2 - 48, by + 140, o.newBest ? 'best' : 'run', () => ({
+    head: t(o.newBest ? 'shareBest' : 'shareRun', { n: o.nights }), sub: t('shareScore', { n: o.score }), turret: tn ? tn[0] : 'fairy',
+  }));
   iconBtn('olb', MX(x + w - 146, 96), by + 140, 'trophy', () => { const back = S.overlay; openLeaderboard(); S.overlay.back = back; });
 }
 
@@ -736,7 +849,7 @@ export function drawEditPreview() {
   drawBackground(0);
   drawDivider(0);
   for (const k of DEFENSES) drawDefense(k, { lvl: 1, hp: defenseMaxHp(k, 1), broken: false, flash: 0, shield: 0 }, tt);
-  TURRET_TYPES.forEach((ty, i) => drawTurret({ type: ty, lvl: 1 + i * 4, kick: 0 }, TURRET_POS[i][0], TURRET_POS[i][1], tt));
+  TURRET_TYPES.slice(0, 3).forEach((ty, i) => drawTurret({ type: ty, lvl: 1 + i * 4, kick: 0 }, TURRET_POS[i][0], TURRET_POS[i][1], tt));
   ['fridge', 'cat', 'lamp'].forEach((ty, i) => drawSupport({ type: ty, lvl: 1 + i }, SUPPORT_POS[i][0], SUPPORT_POS[i][1], tt));
   drawKid(116, 300, 'work', tt, 0);
   rr(-10, PLAY_BOT, W + 20, H - PLAY_BOT + 10, 0, lg(0, PLAY_BOT, 0, H, ['#4c3f73', '#2b2235']), OUT, 4);
@@ -936,6 +1049,10 @@ function drawCardView(o) {
   }
   rr(90, py + 220, 540, 76, 22, own ? '#d3f9d8' : '#e5dbff', OUT, 2.5);
   txt(line, W / 2, py + 258, 26, colr, 'center', 500);
+  if (own && cd.tier >= 3 && canShare()) {
+    button('cvShare', W / 2 - 160, py + 356, 320, 100, t('share'), '#69db7c', '#2f9e44',
+      () => shareNow('card', { id: cd.id, head: t('shareCard', { name: P.cardName(cd.id) }), sub: t('lore_' + cd.subject) }), { icon: 'share' });
+  }
 }
 
 function drawNewCardsStrip(ids, cx, y, back0) {

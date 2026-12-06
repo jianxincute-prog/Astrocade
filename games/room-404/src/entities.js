@@ -1,5 +1,6 @@
 // Spirits, turrets and support buildings (procedural canvas art).
 import { G, OUT, rr, ell, lg, icon, star, cbox, cell } from './gfx.js';
+import { TURRET_TYPES } from './logic/rules.js';
 
 // ---------------- spirits ----------------
 // Each spirit is drawn procedurally: night aura, translucent gradient body, hollow eye sockets
@@ -487,6 +488,46 @@ export function drawTurret(tu, x, y, t) {
     }
     if (tu.kick > 0) halo(0, -20, 50, rgb, 0.5 * Math.min(1, tu.kick * 3));
     c.save(); c.translate(0, -16); c.rotate(Math.sin(t * 3) * 0.2); cell(0, 0, 7, 7, '#e9ecef', '#868e96', { lw: 2.5 }); c.restore();
+  } else if (tu.type === 'fairy') {
+    // Fairy Lights: a little wire cone wrapped in a string of twinkling bulbs, star on top
+    plinth(c, 22, '#f783ac', '#a61e4d');
+    c.beginPath(); c.moveTo(0, -58); c.lineTo(-20, 16); c.lineTo(20, 16); c.closePath();
+    c.fillStyle = 'rgba(43,34,53,.18)'; c.fill(); c.strokeStyle = '#495057'; c.lineWidth = 2.5; c.stroke();
+    // the light string spirals up the cone
+    const pts = [];
+    for (let k = 0; k <= 30; k++) {
+      const f = k / 30, yy = 14 - f * 68, w = 20 * (1 - f * 0.92), a = f * Math.PI * 5;
+      pts.push([Math.sin(a) * w, yy, Math.cos(a)]);
+    }
+    c.strokeStyle = OUT; c.lineWidth = 2.2; c.beginPath(); pts.forEach(([px, py], k) => (k ? c.lineTo(px, py) : c.moveTo(px, py))); c.stroke();
+    const BULB = ['#ff6b6b', '#ffd43b', '#69db7c', '#74c0fc', '#da77f2'];
+    if (tu.kick > 0) halo(0, -22, 58, rgb, 0.55 * Math.min(1, tu.kick * 3));
+    pts.forEach(([px, py, z], k) => {
+      if (k % 3) return;
+      const on = 0.55 + 0.45 * Math.sin(t * 5 + k * 1.7);
+      const col = BULB[(k / 3) % BULB.length];
+      if (G.night && on > 0.8) halo(px, py, 12, rgb, 0.3);
+      c.globalAlpha = z < 0 ? 0.6 : 1;
+      ell(px, py, 4.5, 5.5, col, OUT, 1.8); ell(px - 1.2, py - 1.5, 1.4, 1.8, 'rgba(255,255,255,' + on.toFixed(2) + ')');
+      c.globalAlpha = 1;
+    });
+    c.save(); c.translate(0, -60 + kick * 0.5); c.rotate(Math.sin(t * 2) * 0.1);
+    star(0, 0, 11, light === '#fff9db' ? '#ffd43b' : light); c.restore();
+  } else if (tu.type === 'pillow') {
+    // Pillow Cannon: a sturdy toy catapult whose spoon arm flings a fluffy pillow
+    ell(3, 32, 34, 11, 'rgba(25,12,40,.28)');
+    cbox(-30, 8, 60, 22, 6, '#ffa94d', '#c2410c', { lw: 3.5, shade: 0.6 });
+    for (const wx of [-20, 20]) { ell(wx, 30, 8, 8, '#495057', OUT, 3); ell(wx, 30, 3, 3, '#adb5bd'); }
+    cbox(-6, -16, 12, 26, 4, '#d9965f', '#8d5a39', { lw: 3, shade: 0, gloss: 0.3 });
+    const swing = tu.kick > 0 ? -0.9 * tu.kick : 0;
+    c.save(); c.translate(0, -12); c.rotate(-0.5 + swing);
+    cbox(-4, -46, 8, 48, 4, '#c8875a', '#7f4f30', { lw: 3, shade: 0, gloss: 0.3 });
+    ell(0, -48, 15, 8, '#868e96', OUT, 3);
+    if (!(tu.kick > 0.4)) { // pillow sits in the spoon until it's fired
+      rr(-17, -64, 34, 20, 9, '#ffffff', OUT, 3); rr(-11, -59, 22, 10, 5, light === '#fff9db' ? '#d0ebff' : light);
+    }
+    c.restore();
+    ell(0, -12, 5, 5, '#ffd43b', OUT, 2);
   } else {
     // Moon Torch: brass tripod holding a glowing crescent-moon crystal
     ell(3, 32, 30, 10, 'rgba(25,12,40,.28)');
@@ -614,7 +655,7 @@ export function drawSupport(sp, x, y, t) {
 export function drawTypeIcon(kind, x, y, s, t) {
   const c = G.ctx;
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100);
-  if (kind === 'lantern' || kind === 'chime' || kind === 'torch') drawTurret({ type: kind, lvl: 1, kick: 0 }, 0, 0, t || 0);
+  if (TURRET_TYPES.includes(kind)) drawTurret({ type: kind, lvl: 1, kick: 0 }, 0, 0, t || 0);
   else if (kind === 'salt') { rr(-26, -24, 52, 52, 12, '#f1f3f5', OUT, 3); c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(-14, -24); c.lineTo(0, -34); c.lineTo(14, -24); c.stroke(); for (let i = 0; i < 5; i++) ell(-12 + i * 6, 6 + (i % 2) * 6, 3, 3, '#adb5bd'); }
   else if (kind === 'charm') { rr(-18, -32, 36, 64, 4, '#ffe066', OUT, 3); c.strokeStyle = '#e03131'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -20); c.lineTo(0, 20); c.moveTo(-10, -8); c.lineTo(10, -8); c.moveTo(-10, 6); c.lineTo(10, 6); c.stroke(); }
   else if (kind === 'plank') { c.rotate(-0.4); rr(-36, -12, 72, 24, 5, '#c8875a', OUT, 3); ell(-26, 0, 3, 3, '#495057'); ell(26, 0, 3, 3, '#495057'); }

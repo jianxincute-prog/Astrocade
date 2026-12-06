@@ -9,7 +9,11 @@ a long open hallway on the right, with the door, window and a weak wall between 
   (max +50%). Building panels pause the day timer. START NIGHT early turns leftover seconds into +1 coin each.
 - **Room turrets (3 slots along the inner wall, Lv 1-10, unlock day 1/2/3):** they fire out through the window,
   wall and door. Salt Lantern (single target, range 260, Lv10 pierces 2),
-  Wind Chime (area pulse 190 + knock-back, Lv10 stun), Moon Torch (beam 240 + slow, Lv10 two beams); range x1.2 from Lv5. Build 50,
+  Wind Chime (area pulse 190 + knock-back, Lv10 stun), Moon Torch (beam 240 + slow, Lv10 two beams); range x1.2 from Lv5. Two more types unlock with finished runs
+  (`runs` in the save): Fairy Lights after 2 runs (chain zap 5 dmg every 1.4 s, range 230, jumps to 2/3/4 more
+  spirits within 160 at x0.7 per jump at Lv1/5/10) and Pillow Cannon after 3 runs (lobbed pillow 14 dmg every
+  2.6 s, range 300, splash 70 + 0.4 s daze, Lv10 splash 100 + 0.8 s; the Warden is not dazed). Locked types show
+  in the build list with a lock and the run count; game over names a newly opened turret. Build 50,
   upgrade to L costs round(40 x 1.35^(L-2)), sell refunds 50%.
 - **Room helpers (3 slots, Lv 1-5, unlock day 2/4/6, each type once):** Frost Fridge (spirit attacks -12%..-36%),
   Lucky Cat (work coins +), Lullaby Radio (turret fire rate +), Night Lamp (night regen), Salt Circle (stuns intruders).
@@ -31,11 +35,16 @@ a long open hallway on the right, with the door, window and a weak wall between 
   3.5 s every 9 s (turrets do nothing, the flashlight does x3), smashes its target for 22 every 4 s. Once inside it
   drains Courage 4x from the moment it enters and needs 10 taps. Sim (16 runs each): slow tappers lose on night 5,
   fast tappers with a good economy reach night 15+.
-- **Card album (40 cards, fixed milestones, no random packs):** banish 10/50/200 of each spirit (Warden 2/5/15,
+- **Card album (46 cards, fixed milestones, no random packs):** banish 10/50/200 of each spirit (Warden 2/5/15,
   plus a Holo card for the first Warden), build turrets to Lv 1/5/10 and helpers to Lv 1/3/5. Each Bronze/Silver/Gold
   card gives +2% (max +6%): damage vs that spirit, or power for that building. Outfits for the kid unlock at
-  10/25/40 cards. Progress is kept outside the run, so it survives game over. New cards show at dawn, in a toast
+  10/25/46 cards. Progress is kept outside the run, so it survives game over. New cards show at dawn, in a toast
   after building, and as a badge on the album icon (menu and pause).
+
+- **Sharing (`lib.share`, `src/share.js`):** a green share button appears only when the host has `lib.share`.
+  Moments: game over (new best or nights survived + score), dawn after a Warden night, Gold/Holo cards in the
+  album, and your rank on the leaderboard. Each paints its own 720x1080 image with the game's vector art, keeping
+  y 940-1041 clear for the host's PLAY button; title/description/text are localized and cut to 48/120/140 chars.
 
 ## Code
 - `game.js`: boot (`run(mode)`), loading steps with a real progress bar + FPS probe, quality tiers, loop, input

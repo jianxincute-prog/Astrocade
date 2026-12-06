@@ -8,6 +8,7 @@ import {
   SPIRITS, DEFENSES, TURRET_UNLOCK, SUPPORT_UNLOCK, TURRET_MAX, SUPPORT_MAX, DEFENSE_MAX, ITEM_PRICE, ITEM_MAX,
   levelCost, defenseMaxHp, turretStats, supportEffect, hpMult, buildNightQueue, spawnInterval,
   pickTarget, workGrade, workPay, runScore, repairCost,
+  TURRET_RUN_UNLOCK, turretTypeUnlocked, turretsNewlyUnlocked,
   INTERN_MAX, INTERN_HIRE, internRate, internUpgradeCost, internSlotsOpen, INTERN_UNLOCK_RUNS, BOSS, bossHp,
 } from './logic/rules.js';
 import { DEF_GEOM, ROOM_R, HALL_L, TURRET_POS, SUPPORT_POS, INTERN_POS, DESK_SPOT, BED_SPOT, IDLE_SPOT, SPAWN_Y } from './scene.js';
@@ -35,7 +36,7 @@ function fromSnap(snap) {
     defs: {}, items: r.items.slice(),
     phase: 'day', dayT: 0, working: false, ringP: 0, combo: 0, workHits: 0,
     kid: { x: IDLE_SPOT[0], y: IDLE_SPOT[1], tx: IDLE_SPOT[0], ty: IDLE_SPOT[1], pose: 'idle', face: 0 },
-    spirits: [], queue: [], spawnT: 0, battery: 100, flashCd: 0, projectiles: [], pulses: [], salt: [],
+    spirits: [], queue: [], spawnT: 0, battery: 100, flashCd: 0, projectiles: [], pulses: [], zaps: [], pillows: [], salt: [],
     nightK: 0, sunriseT: 0, earned: 0, banishedNight: 0, flashed: 0, panel: null, selItem: null,
     ftue: !S.save.ftueDone && S.save.settings.tips, freeBuild: false, dawnSnap: null, gradeFx: null,
   };
@@ -79,7 +80,7 @@ function startDay() {
   r.kid.tx = IDLE_SPOT[0]; r.kid.ty = IDLE_SPOT[1]; r.kid.pose = 'idle';
   r.courage = CFG.courageMax;
   r.battery = 100; r.selItem = null; r.panel = null; r.flashFx = null;
-  r.spirits.length = 0; r.projectiles.length = 0; r.pulses.length = 0; r.salt.length = 0;
+  r.spirits.length = 0; r.projectiles.length = 0; r.pulses.length = 0; r.zaps.length = 0; r.pillows.length = 0; r.salt.length = 0;
   for (const k of DEFENSES) { const d = r.defs[k]; d.flash = 0; d.shield = 0; }
   r.dawnSnap = snapshot(r);
   S.save.run = r.dawnSnap;
@@ -114,7 +115,8 @@ function endNight() {
   S.save.bestNights = Math.max(S.save.bestNights, r.day);
   S.save.run = { ...snapshot(r), day: r.day + 1, courage: CFG.courageMax };
   persist();
-  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0) };
+  const boss = CFG.bossEvery > 0 && r.day % CFG.bossEvery === 0;
+  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0), boss };
   SFX.dawn(); hap('success');
 }
 
@@ -139,7 +141,8 @@ function gameOver() {
   const before = internSlotsOpen(S.save.runs);
   S.save.runs = Math.min(1e7, S.save.runs + 1);
   const internNew = internSlotsOpen(S.save.runs) > before;
-  S.overlay = { type: 'over', nights, score, newBest, rank: null, canRetry: !r.retryUsed && !!r.dawnSnap, cards: r.newCards.splice(0), internNew };
+  const turretNew = turretsNewlyUnlocked(S.save.runs - 1, S.save.runs);
+  S.overlay = { type: 'over', nights, score, newBest, rank: null, canRetry: !r.retryUsed && !!r.dawnSnap, cards: r.newCards.splice(0), internNew, turretNew };
   persist();
   SFX.over(); hap('error');
   playMusic('menu');
@@ -235,6 +238,9 @@ export function closePanel() { if (S.run) S.run.panel = null; }
 export function buildTurret(i, type) {
   const r = S.run;
   if (r.turrets[i]) return;
+  if (!turretTypeUnlocked(type, S.save.runs)) {
+    toast(t('lockedRuns', { n: TURRET_RUN_UNLOCK[type], have: S.save.runs }), '#ff8787'); SFX.error(); return;
+  }
   const free = r.freeBuild && i === 0;
   const cost = free ? 0 : CFG.turretBuildCost;
   if (!pay(cost)) return;
@@ -616,7 +622,33 @@ function updateTurrets(dt) {
     const list = spiritsInRange(x, y, st.range);
     if (!list.length) { tu.cd = 0.1; return; }
     tu.cd = st.period; tu.kick = 1;
-    if (tu.type === 'lantern') {
+    if (tu.type === 'fairy') {
+      // chain lightning: strongest-priority target first, then hop to the nearest unhit spirit
+      list.sort((a, b) => priority(b) - priority(a));
+      let cur = list[0], dmg = st.damage, px = x, py = y - 40;
+      const pts = [[px, py]], hitSet = [];
+      for (let k = 0; k <= st.chains && cur; k++) {
+        damage(cur, dmg); hitSet.push(cur); pts.push([cur.x, cur.y]);
+        burst(cur.x, cur.y, '#ffd8a8', 2, 90);
+        dmg *= st.falloff;
+        let best = null, bd = st.hop;
+        for (const s of r.spirits) {
+          if (s.dead || s.inside || s.state === 'enter' || hitSet.includes(s)) continue;
+          const dd = Math.hypot(s.x - cur.x, s.y - cur.y);
+          if (dd < bd) { bd = dd; best = s; }
+        }
+        cur = best;
+      }
+      r.zaps.push({ pts, t: 0.22, seed: Math.random() * 100 });
+      SFX.zap();
+    } else if (tu.type === 'pillow') {
+      // aim where the target will be when the pillow lands
+      list.sort((a, b) => priority(b) - priority(a));
+      const tg = list[0];
+      const tx = tg.x, ty = tg.y + (tg.state === 'approach' && tg.stun <= 0 ? tg.speed * 0.25 : 0);
+      r.pillows.push({ sx: x, sy: y - 40, tx, ty, x, y: y - 40, t: 0, dur: 0.75, dmg: st.damage, splash: st.splash, stun: st.stun });
+      SFX.lob();
+    } else if (tu.type === 'lantern') {
       list.sort((a, b) => priority(b) - priority(a));
       r.projectiles.push({ x, y: y - 30, tgt: list[0], dmg: st.damage, pierce: st.pierce, hitSet: [] });
       SFX.shoot();
@@ -646,6 +678,29 @@ function updateTurrets(dt) {
     } else { p.x += dx / d * step; p.y += dy / d * step; }
   }
   r.projectiles = r.projectiles.filter((p) => !p.done);
+  // pillows: arc to a fixed point, then splash
+  for (const pl of r.pillows) {
+    pl.t += dt;
+    const k = Math.min(1, pl.t / pl.dur);
+    pl.x = pl.sx + (pl.tx - pl.sx) * k;
+    pl.y = pl.sy + (pl.ty - pl.sy) * k - Math.sin(k * Math.PI) * 140;
+    if (pl.land != null) { pl.land -= dt; if (pl.land <= 0) pl.done = true; continue; }
+    if (k >= 1) {
+      pl.land = 0.35;
+      for (const s of r.spirits) {
+        if (s.dead || s.inside || s.state === 'enter') continue;
+        if (Math.hypot(s.x - pl.tx, s.y - pl.ty) <= pl.splash + s.r * 0.5) {
+          damage(s, pl.dmg);
+          if (s.kind !== 'boss') s.stun = Math.max(s.stun, pl.stun);
+        }
+      }
+      burst(pl.tx, pl.ty, '#fff', 8, 160);
+      SFX.thump(); hap('thud');
+    }
+  }
+  r.pillows = r.pillows.filter((p) => !p.done);
+  for (const z of r.zaps) z.t -= dt;
+  r.zaps = r.zaps.filter((z) => z.t > 0);
   for (const pu of r.pulses) { pu.t -= dt; pu.r = pu.max * (1 - pu.t / 0.45); }
   r.pulses = r.pulses.filter((p) => p.t > 0);
 }
@@ -760,7 +815,7 @@ export function updateRun(dt) {
       if (lamp && !d.broken) d.hp = Math.min(defenseMaxHp(kk, d.lvl), d.hp + lamp * dt);
     }
     if (r.courage <= 0) { r.courage = 0; gameOver(); return; }
-    if (!r.queue.length && !r.spirits.length && !r.tut) { r.flashFx = null; r.phase = 'sunrise'; r.sunriseT = 2; r.projectiles.length = 0; r.pulses.length = 0; }
+    if (!r.queue.length && !r.spirits.length && !r.tut) { r.flashFx = null; r.phase = 'sunrise'; r.sunriseT = 2; r.projectiles.length = 0; r.pulses.length = 0; r.zaps.length = 0; r.pillows.length = 0; }
   } else if (r.phase === 'sunrise') {
     r.sunriseT -= dt;
     if (r.sunriseT <= 0) endNight();

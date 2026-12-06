@@ -1,6 +1,13 @@
 // Pure game rules: economy, levels, waves, scoring. No DOM, unit-tested in tests/rules.test.mjs.
 
-export const TURRET_TYPES = ['lantern', 'chime', 'torch'];
+export const TURRET_TYPES = ['lantern', 'chime', 'torch', 'fairy', 'pillow'];
+/** Finished runs needed before a turret type can be built (meta unlock). */
+export const TURRET_RUN_UNLOCK = { fairy: 2, pillow: 3 };
+export function turretTypeUnlocked(type, runs) { return runs >= (TURRET_RUN_UNLOCK[type] || 0); }
+/** Turret types that became buildable when the run count went from `before` to `after`. */
+export function turretsNewlyUnlocked(before, after) {
+  return Object.keys(TURRET_RUN_UNLOCK).filter((k) => before < TURRET_RUN_UNLOCK[k] && after >= TURRET_RUN_UNLOCK[k]);
+}
 export const SUPPORT_TYPES = ['fridge', 'cat', 'radio', 'lamp', 'circle'];
 export const DEFENSES = ['window', 'wall', 'door'];
 export const ITEM_TYPES = ['salt', 'charm', 'plank', 'battery'];
@@ -57,6 +64,20 @@ export function turretStats(type, lvl, cfg, fireMul = 1) {
       range: 190 * rangeMul, damage: 4 * g,
       period: (3 * Math.pow(0.96, lvl - 1)) / fireMul,
       knock: 30, stun: lvl >= 10 ? 0.5 : 0,
+    };
+  }
+  if (type === 'fairy') {
+    // chain lightning: hits one spirit, then jumps to nearby ones for less damage
+    return {
+      range: 230 * rangeMul, damage: 5 * g, period: 1.4 / fireMul,
+      chains: lvl >= 10 ? 4 : lvl >= 5 ? 3 : 2, hop: 160, falloff: 0.7,
+    };
+  }
+  if (type === 'pillow') {
+    // lobbed pillow: slow, heavy splash that briefly dazes everything it lands on
+    return {
+      range: 300 * rangeMul, damage: 14 * g, period: 2.6 / fireMul,
+      splash: lvl >= 10 ? 100 : 70, stun: lvl >= 10 ? 0.8 : 0.4,
     };
   }
   // torch: continuous beam
