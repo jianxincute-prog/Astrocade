@@ -27,55 +27,58 @@ function glowDot(c, x, y, rad, rgb, a) {
   c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
 }
 
-/** Hollow, angry eye sockets with glowing pupils. brow cuts the inner top corner. */
-function spiritEyes(c, ex, ey, w, h, tilt, pal, bodyFill, pupil) {
-  for (const sd of [-1, 1]) {
-    c.save(); c.translate(sd * ex, ey); c.rotate(sd * tilt);
-    ell(0, 0, w, h, VOID);
-    c.beginPath(); c.moveTo(-sd * w * 1.5, -h * 1.6); c.lineTo(sd * w * 1.5, -h * 1.6); c.lineTo(sd * w * 1.5, -h * 0.95); c.lineTo(-sd * w * 1.5, -h * 0.05); c.closePath();
-    c.fillStyle = bodyFill; c.fill();
-    c.strokeStyle = SOUT; c.lineWidth = 1.6;
-    c.beginPath(); c.moveTo(sd * w * 1.05, -h * 0.9); c.lineTo(-sd * w * 1.05, -h * 0.2); c.stroke();
-    if (G.glow && G.night) { c.globalCompositeOperation = 'lighter'; glowDot(c, 0, h * 0.2, w * 1.6, pal.glow, 0.55); c.globalCompositeOperation = 'source-over'; }
-    ell(-sd * w * 0.1, h * 0.22, w * (pupil || 0.32), w * (pupil || 0.32), pal.eye);
-    ell(-sd * w * 0.1, h * 0.22, w * (pupil || 0.32) * 0.45, w * (pupil || 0.32) * 0.45, '#fff');
-    c.restore();
+/* All spirits are built the same way as the player: every part (body, arms, fingers, wings, crown)
+   is outlined first and filled after, so the limbs grow out of the body as one silhouette.
+   Arms are tapered jointed polylines; spirits always reach toward the room (to the left). */
+const OLS = 4.5;
+
+function taper(c, pts, w0, w1, col, add) {
+  let total = 0; const seg = [];
+  for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); seg.push(l); total += l; }
+  let acc = 0;
+  c.lineCap = 'round'; c.strokeStyle = col;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    for (let k = 0; k < 4; k++) {
+      const a = k / 4, b = (k + 1) / 4, f = (acc + seg[i] * a) / (total || 1);
+      c.lineWidth = Math.max(0.5, w0 + (w1 - w0) * f + add);
+      c.beginPath(); c.moveTo(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a); c.lineTo(x0 + (x1 - x0) * b, y0 + (y1 - y0) * b); c.stroke();
+    }
+    acc += seg[i];
   }
 }
 
-function tatteredRobe(c, r, top, hemY, ph, fill, n, sway) {
-  // dome head + flowing robe with a ragged, animated hem
-  const w = r * 0.95;
-  c.beginPath();
-  c.moveTo(-w, top + r);
-  c.bezierCurveTo(-w, top - r * 0.35, w, top - r * 0.35, w, top + r);
-  c.bezierCurveTo(w * 1.05 + sway, hemY * 0.45, w * 0.95 + sway, hemY * 0.75, w * 0.9 + sway * 1.4, hemY);
-  const span = (w * 0.9 + sway * 1.4) * 2;
-  for (let i = 0; i < n; i++) {
-    const x0 = w * 0.9 + sway * 1.4 - (i + 0.5) * span / n, x1 = w * 0.9 + sway * 1.4 - (i + 1) * span / n;
-    const tip = hemY + r * (i % 2 ? 0.22 : 0.4) + Math.sin(ph * 5 + i * 1.7) * r * 0.09;
-    c.lineTo(x0, tip); c.lineTo(x1, hemY - r * 0.06 + Math.sin(ph * 4 + i) * r * 0.05);
-  }
-  c.bezierCurveTo(-w * 0.95 + sway, hemY * 0.75, -w * 1.05 + sway, hemY * 0.45, -w, top + r);
-  c.closePath();
-  c.fillStyle = fill; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 2.6; c.stroke();
-}
-
-function reachingArm(c, x0, y0, len, ph, i, fill) {
-  const sw = Math.sin(ph * 3 + i * 1.3) * 6;
-  const ex = x0 - len, ey = y0 + 6 + sw;
-  c.beginPath();
-  c.moveTo(x0, y0 - 6);
-  c.quadraticCurveTo((x0 + ex) / 2, y0 - 12 + sw, ex, ey - 3);
-  c.lineTo(ex, ey + 3);
-  c.quadraticCurveTo((x0 + ex) / 2, y0 + 4 + sw, x0, y0 + 7);
-  c.closePath(); c.fillStyle = fill; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 2; c.stroke();
-  // three long fingers
-  c.lineCap = 'round';
+/** Arm = tapered limb + three curled claw fingers at the end. pass: 'out' or a fill colour. */
+function clawArm(c, pts, w0, w1, fingerLen, pass, fingerCol) {
+  const out = pass === 'out';
+  taper(c, pts, w0, w1, out ? SOUT : pass, out ? OLS : 0);
+  const [hx, hy] = pts[pts.length - 1], [px, py] = pts[pts.length - 2];
+  const ang = Math.atan2(hy - py, hx - px);
   for (let f = -1; f <= 1; f++) {
-    c.beginPath(); c.moveTo(ex, ey); c.quadraticCurveTo(ex - 8, ey + f * 5, ex - 13, ey + f * 7 + 3);
-    c.strokeStyle = SOUT; c.lineWidth = 4.5; c.stroke(); c.strokeStyle = fill; c.lineWidth = 2; c.stroke();
+    const a1 = ang + f * 0.42, a2 = a1 + 0.5;
+    const m = [hx + Math.cos(a1) * fingerLen * 0.55, hy + Math.sin(a1) * fingerLen * 0.55];
+    const e = [m[0] + Math.cos(a2) * fingerLen * 0.5, m[1] + Math.sin(a2) * fingerLen * 0.5];
+    taper(c, [[hx, hy], m, e], w1 * 0.75, 0.8, out ? SOUT : (fingerCol || pass), out ? OLS - 1 : 0);
   }
+}
+
+function strokePath(c, fn, w) { fn(); c.lineJoin = 'round'; c.strokeStyle = SOUT; c.lineWidth = w; c.stroke(); }
+function fillPath(c, fn, fill) { fn(); c.fillStyle = fill; c.fill(); }
+function rimLight(c, fn, x, y, rad, a0, a1, rgb) {
+  c.save(); fn(); c.clip(); c.strokeStyle = `rgba(${rgb},.55)`; c.lineWidth = 3; c.beginPath(); c.arc(x, y, rad, a0, a1); c.stroke(); c.restore();
+}
+function glowEye(c, x, y, rx, ry, rot, pal) {
+  if (G.glow && G.night) { c.globalCompositeOperation = 'lighter'; glowDot(c, x, y, rx * 3.2, pal.glow, 0.7); c.globalCompositeOperation = 'source-over'; }
+  ell(x, y, rx, ry, pal.eye, null, 0, rot); ell(x, y, rx * 0.4, ry * 0.45, '#fff', null, 0, rot);
+}
+function ectoDrips(c, r, ph, y0, col) {
+  const base = c.globalAlpha;
+  for (let i = 0; i < 3; i++) {
+    const p = (ph * 0.6 + i / 3) % 1;
+    c.globalAlpha = base * (1 - p);
+    ell((i - 1) * r * 0.45 + Math.sin(ph * 2 + i) * 3, y0 + p * r * 0.8, 3 * (1 - p) + 1, 5 * (1 - p) + 1.5, col);
+  }
+  c.globalAlpha = base;
 }
 
 export function drawSpirit(s, t) {
@@ -84,7 +87,7 @@ export function drawSpirit(s, t) {
   const ph = t + s.seed * 10;
   const wob = Math.sin(ph * 2.6) * 3;
   const hit = s.hit > 0;
-  const shadowY = k === 'sheet' ? r * 1.75 : k === 'boss' ? r * 1.65 : r + 12;
+  const shadowY = k === 'sheet' ? r * 1.8 : k === 'boss' ? r * 1.7 : k === 'giggler' ? r * 2.3 : k === 'wisp' ? r * 1.6 : r + 12;
   c.save(); c.translate(s.x, s.y + wob);
   if (s.alpha < 1) c.globalAlpha = Math.max(0, s.alpha);
   ell(0, shadowY - wob, r * 0.75, r * 0.17, 'rgba(10,0,30,.3)');
@@ -110,160 +113,276 @@ export function drawSpirit(s, t) {
 }
 
 function drawWisp(c, r, ph, hit, pal) {
-  // rising embers behind
-  for (let i = 0; i < 3; i++) {
-    const p = (ph * 0.9 + i / 3) % 1;
-    ell(Math.sin(ph * 3 + i * 2) * r * 0.4, -r * 1.1 - p * r * 1.1, 3 * (1 - p) + 0.5, 3 * (1 - p) + 0.5, '#99e9f2');
+  // rising embers
+  for (let i = 0; i < 4; i++) {
+    const p = (ph * 0.9 + i / 4) % 1;
+    ell(Math.sin(ph * 3 + i * 2) * r * 0.5, -r * 1.2 - p * r * 1.2, 2.6 * (1 - p) + 0.6, 2.6 * (1 - p) + 0.6, i % 2 ? '#99e9f2' : '#e3fafc');
   }
-  const body = hit ? '#fff' : vgrad(c, -r * 1.5, r * 0.8, ['#f3fdff', '#66d9e8', '#0b7285']);
-  const f1 = Math.sin(ph * 9) * r * 0.12, f2 = Math.sin(ph * 11 + 1) * r * 0.14, f3 = Math.sin(ph * 7 + 2) * r * 0.12;
-  c.beginPath();
-  c.moveTo(-r * 0.82, r * 0.1);
-  c.bezierCurveTo(-r * 0.95, r * 0.9, r * 0.95, r * 0.9, r * 0.82, r * 0.1);
-  c.quadraticCurveTo(r * 0.92, -r * 0.5, r * 0.6 + f1, -r * 1.0);
-  c.quadraticCurveTo(r * 0.38, -r * 0.6, r * 0.22, -r * 0.66);
-  c.quadraticCurveTo(r * 0.18, -r * 1.15, f2, -r * 1.6);
-  c.quadraticCurveTo(-r * 0.18, -r * 1.08, -r * 0.27, -r * 0.66);
-  c.quadraticCurveTo(-r * 0.42, -r * 0.58, -r * 0.62 + f3, -r * 0.95);
-  c.quadraticCurveTo(-r * 0.92, -r * 0.45, -r * 0.82, r * 0.1);
-  c.closePath();
-  c.fillStyle = body; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 2.5; c.stroke();
-  if (!hit) { ell(0, r * 0.2, r * 0.5, r * 0.45, 'rgba(255,255,255,.28)'); ell(-r * 0.4, -r * 0.2, r * 0.12, r * 0.3, 'rgba(255,255,255,.35)', null, 0, 0.3); }
-  spiritEyes(c, r * 0.32, -r * 0.08, r * 0.19, r * 0.24, 0.25, pal, body);
-  // jagged little mouth
-  c.beginPath(); c.moveTo(-r * 0.26, r * 0.36);
-  for (let i = 0; i <= 6; i++) c.lineTo(-r * 0.26 + i * r * 0.087, r * (i % 2 ? 0.3 : 0.42));
-  c.quadraticCurveTo(0, r * 0.62, -r * 0.26, r * 0.36); c.closePath();
-  c.fillStyle = VOID; c.fill();
+  const f1 = Math.sin(ph * 9) * r * 0.12, f2 = Math.sin(ph * 11 + 1) * r * 0.14, f3 = Math.sin(ph * 7 + 2) * r * 0.12, tl = Math.sin(ph * 4) * r * 0.25;
+  const body = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.85, -r * 0.05);
+    c.quadraticCurveTo(-r * 0.95, -r * 0.55, -r * 0.62 + f3, -r * 1.0);
+    c.quadraticCurveTo(-r * 0.42, -r * 0.62, -r * 0.27, -r * 0.7);
+    c.quadraticCurveTo(-r * 0.2, -r * 1.2, f2, -r * 1.7);
+    c.quadraticCurveTo(r * 0.2, -r * 1.2, r * 0.24, -r * 0.7);
+    c.quadraticCurveTo(r * 0.4, -r * 0.62, r * 0.62 + f1, -r * 1.05);
+    c.quadraticCurveTo(r * 0.98, -r * 0.5, r * 0.85, r * 0.1);
+    // the body tapers into a curling flame tail
+    c.bezierCurveTo(r * 0.8, r * 0.7, r * 0.45, r * 0.95, r * 0.55 + tl, r * 1.55);
+    c.bezierCurveTo(r * 0.05 + tl * 0.5, r * 1.05, -r * 0.55, r * 0.95, -r * 0.75, r * 0.5);
+    c.quadraticCurveTo(-r * 0.9, r * 0.25, -r * 0.85, -r * 0.05);
+    c.closePath();
+  };
+  strokePath(c, body, OLS);
+  let g = '#fff';
+  if (!hit) { g = c.createRadialGradient(0, -r * 0.1, r * 0.1, 0, -r * 0.1, r * 1.6); g.addColorStop(0, '#f3fdff'); g.addColorStop(0.35, '#66d9e8'); g.addColorStop(1, '#0b5c6b'); }
+  fillPath(c, body, g);
+  rimLight(c, body, -r * 0.2, -r * 0.1, r * 1.0, -0.6, 0.9, '200,250,255');
+  // screaming hollow face
+  const fx = -r * 0.05;
+  for (const sd of [-1, 1]) {
+    c.save(); c.translate(fx + sd * r * 0.3, -r * 0.18); c.rotate(sd * 0.35);
+    ell(0, 0, r * 0.17, r * 0.27, VOID); c.restore();
+    glowEye(c, fx + sd * r * 0.3, -r * 0.12, r * 0.07, r * 0.07, 0, pal);
+  }
+  const m = 0.22 + Math.sin(ph * 5) * 0.05;
+  ell(fx, r * 0.35, r * 0.13, r * m, VOID);
+  ell(fx, r * 0.35 + r * m * 0.45, r * 0.07, r * m * 0.35, 'rgba(60,180,200,.5)');
 }
 
 function drawShroud(c, r, ph, hit, pal) {
-  const fill = hit ? '#fff' : vgrad(c, -r * 1.2, r * 1.9, ['#ffffff', '#dee2e6', 'rgba(120,110,170,.85)']);
-  const armFill = hit ? '#fff' : '#ced4da';
-  reachingArm(c, -r * 0.55, r * 0.15, r * 0.95, ph, 0, armFill);
-  const sway = Math.sin(ph * 1.8) * r * 0.12;
-  tatteredRobe(c, r, -r * 1.05, r * 1.35, ph, fill, 7, sway);
+  const sway = Math.sin(ph * 1.8) * r * 0.1, sw = Math.sin(ph * 3) * r * 0.08, sw2 = Math.sin(ph * 3 + 1.4) * r * 0.08;
+  const lean = 0.12;
+  c.rotate(-lean);
+  const body = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.15, -r * 1.3);
+    c.bezierCurveTo(r * 0.55, -r * 1.35, r * 0.95, -r * 0.75, r * 0.9, -r * 0.05);
+    c.bezierCurveTo(r * 0.98, r * 0.5, r * 0.85 + sway, r * 0.95, r * 0.8 + sway * 1.4, r * 1.3);
+    const x0 = r * 0.8 + sway * 1.4, x1 = -r * 0.75 + sway, n = 7;
+    for (let i = 0; i < n; i++) {
+      const xa = x0 + (x1 - x0) * (i + 0.5) / n, xb = x0 + (x1 - x0) * (i + 1) / n;
+      c.lineTo(xa, r * 1.3 + r * (i % 2 ? 0.2 : 0.42) + Math.sin(ph * 5 + i * 1.7) * r * 0.08);
+      c.lineTo(xb, r * 1.22 + Math.sin(ph * 4 + i) * r * 0.05);
+    }
+    c.bezierCurveTo(-r * 0.85 + sway * 0.5, r * 0.8, -r * 0.95, r * 0.3, -r * 0.82, -r * 0.2);
+    c.bezierCurveTo(-r * 0.85, -r * 0.8, -r * 0.6, -r * 1.25, -r * 0.15, -r * 1.3);
+    c.closePath();
+  };
+  const backArm = [[-r * 0.3, -r * 0.2], [-r * 0.85, -r * 0.3 + sw2], [-r * 1.3, -r * 0.5 + sw2]];
+  const frontArm = [[-r * 0.45, r * 0.15], [-r * 1.0, r * 0.2 + sw], [-r * 1.5, r * 0.02 + sw]];
+  // outline pass: arms + body as one silhouette
+  clawArm(c, backArm, r * 0.3, r * 0.12, r * 0.42, 'out');
+  strokePath(c, body, OLS);
+  clawArm(c, frontArm, r * 0.34, r * 0.13, r * 0.46, 'out');
+  // fill pass
+  const armBack = hit ? '#fff' : '#adb5bd', armFront = hit ? '#fff' : '#dee2e6', claw = hit ? '#fff' : '#f1f3f5';
+  clawArm(c, backArm, r * 0.3, r * 0.12, r * 0.42, armBack, claw);
+  const g = hit ? '#fff' : vgrad(c, -r * 1.3, r * 1.75, ['#ffffff', '#e9ecef', '#adb5bd', 'rgba(110,100,160,.7)']);
+  fillPath(c, body, g);
+  clawArm(c, frontArm, r * 0.34, r * 0.13, r * 0.46, armFront, claw);
   if (!hit) {
-    // fabric folds and a couple of torn holes
-    c.strokeStyle = 'rgba(70,60,110,.28)'; c.lineWidth = 2;
-    for (const fx of [-0.45, 0.1, 0.55]) { c.beginPath(); c.moveTo(r * fx, r * 0.45); c.quadraticCurveTo(r * (fx + 0.1) + sway, r * 0.95, r * fx + sway * 1.2, r * 1.35); c.stroke(); }
-    ell(r * 0.5, r * 0.75, r * 0.08, r * 0.14, 'rgba(13,6,24,.6)', null, 0, 0.3);
-    ell(-r * 0.3, r * 1.05, r * 0.06, r * 0.1, 'rgba(13,6,24,.55)', null, 0, -0.2);
-    ell(r * 0.55, -r * 0.4, r * 0.18, r * 0.5, 'rgba(90,80,140,.16)', null, 0, -0.2);
+    c.save(); body(); c.clip();
+    c.fillStyle = 'rgba(80,70,130,.2)'; c.fillRect(r * 0.3, -r * 1.5, r, r * 3.2); // shadow side
+    c.strokeStyle = 'rgba(70,60,110,.3)'; c.lineWidth = 2;
+    for (const fx of [-0.3, 0.15, 0.55]) { c.beginPath(); c.moveTo(r * fx, r * 0.35); c.quadraticCurveTo(r * (fx + 0.1) + sway, r * 0.9, r * fx + sway * 1.3, r * 1.4); c.stroke(); }
+    ell(r * 0.45, r * 0.85, r * 0.07, r * 0.13, 'rgba(13,6,24,.55)', null, 0, 0.3);
+    c.restore();
+    rimLight(c, body, -r * 0.1, -r * 0.2, r * 1.05, -2.6, -1.3, '220,230,255');
   }
-  reachingArm(c, -r * 0.6, r * 0.5, r * 0.8, ph, 1, armFill);
-  spiritEyes(c, r * 0.34, -r * 0.3, r * 0.22, r * 0.3, 0.28, pal, fill, 0.28);
-  // wailing mouth
-  const m = 0.24 + Math.sin(ph * 3) * 0.05;
-  ell(0, r * 0.22, r * 0.14, r * m, VOID);
-  ell(0, r * 0.22 + r * m * 0.4, r * 0.08, r * m * 0.4, 'rgba(120,60,90,.6)');
+  // the hood opening: a black void with burning eyes and a faint wailing mouth
+  ell(-r * 0.28, -r * 0.55, r * 0.42, r * 0.5, VOID, SOUT, 2);
+  ell(-r * 0.28, -r * 0.75, r * 0.38, r * 0.2, 'rgba(255,255,255,.08)');
+  glowEye(c, -r * 0.45, -r * 0.62, r * 0.1, r * 0.05, 0.35, pal);
+  glowEye(c, -r * 0.12, -r * 0.62, r * 0.1, r * 0.05, -0.35, pal);
+  ell(-r * 0.28, -r * 0.25, r * 0.08, r * (0.14 + Math.sin(ph * 3) * 0.04), 'rgba(160,150,200,.35)');
+  c.rotate(lean);
+  ectoDrips(c, r, ph, r * 1.5, 'rgba(220,225,255,.7)');
 }
 
 function drawShadeBat(c, r, ph, hit, pal) {
-  const flap = Math.sin(ph * 16) * 0.5;
-  const wingFill = hit ? '#fff' : vgrad(c, -r, r * 0.4, ['#5f3dc4', '#2b1d4e']);
-  for (const sd of [-1, 1]) {
-    c.save(); c.scale(sd, 1); c.translate(r * 0.3, -r * 0.1); c.rotate(-flap);
-    c.beginPath(); c.moveTo(0, 0);
-    c.quadraticCurveTo(r * 0.6, -r * 1.0, r * 1.6, -r * 0.6);
-    c.quadraticCurveTo(r * 1.35, -r * 0.2, r * 1.15, r * 0.15);
-    c.quadraticCurveTo(r * 0.95, -r * 0.08, r * 0.75, r * 0.32);
-    c.quadraticCurveTo(r * 0.5, r * 0.08, 0, r * 0.32);
-    c.closePath(); c.fillStyle = wingFill; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 2.4; c.stroke();
-    c.strokeStyle = 'rgba(200,170,255,.45)'; c.lineWidth = 1.6;
-    c.beginPath(); c.moveTo(r * 0.05, r * 0.05); c.lineTo(r * 1.6, -r * 0.6); c.moveTo(r * 0.3, -r * 0.1); c.lineTo(r * 1.15, r * 0.15); c.moveTo(r * 0.2, 0); c.lineTo(r * 0.75, r * 0.32); c.stroke();
-    ell(r * 1.6, -r * 0.6, 2.2, 2.2, '#d0bfff');
+  const flap = Math.sin(ph * 16) * 0.45;
+  const wing = (sd) => () => {
+    c.save(); c.scale(sd, 1); c.translate(r * 0.35, -r * 0.15); c.rotate(-flap);
+    c.beginPath(); c.moveTo(0, -r * 0.1);
+    c.quadraticCurveTo(r * 0.55, -r * 1.05, r * 1.15, -r * 0.95); // arm bone to the thumb claw
+    c.quadraticCurveTo(r * 1.45, -r * 0.85, r * 1.75, -r * 0.55);
+    c.quadraticCurveTo(r * 1.45, -r * 0.3, r * 1.4, r * 0.1);
+    c.quadraticCurveTo(r * 1.15, -r * 0.1, r * 0.95, r * 0.3);
+    c.quadraticCurveTo(r * 0.7, r * 0.05, r * 0.5, r * 0.35);
+    c.quadraticCurveTo(r * 0.3, r * 0.1, 0, r * 0.35);
+    c.closePath(); c.restore();
+  };
+  const body = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.55, -r * 0.15);
+    c.lineTo(-r * 0.48, -r * 1.05); c.lineTo(-r * 0.2, -r * 0.6); // left ear
+    c.quadraticCurveTo(0, -r * 0.7, r * 0.2, -r * 0.6);
+    c.lineTo(r * 0.48, -r * 1.05); c.lineTo(r * 0.55, -r * 0.15); // right ear
+    c.bezierCurveTo(r * 0.7, r * 0.45, r * 0.35, r * 0.8, 0, r * 0.8);
+    c.bezierCurveTo(-r * 0.35, r * 0.8, -r * 0.7, r * 0.45, -r * 0.55, -r * 0.15);
+    c.closePath();
+  };
+  const feet = [[[-r * 0.2, r * 0.7], [-r * 0.28, r * 1.0]], [[r * 0.2, r * 0.7], [r * 0.28, r * 1.0]]];
+  // outline pass
+  strokePath(c, wing(-1), OLS); strokePath(c, wing(1), OLS); strokePath(c, body, OLS);
+  for (const f of feet) taper(c, f, r * 0.14, r * 0.08, SOUT, OLS - 1);
+  // fill pass
+  const wf = hit ? '#fff' : vgrad(c, -r, r * 0.4, ['#6741d9', '#3b2a7a', '#1e1535']);
+  fillPath(c, wing(-1), wf); fillPath(c, wing(1), wf);
+  if (!hit) for (const sd of [-1, 1]) {
+    c.save(); c.scale(sd, 1); c.translate(r * 0.35, -r * 0.15); c.rotate(-flap);
+    c.strokeStyle = 'rgba(200,170,255,.5)'; c.lineWidth = 1.6; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(r * 0.05, -r * 0.05); c.quadraticCurveTo(r * 0.55, -r * 0.95, r * 1.15, -r * 0.95); c.lineTo(r * 1.75, -r * 0.55);
+    c.moveTo(r * 1.15, -r * 0.95); c.lineTo(r * 1.4, r * 0.1); c.moveTo(r * 1.15, -r * 0.95); c.lineTo(r * 0.95, r * 0.3); c.moveTo(r * 1.15, -r * 0.95); c.lineTo(r * 0.5, r * 0.35); c.stroke();
+    ell(r * 1.15, -r * 0.98, 2.4, 2.4, '#e5dbff', SOUT, 1);
     c.restore();
   }
-  const body = hit ? '#fff' : vgrad(c, -r * 0.7, r * 0.7, ['#5a4596', '#1e1535']);
-  c.fillStyle = body; c.strokeStyle = SOUT; c.lineWidth = 2.5;
-  for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * r * 0.5, -r * 0.35); c.lineTo(sd * r * 0.42, -r * 1.05); c.lineTo(sd * r * 0.12, -r * 0.55); c.closePath(); c.fill(); c.stroke(); }
-  ell(0, 0, r * 0.62, r * 0.66, body, SOUT, 2.5);
-  if (!hit) ell(0, r * 0.22, r * 0.36, r * 0.34, 'rgba(160,130,220,.28)');
-  spiritEyes(c, r * 0.24, -r * 0.12, r * 0.17, r * 0.19, 0.35, pal, body, 0.4);
-  c.fillStyle = '#fff'; c.strokeStyle = SOUT; c.lineWidth = 1.2;
-  for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * r * 0.16, r * 0.24); c.lineTo(sd * r * 0.08, r * 0.46); c.lineTo(sd * r * 0.01, r * 0.24); c.closePath(); c.fill(); c.stroke(); }
+  for (const f of feet) taper(c, f, r * 0.14, r * 0.08, hit ? '#fff' : '#2b1d4e', 0);
+  const bf = hit ? '#fff' : vgrad(c, -r, r * 0.8, ['#5a4596', '#2b1d4e', '#140c26']);
+  fillPath(c, body, bf);
+  if (!hit) { c.save(); body(); c.clip(); ell(0, r * 0.4, r * 0.35, r * 0.3, 'rgba(170,140,230,.25)'); ell(-r * 0.32, -r * 0.62, r * 0.08, r * 0.22, 'rgba(255,140,180,.35)'); ell(r * 0.32, -r * 0.62, r * 0.08, r * 0.22, 'rgba(255,140,180,.35)'); c.restore(); }
+  // burning eyes + snarling fanged mouth
+  for (const sd of [-1, 1]) { c.save(); c.translate(sd * r * 0.24, -r * 0.18); c.rotate(sd * 0.4); ell(0, 0, r * 0.17, r * 0.12, VOID); c.restore(); glowEye(c, sd * r * 0.23, -r * 0.16, r * 0.09, r * 0.065, sd * 0.4, pal); }
+  ell(0, r * 0.25, r * 0.2, r * 0.13 + Math.abs(Math.sin(ph * 8)) * r * 0.05, VOID);
+  c.fillStyle = '#fff';
+  for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * r * 0.15, r * 0.15); c.lineTo(sd * r * 0.08, r * 0.38); c.lineTo(sd * r * 0.02, r * 0.15); c.closePath(); c.fill(); }
 }
 
 function drawGrinMask(c, r, ph, hit, pal) {
-  c.rotate(Math.sin(ph * 12) * 0.08);
-  // shadowy hair tendrils behind the mask
-  c.lineCap = 'round';
-  for (let i = 0; i < 5; i++) {
-    const x0 = -r * 0.8 + i * r * 0.4, sw = Math.sin(ph * 4 + i) * r * 0.3;
-    c.beginPath(); c.moveTo(x0, -r * 0.7);
-    c.bezierCurveTo(x0 * 1.4, r * 0.3, x0 * 1.2 + sw, r * 0.9, x0 * 0.9 + sw * 1.5, r * 1.5);
-    c.strokeStyle = 'rgba(30,16,46,.9)'; c.lineWidth = r * 0.28; c.stroke();
-  }
-  const face = hit ? '#fff' : vgrad(c, -r * 1.1, r * 1.1, ['#fffafc', '#f6dbe6', '#d9b3c4']);
-  ell(0, 0, r * 0.95, r * 1.12, face, SOUT, 2.5);
+  const tw = Math.sin(ph * 3) * r * 0.15, wv = Math.sin(ph * 4);
+  // smoky shadow body with hair strands, all one silhouette
+  const cloak = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.95, -r * 0.4);
+    c.bezierCurveTo(-r * 1.05, -r * 1.35, r * 1.05, -r * 1.35, r * 0.95, -r * 0.4);
+    c.bezierCurveTo(r * 1.15, r * 0.3, r * 0.9 + tw, r * 0.9, r * 1.0 + tw, r * 1.5); // hair strand right
+    c.quadraticCurveTo(r * 0.65 + tw, r * 1.1, r * 0.45, r * 1.35);
+    c.bezierCurveTo(r * 0.3, r * 1.8, r * 0.1 + tw, r * 2.0, r * 0.25 + tw * 1.5, r * 2.35); // trailing tail
+    c.bezierCurveTo(-r * 0.25 + tw, r * 1.9, -r * 0.4, r * 1.6, -r * 0.5, r * 1.3);
+    c.quadraticCurveTo(-r * 0.7 - tw, r * 1.15, -r * 1.0 - tw, r * 1.45); // hair strand left
+    c.bezierCurveTo(-r * 0.95 - tw, r * 0.9, -r * 1.15, r * 0.3, -r * 0.95, -r * 0.4);
+    c.closePath();
+  };
+  const armF = [[-r * 0.65, r * 0.55], [-r * 1.25, r * 0.85 + wv * 3], [-r * 1.75, r * 0.5 + wv * 4]];
+  const armB = [[r * 0.6, r * 0.6], [r * 1.05, r * 1.0 - wv * 3], [r * 1.2, r * 1.45 - wv * 3]];
+  clawArm(c, armB, r * 0.22, r * 0.09, r * 0.4, 'out');
+  strokePath(c, cloak, OLS);
+  clawArm(c, armF, r * 0.24, r * 0.1, r * 0.45, 'out');
+  const shadow = hit ? '#fff' : vgrad(c, -r * 1.3, r * 2.3, ['#3a1f4a', '#1e1030', 'rgba(20,10,35,.75)']);
+  const limb = hit ? '#fff' : '#2e1940', claw = hit ? '#fff' : '#e9d8e6';
+  clawArm(c, armB, r * 0.22, r * 0.09, r * 0.4, limb, claw);
+  fillPath(c, cloak, shadow);
+  clawArm(c, armF, r * 0.24, r * 0.1, r * 0.45, limb, claw);
   if (!hit) {
-    ell(-r * 0.35, -r * 0.55, r * 0.25, r * 0.12, 'rgba(255,255,255,.55)', null, 0, -0.4);
-    c.strokeStyle = 'rgba(60,30,60,.55)'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(r * 0.55, -r * 0.85); c.lineTo(r * 0.38, -r * 0.55); c.lineTo(r * 0.5, -r * 0.35); c.lineTo(r * 0.32, -r * 0.1); c.stroke();
-    ell(-r * 0.55, r * 0.15, r * 0.16, r * 0.09, 'rgba(255,120,170,.35)'); ell(r * 0.55, r * 0.15, r * 0.16, r * 0.09, 'rgba(255,120,170,.35)');
+    c.save(); cloak(); c.clip(); c.strokeStyle = 'rgba(150,90,170,.35)'; c.lineWidth = 1.5;
+    for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(i * r * 0.3, -r * 1.0); c.quadraticCurveTo(i * r * 0.45 + tw, r * 0.4, i * r * 0.35 + tw, r * 1.4); c.stroke(); }
+    c.restore();
+    rimLight(c, cloak, 0, -r * 0.3, r * 1.0, -2.8, -0.4, '255,140,210');
   }
-  spiritEyes(c, r * 0.34, -r * 0.22, r * 0.2, r * 0.26, -0.15, pal, face, 0.26);
-  // wide grin with tiny teeth
-  c.beginPath();
-  c.moveTo(-r * 0.62, r * 0.22);
-  c.quadraticCurveTo(0, r * 1.0, r * 0.62, r * 0.22);
-  c.quadraticCurveTo(0, r * 0.52, -r * 0.62, r * 0.22);
-  c.closePath(); c.fillStyle = VOID; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 2; c.stroke();
+  // the porcelain mask (its own object, tilted with the giggle)
+  c.save(); c.rotate(Math.sin(ph * 12) * 0.08);
+  const face = hit ? '#fff' : vgrad(c, -r * 1.0, r * 1.0, ['#fffafc', '#f3d9e4', '#cfa6ba']);
+  ell(0, -r * 0.1, r * 0.8, r * 0.98, face, SOUT, 2.5);
+  if (!hit) {
+    ell(-r * 0.3, -r * 0.6, r * 0.22, r * 0.1, 'rgba(255,255,255,.6)', null, 0, -0.4);
+    c.strokeStyle = 'rgba(60,30,60,.6)'; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(r * 0.45, -r * 0.95); c.lineTo(r * 0.3, -r * 0.65); c.lineTo(r * 0.42, -r * 0.45); c.lineTo(r * 0.25, -r * 0.2); c.moveTo(r * 0.3, -r * 0.65); c.lineTo(r * 0.55, -r * 0.55); c.stroke();
+  }
+  for (const sd of [-1, 1]) {
+    c.save(); c.translate(sd * r * 0.3, -r * 0.32); c.rotate(sd * -0.25);
+    c.beginPath(); c.moveTo(-r * 0.2, 0); c.quadraticCurveTo(0, -r * 0.3, r * 0.2, 0); c.quadraticCurveTo(0, r * 0.12, -r * 0.2, 0); c.closePath(); c.fillStyle = VOID; c.fill();
+    c.restore();
+    glowEye(c, sd * r * 0.3, -r * 0.33, r * 0.06, r * 0.06, 0, pal);
+    // painted tear streaks under the eyes
+    if (!hit) { c.strokeStyle = 'rgba(40,10,40,.45)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(sd * r * 0.3, -r * 0.22); c.lineTo(sd * r * 0.32, r * 0.02); c.stroke(); }
+  }
+  c.beginPath(); c.moveTo(-r * 0.58, r * 0.15); c.quadraticCurveTo(0, r * 0.95, r * 0.58, r * 0.15); c.quadraticCurveTo(0, r * 0.45, -r * 0.58, r * 0.15); c.closePath();
+  c.fillStyle = VOID; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 2; c.stroke();
   c.fillStyle = '#fff8f0';
-  for (let i = 0; i < 6; i++) {
-    const tx = -r * 0.45 + i * r * 0.18, ty = r * 0.36 + Math.abs(tx / r) * -r * 0.18 + r * 0.06;
-    c.beginPath(); c.moveTo(tx - r * 0.07, ty); c.lineTo(tx + r * 0.07, ty); c.lineTo(tx, ty + r * 0.13); c.closePath(); c.fill();
+  for (let i = 0; i < 7; i++) {
+    const tx = -r * 0.45 + i * r * 0.15, ty = r * 0.3 - Math.abs(tx / r) * r * 0.12 + r * 0.05;
+    c.beginPath(); c.moveTo(tx - r * 0.06, ty); c.lineTo(tx + r * 0.06, ty); c.lineTo(tx, ty + r * 0.12); c.closePath(); c.fill();
   }
+  c.restore();
 }
 
 function drawWarden(c, r, ph, hit, pal) {
-  // orbiting soul lights behind
   for (let i = 0; i < 3; i++) {
     const a = ph * 1.4 + i * 2.09;
-    if (Math.sin(a) < 0) { ell(Math.cos(a) * r * 1.3, Math.sin(a) * r * 0.35 - r * 0.2, 5, 5, '#d0bfff', SOUT, 1.5); }
+    if (Math.sin(a) < 0) ell(Math.cos(a) * r * 1.35, Math.sin(a) * r * 0.35 - r * 0.2, 5, 5, '#d0bfff', SOUT, 1.5);
   }
-  const robe = hit ? '#fff' : vgrad(c, -r * 1.1, r * 1.9, ['#6741d9', '#3b2a7a', 'rgba(25,12,50,.85)']);
-  const sway = Math.sin(ph * 1.4) * r * 0.1;
-  tatteredRobe(c, r * 1.02, -r * 1.05, r * 1.3, ph, robe, 9, sway);
-  // clawed hands
+  const sway = Math.sin(ph * 1.4) * r * 0.08, h1 = Math.sin(ph * 2) * r * 0.05, h2 = Math.sin(ph * 2 + 1.5) * r * 0.05;
+  const robe = () => {
+    c.beginPath();
+    c.moveTo(-r * 0.85, -r * 0.3);
+    c.bezierCurveTo(-r * 0.9, -r * 1.0, -r * 0.35, -r * 1.35, r * 0.15, -r * 1.6); // hood peak
+    c.bezierCurveTo(r * 0.25, -r * 1.25, r * 0.95, -r * 1.0, r * 0.85, -r * 0.3);
+    c.bezierCurveTo(r * 1.0, r * 0.4, r * 0.95 + sway, r * 0.9, r * 1.0 + sway * 1.4, r * 1.3);
+    const x0 = r * 1.0 + sway * 1.4, x1 = -r * 1.0 + sway, n = 9;
+    for (let i = 0; i < n; i++) {
+      const xa = x0 + (x1 - x0) * (i + 0.5) / n, xb = x0 + (x1 - x0) * (i + 1) / n;
+      c.lineTo(xa, r * 1.3 + r * (i % 2 ? 0.18 : 0.36) + Math.sin(ph * 5 + i * 1.7) * r * 0.07);
+      c.lineTo(xb, r * 1.24 + Math.sin(ph * 4 + i) * r * 0.04);
+    }
+    c.bezierCurveTo(-r * 0.95 + sway, r * 0.9, -r * 1.0, r * 0.4, -r * 0.85, -r * 0.3);
+    c.closePath();
+  };
+  const crown = () => {
+    c.beginPath();
+    for (const dx of [-0.4, 0.05, 0.45]) {
+      const hh = r * (dx === 0.05 ? 0.55 : 0.4) + Math.sin(ph * 9 + dx * 5) * r * 0.08;
+      const bx = r * dx, by = -r * (dx === 0.05 ? 1.45 : 1.18);
+      c.moveTo(bx - r * 0.14, by + 4); c.quadraticCurveTo(bx - r * 0.12, by - hh * 0.6, bx, by - hh); c.quadraticCurveTo(bx + r * 0.12, by - hh * 0.6, bx + r * 0.14, by + 4); c.closePath();
+    }
+  };
+  // one sleeve reaches toward the room, the other hangs down holding a ghost lantern
+  const armF = [[-r * 0.55, -r * 0.05], [-r * 1.05, r * 0.15 + h1], [-r * 1.45, -r * 0.05 + h1]];
+  const armB = [[r * 0.6, -r * 0.05], [r * 1.0, r * 0.35 + h2], [r * 1.1, r * 0.7 + h2]];
+  const lx = armB[2][0] + 4, ly = armB[2][1] + r * 0.35 + Math.sin(ph * 2.4) * 3;
+  // outline pass
+  strokePath(c, crown, OLS);
+  clawArm(c, armB, r * 0.34, r * 0.14, r * 0.3, 'out');
+  strokePath(c, robe, OLS);
+  clawArm(c, armF, r * 0.36, r * 0.14, r * 0.34, 'out');
+  // fill pass
+  const flame = hit ? '#fff' : vgrad(c, -r * 2.1, -r * 1.1, ['#f3f0ff', '#b197fc', '#7048e8']);
+  fillPath(c, crown, flame);
+  const sleeveB = hit ? '#fff' : '#2f2163', sleeveF = hit ? '#fff' : '#5235b0', claw = hit ? '#fff' : '#d7cff0';
+  clawArm(c, armB, r * 0.34, r * 0.14, r * 0.3, sleeveB, claw);
+  const g = hit ? '#fff' : vgrad(c, -r * 1.6, r * 1.6, ['#7950f2', '#4c33a8', '#2b1d5e', 'rgba(20,10,45,.8)']);
+  fillPath(c, robe, g);
+  clawArm(c, armF, r * 0.36, r * 0.14, r * 0.34, sleeveF, claw);
+  if (!hit) {
+    c.save(); robe(); c.clip();
+    c.fillStyle = 'rgba(10,0,30,.25)'; c.fillRect(r * 0.35, -r * 1.7, r, r * 3.4);
+    c.strokeStyle = 'rgba(15,5,40,.35)'; c.lineWidth = 2.5;
+    for (const fx of [-0.45, 0, 0.45]) { c.beginPath(); c.moveTo(r * fx, r * 0.2); c.quadraticCurveTo(r * (fx + 0.08) + sway, r * 0.8, r * fx + sway * 1.3, r * 1.4); c.stroke(); }
+    // rune band across the chest
+    c.strokeStyle = 'rgba(190,160,255,.55)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-r * 0.75, r * 0.15); c.quadraticCurveTo(0, r * 0.35, r * 0.8, r * 0.12); c.stroke();
+    c.restore();
+    rimLight(c, robe, 0, -r * 0.4, r * 1.05, -2.7, -1.6, '200,170,255');
+  }
+  // the hood opening
+  ell(0, -r * 0.42, r * 0.55, r * 0.55, VOID, SOUT, 2.5);
+  ell(0, -r * 0.75, r * 0.48, r * 0.17, 'rgba(140,110,220,.22)');
   for (const sd of [-1, 1]) {
-    c.save(); c.translate(sd * r * 0.95, r * 0.35 + Math.sin(ph * 2 + sd) * 4);
-    ell(0, 0, r * 0.16, r * 0.13, hit ? '#fff' : '#cfc6e8', SOUT, 2);
-    c.lineCap = 'round';
-    for (let f = -1; f <= 1; f++) { c.beginPath(); c.moveTo(sd * r * 0.1, f * r * 0.06); c.quadraticCurveTo(sd * r * 0.25, f * r * 0.1, sd * r * 0.3, f * r * 0.12 + r * 0.08); c.strokeStyle = SOUT; c.lineWidth = 5; c.stroke(); c.strokeStyle = '#cfc6e8'; c.lineWidth = 2.5; c.stroke(); }
+    c.save(); c.translate(sd * r * 0.22, -r * 0.42); c.rotate(sd * 0.32);
+    if (G.glow && G.night) { c.globalCompositeOperation = 'lighter'; glowDot(c, 0, 0, r * 0.38, pal.glow, 0.75); c.globalCompositeOperation = 'source-over'; }
+    ell(0, 0, r * 0.15, r * 0.075, pal.eye); ell(0, 0, r * 0.06, r * 0.035, '#fff');
     c.restore();
   }
-  // pointed hood
-  const hood = hit ? '#fff' : vgrad(c, -r * 1.5, r * 0.4, ['#7950f2', '#3b2a7a']);
-  c.beginPath(); c.moveTo(-r * 0.92, r * 0.25);
-  c.bezierCurveTo(-r * 1.0, -r * 0.8, -r * 0.3, -r * 1.35, r * 0.18, -r * 1.55);
-  c.bezierCurveTo(r * 0.2, -r * 1.2, r * 1.0, -r * 0.8, r * 0.92, r * 0.25);
-  c.quadraticCurveTo(0, r * 0.05, -r * 0.92, r * 0.25);
-  c.closePath(); c.fillStyle = hood; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 3; c.stroke();
-  // the empty dark inside the hood
-  ell(0, -r * 0.3, r * 0.58, r * 0.55, VOID);
-  if (!hit) ell(0, -r * 0.62, r * 0.5, r * 0.18, 'rgba(120,90,200,.25)');
-  // ghost-fire crown
-  for (const dx of [-0.42, 0, 0.42]) {
-    const h = r * (dx === 0 ? 0.55 : 0.4) + Math.sin(ph * 9 + dx * 5) * r * 0.08;
-    const bx = r * dx + r * 0.05, by = -r * (dx === 0 ? 1.45 : 1.15);
-    c.beginPath(); c.moveTo(bx - r * 0.13, by); c.quadraticCurveTo(bx - r * 0.12, by - h * 0.6, bx, by - h); c.quadraticCurveTo(bx + r * 0.12, by - h * 0.6, bx + r * 0.13, by); c.closePath();
-    c.fillStyle = hit ? '#fff' : '#b197fc'; c.fill(); c.strokeStyle = SOUT; c.lineWidth = 2; c.stroke();
-    ell(bx, by - h * 0.3, r * 0.05, h * 0.22, '#f3f0ff');
-  }
-  // burning eyes
-  for (const sd of [-1, 1]) {
-    c.save(); c.translate(sd * r * 0.24, -r * 0.3); c.rotate(sd * 0.3);
-    if (G.glow && G.night) { c.globalCompositeOperation = 'lighter'; glowDot(c, 0, 0, r * 0.35, pal.glow, 0.7); c.globalCompositeOperation = 'source-over'; }
-    ell(0, 0, r * 0.14, r * 0.08, pal.eye); ell(0, 0, r * 0.06, r * 0.04, '#fff');
-    c.restore();
-  }
+  // ghost lantern on a short chain
+  c.strokeStyle = SOUT; c.lineWidth = 2; c.beginPath(); c.moveTo(armB[2][0], armB[2][1]); c.lineTo(lx, ly - r * 0.16); c.stroke();
+  rr(lx - r * 0.14, ly - r * 0.16, r * 0.28, r * 0.34, 4, '#3b2f4f', SOUT, 2);
+  if (G.glow && G.night) { c.globalCompositeOperation = 'lighter'; glowDot(c, lx, ly, r * 0.5, '120,255,200', 0.6); c.globalCompositeOperation = 'source-over'; }
+  rr(lx - r * 0.09, ly - r * 0.1, r * 0.18, r * 0.22, 3, '#96f2d7');
   // front soul lights
   for (let i = 0; i < 3; i++) {
     const a = ph * 1.4 + i * 2.09;
     if (Math.sin(a) >= 0) {
-      const x = Math.cos(a) * r * 1.3, y = Math.sin(a) * r * 0.35 - r * 0.2;
+      const x = Math.cos(a) * r * 1.35, y = Math.sin(a) * r * 0.35 - r * 0.2;
       if (G.glow && G.night) { c.globalCompositeOperation = 'lighter'; glowDot(c, x, y, 18, '180,150,255', 0.6); c.globalCompositeOperation = 'source-over'; }
       ell(x, y, 6, 6, '#e5dbff', SOUT, 1.5);
     }
