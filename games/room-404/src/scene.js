@@ -15,7 +15,7 @@ export const DEF_GEOM = {
 // All six build slots are inside the room. Turrets stand along the inner wall and fire out
 // through the window, wall and door; helpers sit on the left side of the room.
 export const TURRET_POS = [[284, 640], [284, 420], [284, 860]];
-export const SUPPORT_POS = [[92, 420], [168, 610], [82, 740]];
+export const SUPPORT_POS = [[92, 420], [118, 606], [82, 752]];
 export const DESK = { x: 30, y: 178, w: 172, h: 84 };
 export const DESK_SPOT = [116, 300];
 export const BED = { x: 18, y: 824, w: 196, h: 140 };
@@ -102,10 +102,10 @@ function drawRoom(night) {
   c.strokeStyle = OUT; c.lineWidth = 2.5; c.beginPath(); c.moveTo(178, 136); c.lineTo(178, 127); c.moveTo(178, 136); c.lineTo(185, 139); c.stroke();
 
   // rug
-  ell(196, 612, 104, 70, 'rgba(70,40,20,.16)');
-  ell(192, 606, 100, 66, '#7950f2', OUT, 3);
-  ell(192, 606, 84, 52, '#9775fa'); ell(192, 606, 84, 52, null, '#e5dbff', 3);
-  ell(192, 606, 52, 32, '#b197fc'); ell(192, 606, 52, 32, null, '#fff', 2);
+  ell(110, 612, 98, 68, 'rgba(70,40,20,.16)');
+  ell(106, 606, 92, 64, '#7950f2', OUT, 3);
+  ell(106, 606, 77, 50, '#9775fa'); ell(106, 606, 77, 50, null, '#e5dbff', 3);
+  ell(106, 606, 48, 30, '#b197fc'); ell(106, 606, 48, 30, null, '#fff', 2);
 
   // desk + laptop + chair
   const d = DESK;
@@ -210,66 +210,150 @@ function drawHall(night) {
 }
 
 /* ---------------- defenses (dynamic) ---------------- */
+/* The camera looks down at the dorm from above (slightly tilted), so the inner wall is drawn as a
+   wall top with its openings: a door slab lying in the wall line, a window sill with glass, and a
+   cracked brick section. Light from the window spills onto the room floor. */
+const WALL_X = ROOM_R - 2, WALL_W = HALL_L - ROOM_R + 4;
+
 export function drawDivider(nightK) {
-  const c = G.ctx;
-  rr(ROOM_R - 2, PLAY_TOP, HALL_L - ROOM_R + 4, PLAY_BOT - PLAY_TOP, 3, nightK > 0.5 ? '#5d4a86' : '#b9a5e8', OUT, 2.5);
-  c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(ROOM_R + 3, PLAY_TOP + 4, 5, PLAY_BOT - PLAY_TOP - 8);
+  const c = G.ctx, n = nightK > 0.5;
+  // soft contact shadows on both floors
+  c.fillStyle = lg(WALL_X - 14, 0, WALL_X, 0, ['rgba(40,20,10,0)', 'rgba(40,20,10,.22)']); c.fillRect(WALL_X - 14, PLAY_TOP, 14, PLAY_BOT - PLAY_TOP);
+  c.fillStyle = lg(WALL_X + WALL_W, 0, WALL_X + WALL_W + 18, 0, ['rgba(30,20,60,.25)', 'rgba(30,20,60,0)']); c.fillRect(WALL_X + WALL_W, PLAY_TOP, 18, PLAY_BOT - PLAY_TOP);
+  // wall segments between the openings (wall top seen from above)
+  const ys = [PLAY_TOP, DEF_GEOM.window.y0, DEF_GEOM.window.y1, DEF_GEOM.wall.y0, DEF_GEOM.wall.y1, DEF_GEOM.door.y0, DEF_GEOM.door.y1, PLAY_BOT];
+  for (let i = 0; i < ys.length; i += 2) {
+    const y0 = ys[i], y1 = ys[i + 1];
+    rr(WALL_X, y0, WALL_W, y1 - y0, 3, lg(WALL_X, 0, WALL_X + WALL_W, 0, n ? ['#6a5896', '#56467e'] : ['#d6c8f5', '#b9a5e8']), OUT, 2.5);
+    c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(WALL_X + 4, y0 + 3, 4, y1 - y0 - 6);
+  }
+}
+
+function jamb(y, n) {
+  // door/window frame post that sticks out a little on both sides of the wall
+  rr(WALL_X - 5, y - 6, WALL_W + 10, 12, 3, n ? '#5b4636' : '#8d5a39', OUT, 2);
+  G.ctx.fillStyle = 'rgba(255,255,255,.2)'; G.ctx.fillRect(WALL_X - 2, y - 4, WALL_W + 4, 2.5);
 }
 
 /** d = { lvl, hp, broken, flash, shield } */
 export function drawDefense(kind, d, t) {
-  const c = G.ctx;
+  const c = G.ctx, n = !!G.night;
   const g = DEF_GEOM[kind];
   const x0 = ROOM_R - 10, w = HALL_L - ROOM_R + 20, y0 = g.y0, h = g.y1 - g.y0;
+  const cx = WALL_X + WALL_W / 2;
   const frac = d.hp / defenseMaxHp(kind, d.lvl);
   const shake = d.flash > 0 ? Math.sin(t * 60) * 2 * d.flash : 0;
-  c.save(); c.translate(shake, 0);
-  if (d.broken) {
-    rr(x0, y0, w, h, 6, '#1a1326', OUT, 3);
-    c.fillStyle = '#8d5a39';
-    for (let i = 0; i < 4; i++) { c.save(); c.translate(x0 + 8 + (i % 2) * 18, y0 + 14 + i * (h / 4)); c.rotate(0.6 - i * 0.4); c.fillRect(-6, -3, 22, 6); c.restore(); }
-  } else if (kind === 'door') {
-    rr(x0, y0, w, h, 6, lg(x0, 0, x0 + w, 0, ['#8d5a39', '#b07a4f', '#8d5a39']), OUT, 3);
-    rr(x0 + 6, y0 + 10, w - 12, h / 2 - 16, 4, null, 'rgba(60,30,10,.5)', 2);
-    rr(x0 + 6, y0 + h / 2 + 4, w - 12, h / 2 - 16, 4, null, 'rgba(60,30,10,.5)', 2);
-    ell(x0 + w - 9, y0 + h / 2, 4, 4, '#ffd43b', OUT, 1.5);
-    // number plate on the hallway side
-    rr(HALL_L + 4, y0 + 18, 42, 22, 4, '#fff3bf', OUT, 2);
-    c.font = 'bold 15px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = OUT; c.fillText('404', HALL_L + 25, y0 + 30);
-  } else if (kind === 'window') {
-    rr(x0, y0, w, h, 6, '#f1f3f5', OUT, 3);
-    rr(x0 + 5, y0 + 5, w - 10, h - 10, 3, G.night ? '#3b4a8c' : '#a5d8ff');
-    c.strokeStyle = OUT; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x0 + w / 2, y0 + 4); c.lineTo(x0 + w / 2, y0 + h - 4); c.moveTo(x0 + 4, y0 + h / 2); c.lineTo(x0 + w - 4, y0 + h / 2); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,.45)'; c.fillRect(x0 + 8, y0 + 10, 4, h / 3);
-    // curtain (room side)
-    rr(x0 - 12, y0 - 4, 14, h + 8, 6, lg(x0 - 12, 0, x0 + 2, 0, ['#ff8fab', '#f06595']), OUT, 2);
-  } else {
-    rr(x0, y0, w, h, 4, '#c9b6f0', OUT, 3);
-    c.strokeStyle = 'rgba(80,60,120,.35)'; c.lineWidth = 1.5;
-    for (let yy = y0 + 14; yy < y0 + h; yy += 14) { c.beginPath(); c.moveTo(x0 + 2, yy); c.lineTo(x0 + w - 2, yy); c.stroke(); }
-    // poster on the room side
-    c.save(); c.translate(x0 - 4, y0 + h / 2); c.rotate(-0.05);
-    rr(-22, -30, 26, 60, 3, '#fff', OUT, 2); rr(-19, -26, 20, 40, 2, lg(0, -26, 0, 14, ['#ffa94d', '#ff6b6b']));
+
+  if (kind === 'window') {
+    // light spilling through the window onto the room floor
+    c.save(); c.globalCompositeOperation = n ? 'lighter' : 'source-over';
+    c.fillStyle = lg(WALL_X, 0, WALL_X - 170, 0, n ? ['rgba(120,150,255,.22)', 'rgba(120,150,255,0)'] : ['rgba(255,240,180,.6)', 'rgba(255,240,180,0)']);
+    c.beginPath(); c.moveTo(WALL_X, y0 + 8); c.lineTo(WALL_X - 170, y0 + 40); c.lineTo(WALL_X - 170, y0 + h + 40); c.lineTo(WALL_X, y0 + h - 8); c.closePath(); c.fill();
     c.restore();
   }
+
+  c.save(); c.translate(shake, 0);
+  if (kind === 'door') {
+    // threshold strip on the floor
+    rr(WALL_X - 2, y0, WALL_W + 4, h, 2, n ? '#4a3a2e' : '#a68a6d', OUT, 2);
+    if (d.broken) {
+      // empty doorway: torn hinge, splinters on both floors
+      rr(cx - 3, y0 + 4, 6, 16, 2, '#6b4029', OUT, 1.5);
+      debris(c, cx, y0, h, '#b07a4f');
+    } else {
+      // the door slab seen from above, lying along the wall line (hinge at the top)
+      rr(cx - 8, y0 + 4, 16, h - 8, 4, lg(cx - 8, 0, cx + 8, 0, ['#8d5a39', '#c8875a', '#8d5a39']), OUT, 2.5);
+      c.strokeStyle = 'rgba(70,35,15,.35)'; c.lineWidth = 1.2;
+      for (const dx of [-3, 3]) { c.beginPath(); c.moveTo(cx + dx, y0 + 10); c.lineTo(cx + dx, y0 + h - 10); c.stroke(); }
+      for (const hy of [y0 + 12, y0 + h - 18]) rr(cx - 10, hy, 20, 6, 2, '#adb5bd', OUT, 1.5); // hinges
+      // knob sticking out on both sides
+      for (const sd of [-1, 1]) ell(cx + sd * 12, y0 + h * 0.78, 4.5, 4.5, '#ffd43b', OUT, 1.5);
+      cracks(c, cx - 7, y0, 14, h, frac);
+    }
+    // doormat with the room number on the hallway side
+    c.save(); c.translate(HALL_L + 30, y0 + h / 2);
+    rr(-18, -36, 36, 72, 6, n ? '#6b3a3a' : '#c0504d', OUT, 2);
+    c.strokeStyle = 'rgba(255,255,255,.25)'; c.lineWidth = 1.5; for (let yy = -30; yy < 34; yy += 6) { c.beginPath(); c.moveTo(-14, yy); c.lineTo(14, yy); c.stroke(); }
+    c.rotate(-Math.PI / 2); c.font = 'bold 17px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 3.5; c.strokeStyle = OUT; c.strokeText('404', 0, 1); c.fillStyle = '#fff3bf'; c.fillText('404', 0, 1);
+    c.restore();
+    jamb(y0, n); jamb(y0 + h, n);
+  } else if (kind === 'window') {
+    // wide sill on both sides of the wall
+    rr(WALL_X - 8, y0, WALL_W + 16, h, 4, lg(WALL_X - 8, 0, WALL_X + WALL_W + 8, 0, n ? ['#8f8aa8', '#a8a3c2', '#8f8aa8'] : ['#e9ecef', '#ffffff', '#e9ecef']), OUT, 2.5);
+    if (d.broken) {
+      rr(cx - 4, y0 + 6, 8, h - 12, 2, '#1a1326');
+      debris(c, cx, y0, h, '#d0ebff');
+    } else {
+      // glass pane from above: thin blue strip with glints, mullions
+      rr(cx - 5, y0 + 6, 10, h - 12, 3, lg(0, y0, 0, y0 + h, n ? ['#4c6ef5', '#364fc7'] : ['#d0ebff', '#74c0fc']), OUT, 1.8);
+      c.fillStyle = 'rgba(255,255,255,.75)';
+      for (const gy of [0.22, 0.6]) c.fillRect(cx - 2, y0 + h * gy, 2.5, h * 0.12);
+      rr(cx - 7, y0 + h / 2 - 3, 14, 6, 2, n ? '#c9c4dd' : '#fff', OUT, 1.5);
+      cracks(c, cx - 5, y0, 10, h, frac);
+    }
+    // curtains bunched at both ends, room side (wavy fabric from above)
+    for (const [cy, dir] of [[y0 + 4, 1], [y0 + h - 4, -1]]) {
+      c.beginPath(); c.moveTo(WALL_X - 4, cy);
+      for (let i = 0; i <= 4; i++) c.lineTo(WALL_X - 16 + (i % 2) * 5, cy + dir * (6 + i * 7));
+      c.lineTo(WALL_X - 4, cy + dir * 34); c.closePath();
+      c.fillStyle = lg(WALL_X - 18, 0, WALL_X - 4, 0, ['#f06595', '#ff8fab']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke();
+    }
+    // flower pot on the inner sill
+    ell(WALL_X - 4, y0 + h / 2 + 22, 7, 7, '#e8590c', OUT, 1.5); ell(WALL_X - 4, y0 + h / 2 + 22, 4, 4, '#40c057');
+    jamb(y0, n); jamb(y0 + h, n);
+  } else {
+    // the weak wall: thin plaster section with exposed bricks seen from above
+    if (d.broken) {
+      rr(WALL_X, y0, WALL_W, h, 3, '#1a1326', OUT, 2.5);
+      debris(c, cx, y0, h, '#c9b6f0');
+    } else {
+      rr(WALL_X, y0, WALL_W, h, 3, lg(WALL_X, 0, WALL_X + WALL_W, 0, n ? ['#7b6a9e', '#65558a'] : ['#e3d7fa', '#c9b6f0']), OUT, 2.5);
+      c.strokeStyle = n ? 'rgba(30,20,50,.45)' : 'rgba(80,60,120,.35)'; c.lineWidth = 1.3;
+      for (let yy = y0 + 12, row = 0; yy < y0 + h - 4; yy += 12, row++) {
+        c.beginPath(); c.moveTo(WALL_X + 2, yy); c.lineTo(WALL_X + WALL_W - 2, yy); c.stroke();
+        const mx = WALL_X + (row % 2 ? WALL_W * 0.35 : WALL_W * 0.65);
+        c.beginPath(); c.moveTo(mx, yy - 12); c.lineTo(mx, yy); c.stroke();
+      }
+      c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(WALL_X + 4, y0 + 3, 4, h - 6);
+      cracks(c, WALL_X + 2, y0, WALL_W - 4, h, frac);
+    }
+    // cardboard box pushed against the wall on the room side
+    rr(WALL_X - 30, y0 + h * 0.3, 26, 30, 3, n ? '#8a6b48' : '#d9a066', OUT, 2);
+    c.strokeStyle = 'rgba(80,50,20,.5)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(WALL_X - 30, y0 + h * 0.3 + 15); c.lineTo(WALL_X - 4, y0 + h * 0.3 + 15); c.stroke();
+  }
   if (!d.broken) {
-    // planks per 3 levels, rivets from lvl 7
+    // boards nailed across the opening: one per 3 levels; rivets from level 7
     const planks = Math.floor(d.lvl / 3);
     for (let i = 0; i < planks; i++) {
-      c.save(); c.translate(HALL_L + 2, y0 + 20 + i * ((h - 40) / Math.max(1, planks - 1 || 1))); c.rotate(i % 2 ? 0.25 : -0.25);
-      rr(-8, -6, 22, 12, 3, '#c8875a', OUT, 2); c.restore();
+      const py = y0 + 22 + i * ((h - 44) / Math.max(1, planks - 1 || 1));
+      c.save(); c.translate(cx + 6, py); c.rotate(i % 2 ? 0.18 : -0.18);
+      rr(-22, -6, 44, 12, 3, lg(0, -6, 0, 6, ['#d9a066', '#b07a4f']), OUT, 2);
+      ell(-16, 0, 2, 2, '#495057'); ell(16, 0, 2, 2, '#495057');
+      c.restore();
     }
-    if (d.lvl >= 7) { for (const yy of [y0 + 8, y0 + h - 8]) { ell(x0 + 6, yy, 3, 3, '#adb5bd', OUT, 1); ell(x0 + w - 6, yy, 3, 3, '#adb5bd', OUT, 1); } }
-    // cracks
-    c.strokeStyle = OUT; c.lineWidth = 2;
-    if (frac < 0.66) { c.beginPath(); c.moveTo(x0 + 6, y0 + h * 0.3); c.lineTo(x0 + 16, y0 + h * 0.38); c.lineTo(x0 + 12, y0 + h * 0.48); c.lineTo(x0 + 26, y0 + h * 0.56); c.stroke(); }
-    if (frac < 0.33) { c.beginPath(); c.moveTo(x0 + w - 4, y0 + h * 0.65); c.lineTo(x0 + w - 16, y0 + h * 0.7); c.lineTo(x0 + w - 10, y0 + h * 0.8); c.lineTo(x0 + 8, y0 + h * 0.86); c.stroke(); }
+    if (d.lvl >= 7) { for (const yy of [y0 + 10, y0 + h - 10]) { ell(WALL_X - 2, yy, 3.5, 3.5, '#adb5bd', OUT, 1.2); ell(WALL_X + WALL_W + 2, yy, 3.5, 3.5, '#adb5bd', OUT, 1.2); } }
     if (d.shield > 0) { c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 10); rr(x0 - 6, y0 - 6, w + 12, h + 12, 10, null, '#ffe066', 5); c.globalAlpha = 1; }
   }
   c.restore();
   // HP bar (hallway side)
   const col = frac > 0.6 ? '#51cf66' : frac > 0.3 ? '#fcc419' : '#ff6b6b';
   bar(HALL_L + 12, y0 - 18, 76, 14, frac, col);
+}
+
+function cracks(c, x, y0, w, h, frac) {
+  c.strokeStyle = OUT; c.lineWidth = 1.8;
+  if (frac < 0.66) { c.beginPath(); c.moveTo(x + w * 0.2, y0 + h * 0.28); c.lineTo(x + w * 0.8, y0 + h * 0.36); c.lineTo(x + w * 0.3, y0 + h * 0.45); c.lineTo(x + w * 0.7, y0 + h * 0.52); c.stroke(); }
+  if (frac < 0.33) { c.beginPath(); c.moveTo(x + w * 0.9, y0 + h * 0.62); c.lineTo(x + w * 0.2, y0 + h * 0.7); c.lineTo(x + w * 0.75, y0 + h * 0.8); c.lineTo(x + w * 0.25, y0 + h * 0.88); c.stroke(); }
+}
+
+function debris(c, cx, y0, h, col) {
+  const R = makeRng(Math.floor(y0));
+  for (let i = 0; i < 9; i++) {
+    const side = i % 2 ? 1 : -1, x = cx + side * (14 + R() * 30), y = y0 + 10 + R() * (h - 20);
+    c.save(); c.translate(x, y); c.rotate(R() * 3);
+    rr(-7, -3, 10 + R() * 8, 5, 2, col, OUT, 1.3); c.restore();
+  }
 }
 
 export function defenseHit(kind, x, y) {
