@@ -42,6 +42,14 @@ a long open hallway on the right, with the door, window and a weak wall between 
   3.5 s every 9 s (turrets do nothing, the flashlight does x3), smashes its target for 22 every 4 s. Once inside it
   drains Courage 4x from the moment it enters and needs 10 taps. Sim (8 runs each, with all spirits): slow tappers lose on night 5,
   fast casual tappers often fall to the Bride (10) or the Warden (15), fast skilled players mostly reach 17+.
+- **One boss per boss night:** the queue holds exactly one boss (Warden or Bride, alternating). Only on an
+  **Unlucky Night** (`cfg.doubleBossChance`, default 0.00001 = 0.001%, rolled when a boss night starts) do both
+  come: the night's own boss at 60% of the queue, the other at 85%. Red warning toast, special dawn title and share
+  image with both bosses.
+- **Random day events (`cfg.dayEventChance` 0.45, from day 2, never during the tutorial):** one per day, 10-30 s in.
+  Pizza delivery (tap the box within 8 s: 15 + 5 x day coins), Deadline rush (work pays x2 for 15 s), Handyman (all
+  defenses repaired to full), Spooky omen (tonight +25% spirits, each worth x1.5 coins; badge at the hallway bottom),
+  Stray cat (tap within 8 s: a free random item, or 20 coins when the bag is full).
 - **Card album (59 cards, 12 per page with arrows and dots, fixed milestones, no random packs):** banish 10/50/200 of each spirit (Sockling 15/75/300, Rattler 3/10/30,
   Warden 2/5/15, Bride 1/3/8, plus a Holo card for the first win over each boss), build turrets to Lv 1/5/10 and helpers to Lv 1/3/5. Each Bronze/Silver/Gold
   card gives +2% (max +6%): damage vs that spirit, or power for that building. Outfits for the kid unlock at

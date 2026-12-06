@@ -40,6 +40,40 @@ export function bossKindFor(night, cfg) {
   if (!(cfg.bossEvery > 0) || night % cfg.bossEvery !== 0) return null;
   return (night / cfg.bossEvery) % 2 === 0 ? 'bride' : 'boss';
 }
+/**
+ * Bosses of a night. A boss night has exactly one boss; on a vanishingly rare "Unlucky Night"
+ * (cfg.doubleBossChance, default 0.001%) both bosses come together, the night's own boss first.
+ */
+export function nightBosses(night, cfg, rng) {
+  const bk = bossKindFor(night, cfg);
+  if (!bk) return [];
+  const p = cfg.doubleBossChance > 0 ? cfg.doubleBossChance : 0;
+  if (p > 0 && rng() < p) return [bk, bk === 'boss' ? 'bride' : 'boss'];
+  return [bk];
+}
+/** Queue positions (fraction of the night) where bosses enter. */
+export const BOSS_AT = [0.6, 0.85];
+
+/* ---------------- random day events ---------------- */
+// One small surprise on some days: tap the pizza or the cat before they leave, enjoy a work rush,
+// get free repairs, or accept a spooky omen (more spirits tonight, more coins per spirit).
+export const DAY_EVENTS = ['pizza', 'rush', 'handy', 'omen', 'cat'];
+export const DAY_EVENT = {
+  fromDay: 2, startMin: 10, startMax: 30, life: 8,
+  rushTime: 15, rushMul: 2, omenSpirits: 0.25, omenCoins: 1.5, catCoins: 20,
+};
+export function pizzaCoins(day) { return 15 + 5 * day; }
+/** Rolls the day's event: null, or { kind, at } where `at` is seconds after the day starts. */
+export function rollDayEvent(day, cfg, rng, ftue) {
+  if (ftue && day === 1) return null;
+  if (day < DAY_EVENT.fromDay) return null;
+  const chance = cfg.dayEventChance >= 0 ? cfg.dayEventChance : 0.45;
+  if (!(rng() < chance)) return null;
+  const kind = DAY_EVENTS[Math.min(DAY_EVENTS.length - 1, Math.floor(rng() * DAY_EVENTS.length))];
+  const at = DAY_EVENT.startMin + rng() * (DAY_EVENT.startMax - DAY_EVENT.startMin);
+  return { kind, at };
+}
+
 /** Sockling queue entries spawn as a little group. */
 export const SOCK_GROUP = 3;
 /** Ink Blots split into this many small blots when banished (small ones do not split). */
@@ -139,8 +173,9 @@ export const TURRET_UNLOCK = [1, 2, 3];
 export const SUPPORT_UNLOCK = [2, 4, 6];
 
 /** Builds the ordered list of spirit kinds for a night. rng() returns [0,1). */
-export function buildNightQueue(night, cfg, rng, ftue) {
-  const n = spiritCount(night, cfg, ftue);
+export function buildNightQueue(night, cfg, rng, ftue, opt) {
+  const o = opt || {};
+  const n = Math.round(spiritCount(night, cfg, ftue) * (1 + (o.extra || 0)));
   const q = [];
   for (let i = 0; i < n; i++) {
     const r = rng();
@@ -158,8 +193,10 @@ export function buildNightQueue(night, cfg, rng, ftue) {
     const ne = eliteCount(night);
     for (let e = 0; e < ne; e++) q.splice(Math.floor(q.length * (0.35 + 0.4 * e)), 0, 'rattler');
   }
-  const bk = bossKindFor(night, cfg);
-  if (bk) q.splice(Math.floor(q.length * 0.6), 0, bk);
+  // exactly one boss on a boss night (two only when the caller rolled an Unlucky Night)
+  const bosses = (o.bosses || (bossKindFor(night, cfg) ? [bossKindFor(night, cfg)] : [])).slice(0, 2);
+  const len = q.length;
+  bosses.forEach((bk, i) => q.splice(Math.min(q.length, Math.floor(len * BOSS_AT[i]) + i), 0, bk));
   return q;
 }
 

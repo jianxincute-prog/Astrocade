@@ -28,6 +28,8 @@ export const DEFAULTS = {
   defenseUpgradeBase: 30,
   defenseUpgradeGrowth: 1.3,
   bossEvery: 5,
+  dayEventChance: 0.45,
+  doubleBossChance: 0.00001,
 };
 
 export const CFG = JSON.parse(JSON.stringify(DEFAULTS));
@@ -66,6 +68,7 @@ export function showParams(lib) {
         'Turret build cost': p('turretBuildCost', 0, 200, 5),
         'Support build cost': p('supportBuildCost', 0, 300, 5),
         'Boss every N nights': p('bossEvery', 0, 10, 1),
+        'Day event chance': p('dayEventChance', 0, 1, 0.05),
       },
     });
   } catch (e) { /* host without panel */ }

@@ -44,7 +44,9 @@
     "supportUpgradeGrowth": 1.5,
     "defenseUpgradeBase": 30,
     "defenseUpgradeGrowth": 1.3,
-    "bossEvery": 5
+    "bossEvery": 5,
+    "dayEventChance": 0.45,
+    "doubleBossChance": 0.00001
   },
   "strings": {
     "en": {
@@ -241,7 +243,17 @@
       "brideDown": "The Crimson Bride is banished!",
       "shareBride": "I beat the Crimson Bride on night {n}!",
       "needBride": "Defeat the Crimson Bride",
-      "holoBride": "Proof you outlasted the Crimson Bride"
+      "holoBride": "Proof you outlasted the Crimson Bride",
+      "ev_pizza": "Pizza delivery! Tap the box!",
+      "ev_rush": "Deadline rush! Work pays x2!",
+      "ev_handy": "The handyman fixed everything!",
+      "ev_omen": "Spooky omen: more spirits, more coins tonight!",
+      "ev_cat": "A stray cat visits! Tap it!",
+      "evGone": "Too late, it is gone!",
+      "evCatGift": "The cat left you: {item}!",
+      "unlucky": "UNLUCKY NIGHT! Both bosses are coming!",
+      "unluckyDown": "You survived the Unlucky Night!",
+      "shareUnlucky": "I beat BOTH bosses on night {n} in Room 404!"
     },
     "id": {
       "title1": "ROOM 404",
@@ -437,7 +449,17 @@
       "brideDown": "Pengantin Merah berhasil diusir!",
       "shareBride": "Aku mengalahkan Pengantin Merah di malam {n}!",
       "needBride": "Kalahkan Pengantin Merah",
-      "holoBride": "Bukti kamu bertahan dari Pengantin Merah"
+      "holoBride": "Bukti kamu bertahan dari Pengantin Merah",
+      "ev_pizza": "Kiriman pizza! Ketuk kotaknya!",
+      "ev_rush": "Kejar deadline! Upah kerja x2!",
+      "ev_handy": "Tukang datang, semua diperbaiki!",
+      "ev_omen": "Firasat seram: roh lebih banyak, koin lebih banyak!",
+      "ev_cat": "Ada kucing liar! Ketuk dia!",
+      "evGone": "Terlambat, sudah pergi!",
+      "evCatGift": "Kucing memberimu: {item}!",
+      "unlucky": "MALAM SIAL! Dua bos datang sekaligus!",
+      "unluckyDown": "Kamu selamat dari Malam Sial!",
+      "shareUnlucky": "Aku kalahkan DUA bos di malam {n} di Room 404!"
     },
     "ar": {
       "title1": "الغرفة 404",
@@ -633,7 +655,17 @@
       "brideDown": "تم طرد العروس القرمزية!",
       "shareBride": "هزمت العروس القرمزية في الليلة {n}!",
       "needBride": "اهزم العروس القرمزية",
-      "holoBride": "دليل على أنك صمدت أمام العروس القرمزية"
+      "holoBride": "دليل على أنك صمدت أمام العروس القرمزية",
+      "ev_pizza": "وصلت البيتزا! المس العلبة!",
+      "ev_rush": "سباق الموعد! أجر العمل x2!",
+      "ev_handy": "أصلح العامل كل شيء!",
+      "ev_omen": "نذير مخيف: أرواح أكثر وعملات أكثر الليلة!",
+      "ev_cat": "قطة ضالة تزورك! المسها!",
+      "evGone": "فات الأوان، لقد ذهبت!",
+      "evCatGift": "تركت لك القطة: {item}!",
+      "unlucky": "ليلة النحس! الزعيمان قادمان معًا!",
+      "unluckyDown": "نجوت من ليلة النحس!",
+      "shareUnlucky": "هزمت الزعيمين معًا في الليلة {n} في Room 404!"
     },
     "es": {
       "title1": "ROOM 404",
@@ -829,7 +861,17 @@
       "brideDown": "¡La Novia Carmesí fue expulsada!",
       "shareBride": "¡Vencí a la Novia Carmesí en la noche {n}!",
       "needBride": "Vence a la Novia Carmesí",
-      "holoBride": "Prueba de que resististe a la Novia Carmesí"
+      "holoBride": "Prueba de que resististe a la Novia Carmesí",
+      "ev_pizza": "¡Pizza a domicilio! ¡Toca la caja!",
+      "ev_rush": "¡Prisa de entrega! ¡Trabajo x2!",
+      "ev_handy": "¡El conserje lo arregló todo!",
+      "ev_omen": "Presagio: ¡más espíritus y más monedas esta noche!",
+      "ev_cat": "¡Un gato callejero! ¡Tócalo!",
+      "evGone": "¡Tarde, ya se fue!",
+      "evCatGift": "El gato te dejó: {item}!",
+      "unlucky": "¡NOCHE DE MALA SUERTE! ¡Vienen los dos jefes!",
+      "unluckyDown": "¡Sobreviviste a la Noche de Mala Suerte!",
+      "shareUnlucky": "¡Vencí a LOS DOS jefes en la noche {n} de Room 404!"
     },
     "fr": {
       "title1": "ROOM 404",
@@ -1025,7 +1067,17 @@
       "brideDown": "La Mariée Pourpre est chassée !",
       "shareBride": "J’ai battu la Mariée Pourpre à la nuit {n} !",
       "needBride": "Bats la Mariée Pourpre",
-      "holoBride": "La preuve que tu as tenu face à la Mariée Pourpre"
+      "holoBride": "La preuve que tu as tenu face à la Mariée Pourpre",
+      "ev_pizza": "Livraison de pizza ! Touche la boîte !",
+      "ev_rush": "Rush du rendu ! Travail x2 !",
+      "ev_handy": "Le concierge a tout réparé !",
+      "ev_omen": "Présage : plus d’esprits et plus de pièces ce soir !",
+      "ev_cat": "Un chat errant ! Touche-le !",
+      "evGone": "Trop tard, il est parti !",
+      "evCatGift": "Le chat t’a laissé : {item} !",
+      "unlucky": "NUIT MAUDITE ! Les deux boss arrivent !",
+      "unluckyDown": "Tu as survécu à la Nuit Maudite !",
+      "shareUnlucky": "J’ai battu LES DEUX boss la nuit {n} dans Room 404 !"
     }
   },
   "persistent_storage_config": {

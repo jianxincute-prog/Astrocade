@@ -191,6 +191,7 @@ export function drawGame(dt) {
     if (pos) { c.globalAlpha = 0.6 + 0.3 * Math.sin(tt * 8); ell(pos[0], pos[1] + 10, 62, 46, null, '#ffd43b', 6); c.globalAlpha = 1; }
   }
   drawKid(r.kid.x, r.kid.y, r.kid.pose, tt, r.kid.face);
+  drawEventPickup(r, tt);
   // courage bar over the bed
   if (r.phase === 'night' || r.phase === 'sunrise' || r.courage < CFG.courageMax) {
     const f = r.courage / CFG.courageMax;
@@ -264,6 +265,32 @@ export function drawGame(dt) {
   drawToasts(dt);
 }
 
+/** Pizza box or stray cat on the floor: tap before the ring runs out. */
+function drawEventPickup(r, tt) {
+  const ev = r.ev;
+  if (!ev || r.phase !== 'day' || (ev.kind !== 'pizza' && ev.kind !== 'cat')) return;
+  const c = G.ctx, x = ev.x, y = ev.y + Math.sin(tt * 4) * 5, f = Math.max(0, ev.t / ev.max);
+  ell(x, ev.y + 40, 46, 14, 'rgba(0,0,0,.22)');
+  c.save(); c.globalAlpha = 0.85;
+  c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 8; c.beginPath(); c.arc(x, y, 66, 0, Math.PI * 2); c.stroke();
+  c.strokeStyle = f < 0.3 ? '#ff8787' : '#ffd43b'; c.beginPath(); c.arc(x, y, 66, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); c.stroke();
+  c.restore();
+  if (ev.kind === 'pizza') {
+    c.save(); c.translate(x, y); c.rotate(-0.08);
+    rr(-44, -10, 88, 40, 8, '#e8a35b', OUT, 4);          // box
+    rr(-44, -22, 88, 16, 6, '#f4c27a', OUT, 4);          // lid edge
+    c.beginPath(); c.moveTo(-18, -18); c.lineTo(22, -40); c.lineTo(26, -14); c.closePath();
+    c.fillStyle = '#ffd43b'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 3.5; c.stroke(); // slice
+    ell(6, -24, 4, 4, '#e03131'); ell(16, -20, 3.5, 3.5, '#e03131');
+    txt('PIZZA', 0, 10, 18, '#7c2d12', 'center', 80, '900');
+    c.restore();
+  } else {
+    drawTypeIcon('cat', x, y, 96, tt);
+    c.save(); c.globalAlpha = 0.6 + 0.4 * Math.sin(tt * 6); icon('heart', x + 40, y - 46, 26, '#ff8fab'); c.restore();
+  }
+  hit('evPick', x - 66, y - 66, 132, 132, () => P.pickEvent());
+}
+
 function drawParticles(dt) {
   const c = G.ctx;
   for (const p of S.particles) {
@@ -288,11 +315,14 @@ function drawFloaters(dt) {
 function drawToasts(dt) {
   S.toasts.forEach((to, i) => {
     to.t -= dt;
-    const a = Math.min(1, to.t * 2, (1.6 - to.t) * 5);
+    const a = Math.min(1, to.t * 2, ((to.d || 1.6) - to.t) * 5);
     G.ctx.globalAlpha = Math.max(0, a);
     const y = 160 + i * 62;
-    panelBg(130, y - 28, 460, 56, 28, 0.75);
-    otxt(to.text, W / 2, y, 30, to.col, 'center', 430);
+    // width follows the text (long event banners get room instead of a tiny font)
+    G.ctx.font = `bold 30px ${FONT}`;
+    const tw = Math.min(640, Math.max(460, G.ctx.measureText(to.text).width + 60));
+    panelBg(W / 2 - tw / 2, y - 28, tw, 56, 28, 0.75);
+    otxt(to.text, W / 2, y, 30, to.col, 'center', tw - 30);
   });
   G.ctx.globalAlpha = 1;
   S.toasts = S.toasts.filter((x) => x.t > 0);
@@ -320,6 +350,15 @@ function drawHUD() {
     otxt(String(P.remainingSpirits()), x + (G.rtl ? 150 - 100 : 100), 56, 36, '#e3fafc', 'center');
   }
   iconBtn('pause', MX(612, 96), 8, 'pause', () => openPause());
+  // the omen lasts for the rest of the day and tonight
+  if (r.omen && r.phase !== 'over') {
+    const ox = MX(530, 168), oy = 930;
+    panelBg(ox, oy, 168, 50, 22, 0.7);
+    icon('ghost', ox + (G.rtl ? 168 - 30 : 30), oy + 25, 34, '#d0bfff');
+    const rtl = G.rtl; G.rtl = false; // numbers read left to right in every language
+    otxt('+25% x1.5', ox + (rtl ? 168 - 102 : 102), oy + 26, 22, '#d0bfff', 'center', 120);
+    G.rtl = rtl;
+  }
 }
 
 export function openPause() {
@@ -347,6 +386,11 @@ function drawDayBar() {
     otxt(t('work'), cx + 26, cy, 50, '#fff', 'center', 250);
   }
   hit(id, 160, 1020, 400, 136, () => P.workTap());
+  if (r.ev && r.ev.kind === 'rush') {
+    const bx = MX(470, 110);
+    rr(bx, 998, 110, 52, 26, lg(0, 998, 0, 1050, ['#ff6b6b', '#e03131']), OUT, 3.5);
+    otxt('x2 ' + Math.ceil(r.ev.t) + 's', bx + 55, 1025, 26, '#fff', 'center', 96);
+  }
   if (r.gradeFx) {
     const g = r.gradeFx;
     G.ctx.globalAlpha = Math.min(1, g.t * 2);
@@ -699,9 +743,12 @@ function paintShare(kind, o) {
       otxt('#' + o.rank, 360, 470, 96, '#fff', 'center', 300, 12);
     } else if (kind === 'boss') {
       const bk = o.bossKind || 'boss';
-      c.save(); c.translate(360, 470); c.scale(2.4, 2.4);
-      drawSpirit({ kind: bk, x: 0, y: 0, r: SPIRITS[bk].r, seed: 0.3, alpha: 1, hit: 0, slow: 0, stun: 1, ward: 0 }, tt);
-      c.restore();
+      const list = bk === 'both' ? [['boss', 220], ['bride', 500]] : [[bk, 360]];
+      for (const [k, bx] of list) {
+        c.save(); c.translate(bx, 470); c.scale(list.length > 1 ? 1.9 : 2.4, list.length > 1 ? 1.9 : 2.4);
+        drawSpirit({ kind: k, x: 0, y: 0, r: SPIRITS[k].r, seed: 0.3, alpha: 1, hit: 0, slow: 0, stun: 1, ward: 0 }, tt);
+        c.restore();
+      }
       c.save(); c.translate(360, 640); c.rotate(-0.12);
       rr(-220, -46, 440, 92, 20, '#40c057', OUT, 5); otxt(t('banishedStamp'), 0, 2, 50, '#fff', 'center', 400, 8);
       c.restore();
@@ -773,9 +820,9 @@ function drawDawn(o) {
   const x = 80, y = 300 - nc * 130, w = 560, h = 640 + nc * 250;
   card(x, y, w, h, '', ['#ffd43b', '#ff922b']);
   icon('sun', W / 2, y + 44, 80);
-  const bride = o.bossKind === 'bride';
-  otxt(o.boss ? t(bride ? 'brideDown' : 'bossDown') : t('dawnTitle'), W / 2, y + 150, 40, '#ff922b', 'center', w - 60);
-  if (o.boss) shareBtn('dawnShare', MX(x + w - 100, 80), y + 4, 'boss', () => ({ bossKind: o.bossKind, head: t(bride ? 'shareBride' : 'shareBoss', { n: o.night }), sub: t('shareBanished', { n: o.banished }) }), 80);
+  const bride = o.bossKind === 'bride', both = o.bossKind === 'both';
+  otxt(o.boss ? t(both ? 'unluckyDown' : bride ? 'brideDown' : 'bossDown') : t('dawnTitle'), W / 2, y + 150, 40, both ? '#e03131' : '#ff922b', 'center', w - 60);
+  if (o.boss) shareBtn('dawnShare', MX(x + w - 100, 80), y + 4, 'boss', () => ({ bossKind: o.bossKind, head: t(both ? 'shareUnlucky' : bride ? 'shareBride' : 'shareBoss', { n: o.night }), sub: t('shareBanished', { n: o.banished }) }), 80);
   const rows = [['moon', t('dawnSurvived', { n: o.night }), ''], ['ghost', t('dawnBanished'), String(o.banished)], ['coin', t('dawnCoins'), '+' + o.coins]];
   rows.forEach(([ic, label, val], i) => {
     const ry = y + 220 + i * 92;

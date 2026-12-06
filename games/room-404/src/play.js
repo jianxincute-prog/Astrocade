@@ -11,6 +11,7 @@ import {
   TURRET_RUN_UNLOCK, turretTypeUnlocked, turretsNewlyUnlocked,
   INTERN_MAX, INTERN_HIRE, internRate, internUpgradeCost, internSlotsOpen, INTERN_UNLOCK_RUNS, BOSS, bossHp,
   isBossKind, bossKindFor, SOCK_GROUP, BLOT_SPLIT, ELITE, BRIDE,
+  nightBosses, rollDayEvent, DAY_EVENT, pizzaCoins, ITEM_TYPES,
 } from './logic/rules.js';
 import { DEF_GEOM, ROOM_R, HALL_L, TURRET_POS, SUPPORT_POS, INTERN_POS, DESK_SPOT, BED_SPOT, IDLE_SPOT, SPAWN_Y } from './scene.js';
 import { persist } from './persist.js';
@@ -83,6 +84,9 @@ function startDay() {
   r.battery = 100; r.selItem = null; r.panel = null; r.flashFx = null;
   r.spirits.length = 0; r.projectiles.length = 0; r.pulses.length = 0; r.zaps.length = 0; r.pillows.length = 0; r.salt.length = 0;
   for (const k of DEFENSES) { const d = r.defs[k]; d.flash = 0; d.shield = 0; }
+  // random day event: rolled now, it shows up a little into the day
+  r.ev = null; r.omen = false; r.evClock = 0; r.unlucky = false;
+  r.evPlan = r.tut ? null : rollDayEvent(r.day, CFG, rng, r.ftue);
   r.dawnSnap = snapshot(r);
   S.save.run = r.dawnSnap;
   persist();
@@ -100,11 +104,16 @@ export function startNight(early) {
   }
   r.phase = 'night'; r.panel = null; r.working = false;
   r.kid.tx = IDLE_SPOT[0]; r.kid.ty = IDLE_SPOT[1];
-  r.queue = buildNightQueue(r.day, CFG, rng, r.ftue);
+  r.ev = null; r.evPlan = null;
+  // one boss on a boss night; both only on a (0.001%) Unlucky Night
+  const bosses = nightBosses(r.day, CFG, rng);
+  r.unlucky = bosses.length > 1;
+  r.queue = buildNightQueue(r.day, CFG, rng, r.ftue, { bosses, extra: r.omen ? DAY_EVENT.omenSpirits : 0 });
   r.spawnT = 1.2; r.earned = 0; r.banishedNight = 0;
   if (r.tut) r.tutN = 'wait';
   playMusic('night'); SFX.night();
   toast(t('night', { n: r.day }), '#b197fc');
+  if (r.unlucky) { toast(t('unlucky'), '#ff6b6b', 3.2); SFX.bride(); S.shake = 0.6; hap('error'); }
   hap('warning');
 }
 
@@ -116,8 +125,8 @@ function endNight() {
   S.save.bestNights = Math.max(S.save.bestNights, r.day);
   S.save.run = { ...snapshot(r), day: r.day + 1, courage: CFG.courageMax };
   persist();
-  const bossKind = bossKindFor(r.day, CFG);
-  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0), boss: !!bossKind, bossKind };
+  const bossKind = r.unlucky ? 'both' : bossKindFor(r.day, CFG);
+  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0), boss: !!bossKind, bossKind, unlucky: !!r.unlucky };
   SFX.dawn(); hap('success');
 }
 
@@ -168,7 +177,7 @@ export function abandonToMenu() {
 }
 
 /* ---------------- helpers ---------------- */
-export function toast(text, col) { S.toasts.push({ text, col: col || '#fff', t: 1.6 }); if (S.toasts.length > 3) S.toasts.shift(); }
+export function toast(text, col, dur) { S.toasts.push({ text, col: col || '#fff', t: dur || 1.6, d: dur || 1.6 }); if (S.toasts.length > 3) S.toasts.shift(); }
 export function floater(x, y, text, col, size) { S.floaters.push({ x, y, text, col: col || '#fff', t: 1, size: size || 30 }); if (S.floaters.length > 24) S.floaters.shift(); }
 export function burst(x, y, col, n, spd) {
   const room = S.maxParticles - S.particles.length;
@@ -199,6 +208,72 @@ function pay(cost) {
   r.coins -= cost; return true;
 }
 
+/* ---------------- random day events ---------------- */
+// spots on the room floor clear of the build slots
+const EV_SPOTS = [[196, 540], [180, 690], [206, 380]];
+function dayEventTick(dt) {
+  const r = S.run;
+  r.evClock += dt;
+  if (r.evPlan && r.evClock >= r.evPlan.at && r.dayT > 4) { const k = r.evPlan.kind; r.evPlan = null; startDayEvent(k); }
+  const ev = r.ev;
+  if (!ev || ev.t == null) return;
+  ev.t -= dt;
+  if (ev.t > 0) return;
+  if (ev.kind === 'pizza' || ev.kind === 'cat') { burst(ev.x, ev.y, '#e5dbff', 8, 120); toast(t('evGone'), '#e5dbff'); }
+  r.ev = null;
+}
+
+export function startDayEvent(kind) {
+  const r = S.run;
+  if (!r || r.phase !== 'day') return;
+  const spot = EV_SPOTS[Math.floor(rng() * EV_SPOTS.length)];
+  if (kind === 'pizza' || kind === 'cat') {
+    r.ev = { kind, t: DAY_EVENT.life, max: DAY_EVENT.life, x: spot[0], y: spot[1] };
+    burst(spot[0], spot[1], '#fff3bf', 10, 160); SFX.coin();
+  } else if (kind === 'rush') {
+    r.ev = { kind, t: DAY_EVENT.rushTime, max: DAY_EVENT.rushTime };
+    SFX.perfect();
+  } else if (kind === 'handy') {
+    for (const k of DEFENSES) {
+      const d = r.defs[k], g = DEF_GEOM[k];
+      d.hp = defenseMaxHp(k, d.lvl); d.broken = false;
+      burst(HALL_L - 10, (g.y0 + g.y1) / 2, '#69db7c', 8, 160);
+    }
+    r.ev = { kind, t: 2.5, max: 2.5 };
+    SFX.repair();
+  } else if (kind === 'omen') {
+    r.omen = true;
+    r.ev = { kind, t: 2.5, max: 2.5 };
+    SFX.night();
+  } else return;
+  toast(t('ev_' + kind), kind === 'omen' ? '#d0bfff' : '#8ce99a', 3);
+  hap('tap');
+}
+
+/** Tap on the pizza box or the stray cat. */
+export function pickEvent() {
+  const r = S.run;
+  const ev = r && r.ev;
+  if (!ev || r.phase !== 'day' || (ev.kind !== 'pizza' && ev.kind !== 'cat')) return;
+  r.ev = null;
+  if (ev.kind === 'pizza') {
+    const g = pizzaCoins(r.day);
+    r.coins += g;
+    floater(ev.x, ev.y - 60, '+' + g, '#ffd43b', 40);
+    burst(ev.x, ev.y, '#ffd43b', 14, 220); SFX.coin();
+  } else if (r.items.length < ITEM_MAX) {
+    const it = ITEM_TYPES[Math.floor(rng() * ITEM_TYPES.length)];
+    r.items.push(it);
+    toast(t('evCatGift', { item: t('i_' + it) }), '#8ce99a');
+    burst(ev.x, ev.y, '#ffc078', 12, 200); SFX.coin();
+  } else {
+    r.coins += DAY_EVENT.catCoins;
+    floater(ev.x, ev.y - 60, '+' + DAY_EVENT.catCoins, '#ffd43b', 40);
+    burst(ev.x, ev.y, '#ffd43b', 12, 200); SFX.coin();
+  }
+  hap('success');
+}
+
 /* ---------------- day actions ---------------- */
 export function workTap() {
   const r = S.run;
@@ -214,7 +289,7 @@ export function workTap() {
   const grade = workGrade(ringR, RING_TARGET);
   r.ringP = 0;
   if (grade === 'miss') { r.combo = 0; SFX.miss(); r.gradeFx = { g: 'miss', t: 0.7 }; return; }
-  const gain = workPay(grade, r.combo, CFG, supportVal('cat'));
+  const gain = Math.round(workPay(grade, r.combo, CFG, supportVal('cat')) * (r.ev && r.ev.kind === 'rush' ? DAY_EVENT.rushMul : 1));
   r.combo += 1; r.workHits += 1;
   r.coins += gain;
   r.gradeFx = { g: grade, t: 0.7 };
@@ -480,7 +555,7 @@ function spawnSpirit(kind, at, opt) {
   const hp = isBossKind(kind) ? bossHp(r.day, CFG, kind) : base.hp * hpMult(r.day, CFG) * (r.ftue && r.day === 1 ? 0.8 : 1) * (small ? 0.35 : 1);
   const s = {
     kind, target, ty, hp, maxHp: hp, r: small ? 18 : base.r, speed: base.speed * CFG.spiritSpeedMul * (r.ftue && r.day === 1 ? 0.75 : 1) * (small ? 1.4 : 1),
-    dps: base.dps * (small ? 0.5 : 1), coins: small ? 2 : base.coins, x: 0, y: 0, state: 'approach', seed: rng(), hit: 0, slow: 0, slowNow: 0, stun: 0,
+    dps: base.dps * (small ? 0.5 : 1), coins: Math.round((small ? 2 : base.coins) * (r.omen ? DAY_EVENT.omenCoins : 1)), x: 0, y: 0, state: 'approach', seed: rng(), hit: 0, slow: 0, slowNow: 0, stun: 0,
     ax: 450 + rng() * 150, reachedA: false, inside: false, taps: 0, hitSfx: 0, alpha: 0, dead: false, small,
   };
   if (at) { s.x = at[0] + (o.dx || 0) + (rng() - 0.5) * 40; s.y = at[1] + (o.dy || 0) + (rng() - 0.5) * 40; s.alpha = 1; }
@@ -866,6 +941,7 @@ export function updateRun(dt) {
           floater(INTERN_POS[i][0], INTERN_POS[i][1] - 74, '+' + g, '#ffd43b', 24);
         }
       });
+      if (!r.tut) dayEventTick(dt);
       if (r.working && kidAtDesk()) {
         r.ringP += dt / CFG.workBeat;
         if (r.ringP >= 1) { r.ringP = 0; r.combo = 0; }
