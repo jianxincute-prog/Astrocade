@@ -386,86 +386,199 @@ export function drawLevelStars(x, y, lvl, max) {
 }
 
 /* ---------------- character ---------------- */
+/* ---------------- player character ----------------
+   Drawn as one connected silhouette: every limb is a jointed polyline with round joins, and each
+   layer is outlined first and filled after, so shoulders, hips and the neck blend into the body
+   with no seams. Cel shading (shadow side + rim light) and a waving headband give it a hero look. */
+const KID = {
+  skin: '#ffd2a8', skinSh: '#f0aa7c', hair: '#3d2416', hairHi: '#7a4a2a',
+  jacket: '#22a37f', jacketSh: '#147259', jacketHi: '#5fe0b8', accent: '#ff922b',
+  pants: '#2c3a6e', pantsSh: '#1d2750', shoe: '#f8f9fa', sole: '#ff6b35', belt: '#4a3222',
+};
+const OL = 5.5; // outline thickness
+
+function limbPath(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); }
+function limbOutline(c, pts, w) { limbPath(c, pts); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = OUT; c.lineWidth = w + OL; c.stroke(); }
+function limbFill(c, pts, w, col, sh) {
+  limbPath(c, pts); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = col; c.lineWidth = w; c.stroke();
+  if (sh) { c.save(); c.translate(-w * 0.22, 0); limbPath(c, pts); c.strokeStyle = sh; c.lineWidth = w * 0.4; c.stroke(); c.restore(); }
+}
+function torsoPath(c) {
+  c.beginPath(); c.moveTo(-13, -27); c.quadraticCurveTo(0, -30, 13, -27); c.quadraticCurveTo(20, -25, 19.5, -16);
+  c.lineTo(14, 4); c.quadraticCurveTo(13, 8.5, 9, 8.5); c.lineTo(-9, 8.5); c.quadraticCurveTo(-13, 8.5, -14, 4);
+  c.lineTo(-19.5, -16); c.quadraticCurveTo(-20, -25, -13, -27); c.closePath();
+}
+function headPath(c) {
+  c.beginPath(); c.moveTo(-17, -45); c.bezierCurveTo(-17.5, -66, 17.5, -66, 17, -45);
+  c.bezierCurveTo(17, -34, 9, -27, 0, -26.5); c.bezierCurveTo(-9, -27, -17, -34, -17, -45); c.closePath();
+}
+function hairPath(c, t) {
+  const fl = Math.sin(t * 2.2) * 0.8;
+  c.beginPath(); c.moveTo(-18.5, -43);
+  c.bezierCurveTo(-22, -62, -6, -72, 6, -69); c.quadraticCurveTo(16, -71, 21 + fl, -64); c.quadraticCurveTo(17, -64, 16, -62);
+  c.bezierCurveTo(20, -58, 20, -50, 18.5, -43);
+  c.lineTo(15, -49); c.lineTo(12, -45); c.lineTo(9, -52); c.lineTo(4, -47); c.lineTo(0, -54); c.lineTo(-5, -48); c.lineTo(-10, -53); c.lineTo(-13, -46);
+  c.closePath();
+}
+/** Pose -> joint positions (shoulder, elbow, hand for each arm; hip, knee, ankle for each leg). */
+function kidRig(pose, t, night) {
+  const R = { back: null, front: null, legB: null, legF: null, crouch: 0, torch: null };
+  if (pose === 'walk') {
+    const s = Math.sin(t * 12);
+    R.legB = [[-6, 6], [-7 - s * 5, 19], [-7 - s * 8, 31]]; R.legF = [[6, 6], [7 + s * 5, 19], [7 + s * 8, 31]];
+    R.back = [[-17, -21], [-21 + s * 4, -8], [-19 + s * 8, 4]]; R.front = [[17, -21], [21 - s * 4, -8], [19 - s * 8, 4]];
+  } else if (pose === 'work') {
+    const a = Math.sin(t * 22) * 2.5;
+    R.legB = [[-6, 6], [-8, 19], [-9, 31]]; R.legF = [[6, 6], [8, 19], [9, 31]];
+    R.back = [[-17, -21], [-17, -8], [-7, -12 + a]]; R.front = [[17, -21], [17, -8], [7, -12 - a]];
+  } else if (pose === 'scared') {
+    // alert stance: knees bent, flashlight raised toward the hallway, other hand braced on the arm
+    R.crouch = 4;
+    R.legB = [[-6, 6], [-12, 17], [-10, 31]]; R.legF = [[6, 6], [13, 17], [11, 31]];
+    R.front = [[17, -21], [25, -14], [31, -17]]; R.back = [[-17, -21], [-23, -9], [-13, -8]];
+    R.torch = R.front[2];
+  } else {
+    // heroic idle: feet apart, back fist on the hip; front hand holds the flashlight at night
+    R.legB = [[-6, 6], [-9, 19], [-11, 31]]; R.legF = [[6, 6], [9, 19], [11, 31]];
+    R.back = [[-17, -21], [-27, -10], [-14, 1]];
+    R.front = night ? [[17, -21], [24, -9], [28, -3]] : [[17, -21], [27, -10], [14, 1]];
+    if (night) R.torch = R.front[2];
+  }
+  return R;
+}
+
 /** pose: idle | walk | work | hide | scared. At night the kid holds a flashlight. */
 export function drawKid(x, y, pose, t, face) {
   const c = G.ctx;
   if (pose === 'hide') {
-    // a trembling lump under the blanket, hair tuft and two eyes peeking out
+    // a trembling lump under the blanket, hair tuft, headband and two eyes peeking out
     const bob = Math.sin(t * 9) * 2, bx = BED.x + 138, by = BED.y + 70 + bob;
     ell(bx + 4, by + 30, 46, 10, 'rgba(0,0,0,.18)');
     ell(bx, by, 46, 40, lg(0, by - 40, 0, by + 40, ['#748ffc', '#3b5bdb']), OUT, 3);
     c.fillStyle = 'rgba(255,255,255,.16)'; for (let i = -30; i < 40; i += 18) c.fillRect(bx + i, by - 32, 6, 60);
-    ell(bx - 30, by - 8, 18, 14, '#5a3420', OUT, 2.5);
+    ell(bx - 30, by - 8, 18, 14, KID.hair, OUT, 2.5);
+    rr(bx - 47, by - 2, 34, 6, 3, KID.accent, OUT, 1.5);
     for (const ex of [-36, -24]) { ell(bx + ex, by - 8, 5.5, 6.5, '#fff', OUT, 1.5); ell(bx + ex + 1, by - 7, 2.2, 2.8, OUT); ell(bx + ex, by - 9, 1, 1, '#fff'); }
     return;
   }
-  const night = G.night;
-  const bob = pose === 'walk' ? Math.abs(Math.sin(t * 12)) * 4 : pose === 'scared' ? Math.sin(t * 40) * 1.5 : Math.sin(t * 3) * 1.2;
-  const sx = pose === 'scared' ? Math.sin(t * 50) * 2 : 0;
+  const night = !!G.night;
+  const dir = face < 0 ? -1 : 1;
+  const bob = pose === 'walk' ? Math.abs(Math.sin(t * 12)) * 3 : pose === 'scared' ? Math.sin(t * 40) * 1 : Math.sin(t * 2.4) * 1.2;
+  const sx = pose === 'scared' ? Math.sin(t * 50) * 1.2 : 0;
+  const R = kidRig(pose, t, night);
   c.save(); c.translate(x + sx, y - bob);
-  ell(0, 35 + bob, 22, 7, 'rgba(20,10,30,.22)');
-  // legs + sneakers
-  const sw = pose === 'walk' ? Math.sin(t * 12) * 7 : 0;
-  rr(-11 + sw, 10, 10, 20, 4, lg(0, 10, 0, 30, ['#4c5d99', '#334075']), OUT, 2);
-  rr(1 - sw, 10, 10, 20, 4, lg(0, 10, 0, 30, ['#4c5d99', '#334075']), OUT, 2);
-  rr(-15 + sw, 26, 16, 9, 4.5, '#f8f9fa', OUT, 2); rr(-1 - sw, 26, 16, 9, 4.5, '#f8f9fa', OUT, 2);
-  c.fillStyle = '#ff6b6b'; c.fillRect(-14 + sw, 31.5, 14, 2); c.fillRect(0 - sw, 31.5, 14, 2);
-  // hoodie (hood behind the neck, body, pocket, drawstrings)
-  ell(0, -15, 16, 7, '#0ca678', OUT, 2);
-  rr(-17, -16, 34, 30, 12, lg(0, -16, 0, 14, ['#38d9a9', '#099268']), OUT, 2.5);
-  rr(-11, 1, 22, 9, 4, 'rgba(0,40,30,.16)');
-  c.strokeStyle = 'rgba(0,40,30,.35)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-11, 1); c.lineTo(11, 1); c.stroke();
-  c.strokeStyle = '#f1f3f5'; c.lineWidth = 2; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(-4, -13); c.lineTo(-5, -4); c.moveTo(4, -13); c.lineTo(5, -4); c.stroke();
-  rr(-13, -14, 6, 10, 3, 'rgba(255,255,255,.18)');
-  // arms (sleeves + hands); right hand holds the flashlight at night
-  const arm = pose === 'work' ? Math.sin(t * 22) * 4 : pose === 'scared' ? -8 : 0;
-  rr(-25, -12 + arm, 10, 20, 5, '#20c997', OUT, 2); ell(-20, 9 + arm, 5, 5, '#ffd6ad', OUT, 1.5);
-  rr(15, -12 - arm, 10, 20, 5, '#20c997', OUT, 2); ell(20, 9 - arm, 5, 5, '#ffd6ad', OUT, 1.5);
-  if (night && pose !== 'work') {
-    const fy = 4 - arm, dir = face < 0 ? -1 : 1;
-    if (G.glow) {
-      c.save(); c.globalCompositeOperation = 'lighter';
-      const g = c.createRadialGradient(22 + dir * 10, fy, 2, 22 + dir * 60, fy - 6, 70);
-      g.addColorStop(0, 'rgba(255,245,200,.35)'); g.addColorStop(1, 'rgba(255,245,200,0)');
-      c.fillStyle = g; c.beginPath(); c.moveTo(22 + dir * 8, fy - 3); c.lineTo(22 + dir * 90, fy - 34); c.lineTo(22 + dir * 90, fy + 22); c.closePath(); c.fill();
-      c.restore();
-    }
-    c.save(); c.translate(21, fy); c.rotate(dir > 0 ? -0.15 : Math.PI + 0.15);
-    rr(-4, -4, 16, 8, 3, '#495057', OUT, 1.8); rr(10, -5.5, 5, 11, 2, '#ffe066', OUT, 1.5);
+  ell(0, 35 + bob, 24, 7, 'rgba(20,10,30,.25)');
+  c.save(); c.scale(dir, 1); // mirror the whole rig when facing left
+  c.translate(0, R.crouch);
+
+  // headband tails flowing behind the head (drawn first, behind everything)
+  const wv = Math.sin(t * 6);
+  c.save(); c.translate(-15, -52);
+  for (const [len, off] of [[15, 0], [11, 4]]) {
+    c.beginPath(); c.moveTo(0, off * 0.4); c.quadraticCurveTo(-len * 0.5, off + wv * 3, -len, off + 4 + wv * 5);
+    c.strokeStyle = OUT; c.lineWidth = 4.5 + OL - 2; c.lineCap = 'round'; c.stroke(); c.strokeStyle = KID.accent; c.lineWidth = 4.5; c.stroke();
+  }
+  c.restore();
+
+  // layer A: back arm + back leg
+  limbOutline(c, R.legB, 10.5); limbOutline(c, R.back, 9);
+  limbFill(c, R.legB, 10.5, KID.pantsSh); limbFill(c, R.back, 9, KID.jacketSh);
+  shoe(c, R.legB[2], true); hand(c, R.back[2], true);
+
+  // layer B: front leg + torso + collar merge into one silhouette
+  limbOutline(c, R.legF, 10.5);
+  torsoPath(c); c.strokeStyle = OUT; c.lineWidth = OL; c.lineJoin = 'round'; c.stroke();
+  ell(0, -27, 12, 5, null, OUT, OL);
+  limbFill(c, R.legF, 10.5, KID.pants, KID.pantsSh);
+  torsoPath(c); c.fillStyle = lg(-20, 0, 20, 0, [KID.jacketSh, KID.jacket, KID.jacket, KID.jacketHi]); c.fill();
+  c.save(); torsoPath(c); c.clip();
+  c.fillStyle = 'rgba(10,50,40,.28)'; c.fillRect(-22, -30, 9, 40);           // shadow side
+  c.fillStyle = KID.accent; c.fillRect(-20, -25, 40, 3.5);                   // shoulder stripe
+  c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(-20, -21.5, 40, 1.5);
+  rr(-14, 0, 28, 8.5, 2, KID.belt); rr(-3.5, 1, 7, 6.5, 1.5, '#ffd43b', OUT, 1.2); // belt + buckle
+  c.strokeStyle = 'rgba(0,40,30,.45)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(0, -24); c.lineTo(0, 0); c.stroke(); // zip
+  c.restore();
+  // rim light (cool at night, warm by day) on the lit side
+  c.save(); torsoPath(c); c.clip(); c.strokeStyle = night ? 'rgba(160,200,255,.45)' : 'rgba(255,255,255,.35)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(18, -22); c.lineTo(13, 5); c.stroke(); c.restore();
+  ell(0, -27, 12, 5, KID.jacketSh); ell(0, -26, 8, 3, 'rgba(0,0,0,.2)');    // hood collar
+  // chest badge
+  c.save(); c.translate(-8, -14); star(0, 0, 4.5, '#ffd43b'); c.restore();
+  shoe(c, R.legF[2], false);
+
+  // layer C: front arm (its outline is skipped at the shoulder so the sleeve grows out of the body)
+  c.save(); c.beginPath(); c.rect(-60, -90, 120, 160); c.arc(R.front[0][0], R.front[0][1], 8, 0, Math.PI * 2, true); c.clip('evenodd');
+  limbOutline(c, R.front, 9); c.restore();
+  limbFill(c, R.front, 9, KID.jacket, KID.jacketSh);
+  if (R.torch) flashlight(c, R.torch, night, pose === 'scared');
+  hand(c, R.front[2], false);
+
+  // layer D: neck, head, face, hair, headband
+  rr(-4.5, -31, 9, 7, 3, KID.skinSh);
+  headPath(c); c.strokeStyle = OUT; c.lineWidth = OL - 1.5; c.stroke();
+  ell(-17, -44, 4, 5, KID.skinSh, OUT, 2); ell(17, -44, 4, 5, KID.skin, OUT, 2); ell(17, -44, 1.8, 2.5, KID.skinSh);
+  headPath(c); c.fillStyle = lg(-17, 0, 17, 0, [KID.skinSh, KID.skin, KID.skin]); c.fill();
+  c.save(); headPath(c); c.clip(); ell(0, -62, 22, 10, 'rgba(120,60,30,.18)'); c.restore(); // hair shadow on forehead
+  c.save(); headPath(c); c.clip(); c.strokeStyle = night ? 'rgba(160,200,255,.55)' : 'rgba(255,240,200,.5)'; c.lineWidth = 3; c.beginPath(); c.arc(-2, -45, 18, -0.9, 0.6); c.stroke(); c.restore();
+  drawKidFace(c, pose, t);
+  hairPath(c, t); c.fillStyle = lg(0, -72, 0, -43, [KID.hairHi, KID.hair]); c.fill(); c.strokeStyle = OUT; c.lineWidth = OL - 2.5; c.lineJoin = 'round'; c.stroke();
+  c.beginPath(); c.moveTo(-8, -64); c.quadraticCurveTo(2, -69, 12, -65); c.strokeStyle = 'rgba(255,220,180,.4)'; c.lineWidth = 2.5; c.stroke(); // hair shine
+  // headband across the forehead
+  c.beginPath(); c.moveTo(-17.5, -55); c.quadraticCurveTo(0, -60.5, 17.5, -55); c.lineTo(17.2, -50.5); c.quadraticCurveTo(0, -56, -17.2, -50.5); c.closePath();
+  c.fillStyle = KID.accent; c.fill(); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-10, -57.2, 14, 1.4);
+
+  c.restore(); // mirror
+  if (pose === 'scared') ell(dir * 19, -58 + R.crouch, 2.6, 3.8, '#a5d8ff', OUT, 1); // sweat drop
+  c.restore();
+}
+
+function shoe(c, p, back) {
+  const [x, y] = p;
+  c.save(); c.translate(x, y);
+  rr(-6, -2, 15, 9, 4.5, back ? '#dee2e6' : KID.shoe, OUT, 2.2);
+  c.fillStyle = KID.sole; c.fillRect(-5, 4.2, 13, 1.8);
+  c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(-1, -1, 1.5, 4);
+  c.restore();
+}
+function hand(c, p, back) { ell(p[0], p[1], 4.8, 4.8, back ? KID.skinSh : KID.skin, OUT, 2); }
+
+function flashlight(c, p, night, raised) {
+  const [hx, hy] = p, ang = raised ? -0.15 : 0.15;
+  if (night && G.glow) {
+    c.save(); c.globalCompositeOperation = 'lighter'; c.translate(hx, hy); c.rotate(ang);
+    const g = c.createLinearGradient(10, 0, 110, 0);
+    g.addColorStop(0, 'rgba(255,246,205,.45)'); g.addColorStop(1, 'rgba(255,246,205,0)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(12, -3); c.lineTo(110, -30); c.lineTo(110, 30); c.lineTo(12, 3); c.closePath(); c.fill();
     c.restore();
   }
-  // head
-  ell(-20, -32, 4.5, 5.5, '#ffcfa0', OUT, 2); ell(20, -32, 4.5, 5.5, '#ffcfa0', OUT, 2);
-  ell(0, -34, 21, 19.5, lg(0, -54, 0, -14, ['#ffe6cc', '#ffcc99']), OUT, 2.5);
-  // hair: rounded cap with a spiky fringe and a top curl
-  c.beginPath(); c.moveTo(-21.5, -33);
-  c.bezierCurveTo(-24, -60, 24, -60, 21.5, -33);
-  c.lineTo(16, -42); c.lineTo(11, -38); c.lineTo(5, -44); c.lineTo(-1, -39); c.lineTo(-7, -45); c.lineTo(-13, -40); c.lineTo(-17, -43);
-  c.closePath(); c.fillStyle = lg(0, -58, 0, -33, ['#7a4a2a', '#4a2a17']); c.fill(); c.strokeStyle = OUT; c.lineWidth = 2.5; c.stroke();
-  c.beginPath(); c.moveTo(-2, -52); c.quadraticCurveTo(4, -64, 11, -57); c.strokeStyle = OUT; c.lineWidth = 5; c.stroke(); c.strokeStyle = '#6b4226'; c.lineWidth = 2.5; c.stroke();
-  c.beginPath(); c.arc(-6, -46, 9, Math.PI * 1.1, Math.PI * 1.5); c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 2.5; c.stroke();
-  // face
-  const ex = (face || 0) * 2.5;
-  c.strokeStyle = OUT; c.lineWidth = 2; c.lineCap = 'round';
-  if (pose === 'scared') {
-    for (const sd of [-1, 1]) {
-      ell(sd * 8, -30, 5.5, 6.5, '#fff', OUT, 1.6); ell(sd * 8 + ex, -29, 2, 2.4, OUT); ell(sd * 8 + ex - 0.8, -30, 0.8, 0.8, '#fff');
-      c.beginPath(); c.moveTo(sd * 4.5, -41.5); c.lineTo(sd * 11, -39); c.strokeStyle = '#4a2a17'; c.lineWidth = 2.6; c.stroke();
-    }
-    c.strokeStyle = OUT; c.lineWidth = 2;
-    ell(0, -20, 3.2, 4.2, '#7a2e2e', OUT, 1.5);
-    ell(16, -40, 2.4, 3.6, '#a5d8ff', OUT, 1); // sweat drop
-  } else {
-    for (const sd of [-1, 1]) {
-      ell(sd * 8, -30, 4.6, 5.4, '#fff', OUT, 1.5); ell(sd * 8 + ex, -29.5, 2.7, 3.2, '#3b2a1e'); ell(sd * 8 + ex - 1, -31, 1.1, 1.1, '#fff');
-      c.beginPath(); c.moveTo(sd * 5.5, -38.5); c.lineTo(sd * 10.5, -38); c.strokeStyle = '#4a2a17'; c.lineWidth = 2.6; c.stroke();
-    }
-    c.strokeStyle = OUT; c.lineWidth = 2;
-    c.beginPath();
-    if (pose === 'work') { c.moveTo(-3, -21); c.lineTo(3, -21); } else c.arc(ex * 0.5, -23, 4.5, 0.25, Math.PI - 0.25);
-    c.stroke();
-  }
-  ell(-13, -23, 3.6, 2.2, 'rgba(255,110,110,.4)'); ell(13, -23, 3.6, 2.2, 'rgba(255,110,110,.4)');
+  c.save(); c.translate(hx, hy); c.rotate(ang);
+  rr(-5, -3.5, 15, 7, 2.5, '#495057', OUT, 1.8);
+  rr(9, -5, 6, 10, 2, '#adb5bd', OUT, 1.6);
+  ell(14.5, 0, 1.6, 3.6, night ? '#fff9db' : '#e9ecef');
   c.restore();
+}
+
+function drawKidFace(c, pose, t) {
+  c.lineCap = 'round';
+  const blink = (t % 4.2) > 4.05;
+  const eye = (ex, big) => {
+    if (blink && pose !== 'scared') { c.beginPath(); c.moveTo(ex - 4, -41); c.lineTo(ex + 4, -41); c.strokeStyle = OUT; c.lineWidth = 2; c.stroke(); return; }
+    const w = big ? 5.2 : 4.6, h = big ? 6.6 : 5.8;
+    ell(ex, -41, w, h, '#fff', OUT, 1.6);
+    ell(ex + 0.6, -40.2, w * 0.7, h * 0.72, '#8a5a2b'); ell(ex + 0.6, -40.2, w * 0.38, h * 0.42, '#2b1a10');
+    ell(ex - 0.8, -42.6, 1.4, 1.4, '#fff'); ell(ex + 1.8, -38.8, 0.7, 0.7, '#fff');
+  };
+  const scared = pose === 'scared';
+  eye(-7.5, scared); eye(7.5, scared);
+  // brows: determined (angled down toward the nose), raised when alert
+  c.strokeStyle = KID.hair; c.lineWidth = 2.8;
+  if (scared) { c.beginPath(); c.moveTo(-11, -49.5); c.lineTo(-4, -50.5); c.moveTo(11, -49.5); c.lineTo(4, -50.5); c.stroke(); }
+  else { c.beginPath(); c.moveTo(-11.5, -49.5); c.lineTo(-4, -47.5); c.moveTo(11.5, -49.5); c.lineTo(4, -47.5); c.stroke(); }
+  // nose + mouth
+  c.strokeStyle = 'rgba(160,80,40,.6)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0.5, -37); c.lineTo(-0.5, -34.5); c.stroke();
+  c.strokeStyle = OUT; c.lineWidth = 2;
+  if (scared) { c.beginPath(); c.moveTo(-4, -30.5); c.quadraticCurveTo(0, -32.5, 4, -30.5); c.stroke(); }
+  else if (pose === 'work') { c.beginPath(); c.moveTo(-3, -31); c.lineTo(3, -31.5); c.stroke(); }
+  else { c.beginPath(); c.moveTo(-4.5, -31.5); c.quadraticCurveTo(0.5, -28, 5.5, -32.5); c.stroke(); } // confident smirk
+  ell(-11.5, -35, 3, 1.8, 'rgba(255,110,110,.32)'); ell(11.5, -35, 3, 1.8, 'rgba(255,110,110,.32)');
 }
