@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES } from "../src/logic.js";
+import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS } from "../src/logic.js";
 import { readConfig, PARAMS } from "../src/config.js";
 
 const cfg = readConfig({});
@@ -120,7 +120,7 @@ test("coins pop, pay full when tapped, half when left alone", () => {
   let event = null;
   for (let i = 0; i < 121 && !event; i++) event = roomCoinStep(room, 0.1, cfg);
   assert.equal(event.kind, "pop");
-  assert.equal(event.value, coinValue(10, 0.25));
+  assert.equal(event.value, coinValue(10 * moodCoinFactor(room.tenant.mood), 0.25));
   assert.equal(collectCoin(room), 3);
   assert.equal(collectCoin(room), 0);
   for (let i = 0; i < 121; i++) roomCoinStep(room, 0.1, cfg);
@@ -143,4 +143,74 @@ test("locked rooms get pricier floor by floor; open rooms cost nothing", () => {
   const rooms = startingRooms();
   assert.deepEqual(rooms.filter((r) => !r.open).map((r) => roomUnlockCost(r, cfg)), [30, 60, 90, 120]);
   assert.deepEqual(rooms.filter((r) => r.open).map((r) => r.id), [0, 1]);
+});
+
+const fixedRng = (value) => () => value;
+
+test("a wish met lets the tenant accept higher rent", () => {
+  const room = startingRooms()[0];
+  moveIn(firstTenant(), room, cfg); // budget 12, wish cozy (the bed)
+  assert.equal(rentLimit(room.tenant, room, cfg), 18);
+  placeFurniture(room, 1, "tv", 99, cfg); // rent 16
+  assert.equal(rentTooHigh(room, cfg), false);
+  placeFurniture(room, 2, "bookshelf", 99, cfg); // rent 20
+  assert.equal(rentTooHigh(room, cfg), true);
+  sellFurniture(room, 0, cfg); // bed gone: wish lost, limit back to 12
+  assert.equal(rentLimit(room.tenant, room, cfg), 12);
+});
+
+test("complaints come on a clock; rent trouble comes 4x sooner", () => {
+  const room = startingRooms()[0];
+  moveIn(firstTenant(), room, cfg);
+  let event = null;
+  for (let i = 0; i < 301 && !event; i++) event = moodStep(room, 0.1, cfg, fixedRng(0.1));
+  assert.equal(event.kind, "complain");
+  assert.ok(REPAIRS.includes(event.type));
+  const pricey = startingRooms()[0];
+  moveIn(firstTenant(), pricey, cfg);
+  pricey.furniture = ["bed", "piano", "ac", null]; // rent 26 > 18
+  event = null;
+  let steps = 0;
+  for (; steps < 300 && !event; steps++) event = moodStep(pricey, 0.1, cfg, fixedRng(0.1));
+  assert.equal(event.type, "rent");
+  assert.ok(steps <= 76);
+});
+
+test("ignored complaints cost hearts until the tenant moves out", () => {
+  const room = startingRooms()[0];
+  moveIn(firstTenant(), room, cfg);
+  room.tenant.complaint = { type: "leak", age: 0 };
+  const events = [];
+  for (let i = 0; i < 2000 && room.tenant; i++) {
+    const e = moodStep(room, 0.1, cfg, fixedRng(0.1));
+    if (e) events.push(e.kind);
+  }
+  assert.deepEqual(events, ["moodDown", "moodDown", "moodDown", "leave"]);
+  assert.equal(room.tenant, null);
+});
+
+test("repairs are fixed with a tap; rent and wish complaints need the room to change", () => {
+  const room = startingRooms()[1]; // plant: green
+  moveIn({ ...firstTenant(), wish: "music" }, room, cfg);
+  assert.equal(room.tenant.mood, cfg.moodYellow);
+  room.tenant.complaint = { type: "wifi", age: 3 };
+  assert.equal(fixComplaint(room, 1, cfg.fixCost).reason, "coins");
+  assert.deepEqual(fixComplaint(room, 5, cfg.fixCost), { ok: true, coins: 3, reason: null });
+  assert.equal(room.tenant.mood, cfg.moodYellow + 1);
+  room.tenant.complaint = { type: "wish", age: 0 };
+  assert.equal(fixComplaint(room, 50, cfg.fixCost).reason, "needs");
+  room.tenant.budget = 30;
+  placeFurniture(room, 1, "piano", 99, cfg);
+  assert.equal(moodStep(room, 0.1, cfg, fixedRng(0.9)).kind, "solved");
+  assert.equal(room.tenant.complaint, null);
+});
+
+test("content tenants regain hearts; coins grow with hearts", () => {
+  const room = startingRooms()[0];
+  moveIn(firstTenant(), room, cfg);
+  room.tenant.complaintTimer = -1000;
+  let up = null;
+  for (let i = 0; i < 401 && !up; i++) up = moodStep(room, 0.1, cfg, fixedRng(0.1));
+  assert.deepEqual(up, { kind: "moodUp", mood: 5 });
+  assert.deepEqual([1, 3, 5].map(moodCoinFactor), [0.5, 1, 1.5]);
 });

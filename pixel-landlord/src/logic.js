@@ -1,4 +1,4 @@
-// Pure rules of Pixel Landlord (no DOM): tenants, rooms, furniture, matching, rent coins.
+// Pure rules of Pixel Landlord (no DOM): tenants, rooms, furniture, matching, rent coins, complaints and mood.
 // Unit-tested in tests/logic.test.mjs.
 
 export const WISHES = ["quiet", "pet", "kitchen", "music", "green", "cozy"];
@@ -106,6 +106,102 @@ export function sellFurniture(room, slot, cfg) {
   return { ok: true, refund: Math.floor(item.price * cfg.sellRatio) };
 }
 
+// ---- mood and complaints ----
+// Repairs can be fixed with a tap (for fixCost coins). "rent" and "wish" complaints go away only when
+// the room changes: rent back under the tenant's limit, or the wished item placed.
+export const REPAIRS = ["leak", "light", "wifi"];
+export const MAX_MOOD = 5;
+
+// A tenant who has their wish pays a premium before complaining about rent.
+export function rentLimit(tenant, room, cfg) {
+  return roomTags(room).includes(tenant.wish) ? Math.round(tenant.budget * (1 + cfg.wishPremium)) : tenant.budget;
+}
+
+export function rentTooHigh(room, cfg) {
+  return !!room.tenant && roomRent(room, cfg) > rentLimit(room.tenant, room, cfg);
+}
+
+// Rent coins grow with hearts: 1 heart pays half, 3 hearts the base, 5 hearts one and a half.
+export function moodCoinFactor(mood) {
+  if (!Number.isFinite(mood)) return 1;
+  return [0.5, 0.5, 0.75, 1, 1.25, 1.5][Math.max(0, Math.min(MAX_MOOD, Math.round(mood)))];
+}
+
+export function pickComplaint(room, cfg, rng) {
+  if (rentTooHigh(room, cfg)) return "rent";
+  if (!roomTags(room).includes(room.tenant.wish) && rng() < 0.5) return "wish";
+  return REPAIRS[Math.floor(rng() * REPAIRS.length)];
+}
+
+function complaintSolved(room, cfg) {
+  const type = room.tenant.complaint.type;
+  if (type === "rent") return !rentTooHigh(room, cfg);
+  if (type === "wish") return roomTags(room).includes(room.tenant.wish);
+  return false;
+}
+
+// Advances one occupied room's mood clock. Returns an event or null:
+// { kind: "complain", type } a new complaint bubble; { kind: "solved", mood } it went away (+1 heart);
+// { kind: "moodDown", mood } a complaint waited too long (-1 heart); { kind: "leave", tenant } mood hit 0;
+// { kind: "moodUp", mood } a content tenant (wish met, fair rent) slowly regains hearts.
+export function moodStep(room, dt, cfg, rng) {
+  const tenant = room.tenant;
+  if (!tenant) return null;
+  if (!Number.isFinite(tenant.complaintTimer)) tenant.complaintTimer = 0;
+  if (!Number.isFinite(tenant.moodTimer)) tenant.moodTimer = 0;
+  if (tenant.complaint) {
+    if (complaintSolved(room, cfg)) {
+      tenant.complaint = null;
+      tenant.complaintTimer = 0;
+      tenant.mood = Math.min(MAX_MOOD, tenant.mood + 1);
+      return { kind: "solved", mood: tenant.mood };
+    }
+    tenant.complaint.age += dt;
+    if (tenant.complaint.age < cfg.complaintTimeout) return null;
+    tenant.complaint.age = 0;
+    tenant.mood -= 1;
+    if (tenant.mood <= 0) {
+      room.tenant = null;
+      room.coin = null;
+      room.coinTimer = 0;
+      return { kind: "leave", tenant };
+    }
+    return { kind: "moodDown", mood: tenant.mood };
+  }
+  // rent trouble speaks up four times sooner
+  tenant.complaintTimer += dt * (rentTooHigh(room, cfg) ? 4 : 1);
+  if (tenant.complaintTimer >= cfg.complaintEvery) {
+    tenant.complaintTimer = 0;
+    const type = pickComplaint(room, cfg, rng);
+    tenant.complaint = { type, age: 0 };
+    return { kind: "complain", type };
+  }
+  const content = roomTags(room).includes(tenant.wish) && !rentTooHigh(room, cfg);
+  if (content && tenant.mood < MAX_MOOD) {
+    tenant.moodTimer += dt;
+    if (tenant.moodTimer >= cfg.moodUpEvery) {
+      tenant.moodTimer = 0;
+      tenant.mood += 1;
+      return { kind: "moodUp", mood: tenant.mood };
+    }
+  } else {
+    tenant.moodTimer = 0;
+  }
+  return null;
+}
+
+// Tapping a repair complaint. reason: "none" (nothing to fix) | "needs" (rent / wish: change the room) | "coins".
+export function fixComplaint(room, coins, cost) {
+  const complaint = room.tenant && room.tenant.complaint;
+  if (!complaint) return { ok: false, coins, reason: "none" };
+  if (!REPAIRS.includes(complaint.type)) return { ok: false, coins, reason: "needs" };
+  if (coins < cost) return { ok: false, coins, reason: "coins" };
+  room.tenant.complaint = null;
+  room.tenant.complaintTimer = 0;
+  room.tenant.mood = Math.min(MAX_MOOD, room.tenant.mood + 1);
+  return { ok: true, coins: coins - cost, reason: null };
+}
+
 export function makeRng(seed) {
   let value = seed >>> 0 || 1;
   return function () {
@@ -188,7 +284,7 @@ export function roomCoinStep(room, dt, cfg) {
   room.coinTimer += dt;
   if (room.coinTimer >= cfg.coinEvery) {
     room.coinTimer = 0;
-    room.coin = { value: coinValue(roomRent(room, cfg), cfg.coinShare), age: 0 };
+    room.coin = { value: coinValue(roomRent(room, cfg) * moodCoinFactor(room.tenant.mood), cfg.coinShare), age: 0 };
     return { kind: "pop", value: room.coin.value };
   }
   return null;
@@ -207,7 +303,7 @@ export function collectCoin(room) {
 export function moveIn(tenant, room, cfg) {
   const result = matchRoom(tenant, room, cfg);
   if (result !== "green" && result !== "yellow") return result;
-  room.tenant = { ...tenant, mood: result === "green" ? cfg.moodGreen : cfg.moodYellow };
+  room.tenant = { ...tenant, mood: result === "green" ? cfg.moodGreen : cfg.moodYellow, complaint: null, complaintTimer: 0, moodTimer: 0 };
   room.coinTimer = 0;
   room.coin = null;
   return result;

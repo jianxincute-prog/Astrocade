@@ -28,10 +28,27 @@ drag each one into a room they like, then tap the rent coins that pop out before
 - Tenant budgets grow with the building: +2 per point of average appeal of open rooms.
 - FTUE continues after the first coin: hand on room 1, then on an empty slot, then on the plant card.
 
+## Stage 3: complaints, hearts, new tenant art
+- Tenants are redrawn as 16x25 chibi sprites: outlined arms, hands, legs and shoes with light and shadow,
+  shining eyes, blush, six outfits with three looks each (skin tone, hair colour, hair style) and
+  five frames (idle, two walking, happy with arms up, sad with a tear).
+- Every 30 s a tenant raises a complaint bubble: a repair (leak, light, wifi; tap to fix for 2 coins),
+  "rent" (rent above what they accept: budget, or budget +50% when their wish is met) or "wish"
+  (their wished item is missing). Rent and wish complaints open the room with a hint; they clear when
+  the room changes (sell an item / buy the wish), which also gives +1 heart.
+- The bubble's bar runs out in 15 s: then -1 heart and it starts again. At 0 hearts the tenant walks out sadly.
+- Content tenants (wish met, fair rent) regain a heart every 40 s. Rent coins scale with hearts
+  (1 heart x0.5, 3 hearts x1, 5 hearts x1.5).
+- The zoom strip shows rent / the tenant's limit (red when over); shop cards that would push rent over the
+  limit get a red "!".
+- FTUE: after the first purchase room 1 gets a leak; the hand points at it and the first repair is free.
+  Complaints only start after the tutorial.
+
 ## Controls
 - Mobile / mouse: drag tenants (dragging over a floor tab switches floor), tap coins, rooms and tabs.
 - Keyboard: 1-4 send the first waiting tenant to that room on the shown floor (or unlock / zoom it),
   Up / Down (PageUp / PageDown) switch floor, C collects all coins, Enter / Space starts from the menu.
+- F fixes the first complaint on the shown floor (or in the zoomed room).
 - Zoom view: 1-4 pick a slot; with an empty slot picked, 1-8 buy that shop card; Delete / Backspace / S
   sells the picked item; Esc deselects, then closes the zoom.
 

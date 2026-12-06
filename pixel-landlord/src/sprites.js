@@ -1,4 +1,4 @@
-// Pixel art drawn in code: one 32-colour palette, tenants (12x16), rooms (76x80, top-down), furniture (24x30), coins, wish icons,
+// Pixel art drawn in code: one 32-colour palette, tenants (16x25, 5 frames), rooms (76x80, top-down), furniture (24x30), coins, wish icons,
 // a 3x5 digit font and a 5x7 logo font. Everything is cached to small canvases while loading.
 
 export const PALETTE = {
@@ -15,8 +15,8 @@ const P = PALETTE;
 export const ROOM_W = 76;
 export const ROOM_H = 80;
 export const BACK_WALL = 14; // top band of a room: the back wall seen in 3/4 view
-export const TENANT_W = 12;
-export const TENANT_H = 16;
+export const TENANT_W = 16;
+export const TENANT_H = 25;
 
 export function makeCanvas(width, height) {
   const canvas = document.createElement("canvas");
@@ -34,58 +34,256 @@ function pen(ctx) {
   };
 }
 
-// ---- tenants ----
-const SKINS = [P.skin1, P.skin2, P.skin3];
-const LOOKS = {
-  student: { hair: [P.hair1, P.hair2, P.hair1], shirt: P.blue, pants: P.road },
-  chef: { hair: [P.hair1, P.hair3, P.hair2], shirt: P.white, pants: P.ink },
-  musician: { hair: [P.hair2, P.purple, P.hair1], shirt: P.purple, pants: P.road },
-  bookworm: { hair: [P.hair3, P.hair1, P.hair2], shirt: P.green, pants: P.woodDark },
-  nurse: { hair: [P.hair1, P.hair2, P.hair3], shirt: P.mint, pants: P.white },
-  gamer: { hair: [P.hair2, P.hair1, P.hair3], shirt: P.red, pants: P.road }
+// ---- tenants (16x25 chibi: big head, outlined limbs with light and shadow, 5 frames) ----
+// Templates: one character per pixel. Head rows 0-12, body rows 13-24.
+//  k outline  s skin  S skin shadow  b blush  e eye  w eye shine / white  m mouth  r tongue
+//  h hair  H hair shine  d hair shadow  t shirt  L shirt light  T shirt shadow  u sleeve  U sleeve shadow
+//  p pants  P pants shadow  o shoe  O shoe shine  x / y / z accessory colours  q glass / tear
+const HEAD = [
+  "................",
+  "................",
+  "................",
+  "....kkkkkkkk....",
+  "...kssssssssk...",
+  "..kssssssssssk..",
+  "..kssssssssssk..",
+  "..ksseWsseWssk..",
+  "..ksseesseessk..",
+  "..ksbssssssbsk..",
+  "..kSsssmmsssSk..",
+  "...kSssssssSk...",
+  "....kkSSSSkk...."
+].map((row) => row.replace(/W/g, "w"));
+const BODY = [
+  "....kkkSSkkk....",
+  "..kkuLttttTUkk..",
+  ".kLuULttttTUuUk.",
+  ".kLukLttttTkuUk.",
+  ".kLukLttttTkuUk.",
+  ".kssk.LttT.kSsk.",
+  ".kSSkppppppkSSk.",
+  "..kkkpppPPPkkk..",
+  "...kpppkkPPPk...",
+  "...kpppkkPPPk...",
+  "..kOook..kOook..",
+  "..kkkkk..kkkkk.."
+].map((row, i) => (i === 5 ? ".ksskLttttTkSsk." : row));
+// Hair styles: '.' keeps what is below. Rows 0-11.
+const HAIR = {
+  short: [
+    "................",
+    "................",
+    "................",
+    "....kkkkkkkk....",
+    "...khhHHHhhhk...",
+    "..khHHhhhhhhdk..",
+    "..khhhhdhhhhdk..",
+    "..khd.dh..h.hk..",
+    "..kh.........k.."
+  ],
+  bob: [
+    "................",
+    "................",
+    "................",
+    "....kkkkkkkk....",
+    "...khhHHHhhhk...",
+    "..khHHhhhhhhhk..",
+    ".khhhhhhhhhhhdk.",
+    ".khhd.......hdk.",
+    ".khh........hdk.",
+    ".khh........hdk.",
+    ".kkhk......khkk.",
+    "..kk........kk.."
+  ],
+  bun: [
+    "......kkkk......",
+    ".....khHhhk.....",
+    ".....khhhdk.....",
+    "....kkkkkkkk....",
+    "...khhHHHhhhk...",
+    "..khHHhhhhhhdk..",
+    "..khhhhhhhhhdk..",
+    "..khd......hhk..",
+    "..kh........hk.."
+  ],
+  spiky: [
+    "................",
+    "....k..k..k.....",
+    "...khk.khkhk....",
+    "..khHhkhHhhhk...",
+    "..khHHhhhhhhhk..",
+    ".khhhhhhhhhhhdk.",
+    "..khhhhhhdhhdk..",
+    "..khh.dh..hhhk..",
+    "..kh.........k.."
+  ],
+  long: [
+    "................",
+    "................",
+    "................",
+    "....kkkkkkkk....",
+    "...khhHHHhhhk...",
+    "..khHHhhhhhhhk..",
+    ".khhhhhhhhhhhhk.",
+    ".khhh......hhdk.",
+    ".khh........hdk.",
+    ".khh........hdk.",
+    ".khh........hdk.",
+    ".khhk......khdk.",
+    ".kddk......kddk.",
+    ".kkk........kkk."
+  ]
+};
+// Hats and gear on top of the hair (same rules), and on the body.
+const HEAD_GEAR = {
+  chef: [
+    "....kkkkkkkk....",
+    "...kwwwwwwwwk...",
+    "..kwwwwwwwwwyk..",
+    "..kwwwwwwwwwyk..",
+    "...kyyyyyyyyk..."
+  ],
+  nurse: [
+    "................",
+    "................",
+    "......kkkk......",
+    ".....kwwwwk.....",
+    "....kwwxxwwk....",
+    "....kkkkkkkk...."
+  ],
+  gamer: [
+    "................",
+    "................",
+    "................",
+    "....kkkkkkkk....",
+    "...kxxxxxxxxk...",
+    "..k..........k..",
+    ".kyk........kyk.",
+    ".kyk........kyk.",
+    ".kyk........kyk.",
+    "..k..........k.."
+  ],
+  musician: [
+    "................",
+    "................",
+    "...kkkkkkk......",
+    "..kxxxxxxxkk....",
+    "..kxxzxxxxxxk...",
+    "...kkkkkkkkkkk.."
+  ],
+  bookworm: [
+    "................", "................", "................", "................", "................", "................",
+    "....zzz..zzz....",
+    "...z...zz...z...",
+    "...z...z.z..z...",
+    "....zzz..zzz...."
+  ]
+};
+const BODY_GEAR = {
+  student: ["................", "................", "....y......y....", "....y......y....", "....y......y....", "....y......y...."],
+  chef: ["................", "......xxxx......", ".......xx.......", "................", ".....wwwwww.....", ".....wwwwww.....", ".....wwwwww....."],
+  musician: ["................", ".....zzzzzz.....", "......z..z......", "................"],
+  nurse: ["................", "................", "..........x.....", ".........xxx....", "..........x....."],
+  gamer: ["................", "................", "......yyyy......", "......y..y......", "......yyyy......"],
+  bookworm: ["................", "................", "................", "........kk......", "........yy......", "........yy......"]
 };
 
-// frame 0/1: walking legs; frame 2: happy (arms up).
-function drawTenant(ctx, type, look, frame) {
-  const px = pen(ctx);
-  const style = LOOKS[type] || LOOKS.student;
-  const skin = SKINS[look % 3];
-  const hair = style.hair[look % 3];
-  const k = P.ink;
-  // head
-  px(3, 0, k, 6); px(2, 1, k); px(3, 1, hair, 6); px(9, 1, k);
-  px(1, 2, k); px(2, 2, hair, 8); px(10, 2, k);
-  px(1, 3, k); px(2, 3, hair); px(3, 3, skin, 6); px(9, 3, hair); px(10, 3, k);
-  px(1, 4, k); px(2, 4, skin, 8); px(10, 4, k); px(4, 4, k); px(7, 4, k);
-  px(1, 5, k); px(2, 5, skin, 8); px(10, 5, k); px(3, 5, P.dusk); px(8, 5, P.dusk);
-  px(2, 6, k); px(3, 6, skin, 6); px(9, 6, k); px(5, 6, P.plum, 2);
-  px(3, 7, k, 6);
-  // body
-  px(3, 8, k); px(4, 8, style.shirt, 4); px(8, 8, k);
-  px(2, 9, k); px(3, 9, style.shirt, 6); px(9, 9, k);
-  if (frame === 2) {
-    px(1, 7, skin); px(10, 7, skin); px(1, 8, skin); px(10, 8, skin);
-    px(2, 10, k); px(3, 10, style.shirt, 6); px(9, 10, k);
-  } else {
-    px(1, 10, k); px(2, 10, skin); px(3, 10, style.shirt, 6); px(9, 10, skin); px(10, 10, k);
-  }
-  px(3, 11, k); px(4, 11, style.shirt, 4); px(8, 11, k);
-  px(3, 12, k); px(4, 12, style.pants, 4); px(8, 12, k);
-  if (frame === 1) {
-    px(3, 13, style.pants); px(8, 13, style.pants); px(3, 14, style.pants); px(8, 14, style.pants);
-    px(2, 15, k, 2); px(8, 15, k, 2);
-  } else {
-    px(4, 13, style.pants); px(7, 13, style.pants); px(4, 14, style.pants); px(7, 14, style.pants);
-    px(3, 15, k, 2); px(7, 15, k, 2);
-  }
-  // accessories
-  if (type === "chef") { px(3, 0, P.white, 6); px(2, 1, P.white, 8); px(2, 2, P.cream, 8); }
-  if (type === "musician") { px(2, 1, P.red, 8); px(1, 3, P.red); px(1, 4, P.red); px(10, 3, P.red); px(10, 4, P.red); }
-  if (type === "bookworm") { px(3, 4, k, 6); px(4, 4, P.skyLight); px(7, 4, P.skyLight); }
-  if (type === "nurse") { px(3, 0, P.white, 6); px(2, 1, P.white, 8); px(5, 1, P.red, 2); }
-  if (type === "gamer") { px(2, 1, P.blue, 8); px(2, 2, P.blue, 8); px(7, 3, P.blue, 4); }
-  if (type === "student") { px(10, 8, P.yellow, 2, 4); px(10, 8, k); }
+const SKINS = [
+  { s: "#f8d3b0", S: "#e0a985" },
+  { s: "#d9a27a", S: "#b97d58" },
+  { s: "#9a6748", S: "#7a4d34" }
+];
+const HAIRS = {
+  black: ["#3a2722", "#5a4038", "#24171a"], brown: ["#8a5232", "#b37548", "#5e3622"], ginger: ["#d0753a", "#eda15f", "#9c4f25"],
+  blond: ["#e6c35d", "#f6e08f", "#b8933a"], plum: ["#7d4a8c", "#a978b5", "#563064"], teal: ["#3d8c8a", "#6ab8b0", "#285f5e"]
+};
+// Each type: three looks (skin, hair colour, hair style) and an outfit.
+const LOOKS = {
+  student: { looks: [[0, "brown", "short"], [1, "black", "bun"], [2, "black", "spiky"]], shirt: "#4b7fd1", pants: "#4a4a6a", shoes: "#e0473f", x: "#f4c84a", y: "#f4c84a", z: "#ffffff" },
+  chef: { looks: [[1, "black", "short"], [0, "ginger", "bob"], [2, "black", "short"]], shirt: "#fbf7ef", pants: "#3a3046", shoes: "#2b1d2e", x: "#e0473f", y: "#d8cdb8", z: "#ffffff" },
+  musician: { looks: [[0, "plum", "long"], [2, "black", "spiky"], [1, "ginger", "short"]], shirt: "#8f6bc1", pants: "#2e3550", shoes: "#2b1d2e", x: "#e0473f", y: "#ffffff", z: "#f4c84a" },
+  bookworm: { looks: [[0, "blond", "bob"], [1, "brown", "short"], [2, "black", "long"]], shirt: "#4fae64", pants: "#6b4430", shoes: "#6b4430", x: "#ffffff", y: "#e0473f", z: "#5a3a5e" },
+  nurse: { looks: [[1, "black", "bun"], [0, "brown", "long"], [2, "black", "short"]], shirt: "#7cc6b4", pants: "#fbf7ef", shoes: "#fbf7ef", x: "#e0473f", y: "#ffffff", z: "#ffffff" },
+  gamer: { looks: [[0, "teal", "spiky"], [2, "black", "bob"], [1, "blond", "short"]], shirt: "#e0473f", pants: "#3a3046", shoes: "#4b7fd1", x: "#3a3046", y: "#4b7fd1", z: "#ffffff" }
+};
+
+function shade(hex, amount) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c) => Math.max(0, Math.min(255, Math.round(c + (amount > 0 ? (255 - c) * amount : c * amount))));
+  return "#" + [f(n >> 16), f((n >> 8) & 255), f(n & 255)].map((c) => c.toString(16).padStart(2, "0")).join("");
 }
+
+function stamp(grid, rows, y0 = 0) {
+  rows.forEach((row, y) => {
+    for (let x = 0; x < 16; x++) if (row[x] !== "." && grid[y0 + y]) grid[y0 + y][x] = row[x];
+  });
+}
+
+// frame 0 idle, 1-2 walking, 3 happy (arms up, eyes closed, open smile), 4 sad (frown, tear).
+function tenantGrid(type, look, frame) {
+  const style = LOOKS[type] || LOOKS.student;
+  const [, , hairStyle] = style.looks[look % 3];
+  const grid = [...HEAD, ...BODY].map((row) => row.split(""));
+  if (frame === 1 || frame === 2) {
+    // one foot lifted a pixel, the opposite hand swings forward (one row higher)
+    const left = frame === 1;
+    const [a, b] = left ? [2, 7] : [9, 14];
+    for (let x = a; x < b; x++) {
+      for (let y = 21; y < 24; y++) grid[y][x] = grid[y + 1][x];
+      grid[24][x] = ".";
+    }
+    const [h1, h2] = left ? [12, 13] : [2, 3];
+    grid[17][h1] = "s"; grid[17][h2] = "s"; grid[18][h1] = "S"; grid[18][h2] = "S"; grid[19][h1] = "k"; grid[19][h2] = "k";
+  }
+  if (frame === 3) {
+    // arms raised beside the head
+    for (let y = 14; y < 20; y++) { grid[y][1] = "."; grid[y][2] = y === 14 ? "." : "k"; grid[y][3] = y === 14 ? "k" : grid[y][3] === "." ? "." : "L"; grid[y][12] = y === 14 ? "k" : "T"; grid[y][13] = y === 14 ? "." : "k"; grid[y][14] = "."; }
+    for (let y = 15; y < 19; y++) { grid[y][3] = "k"; grid[y][4] = "L"; grid[y][11] = "T"; grid[y][12] = "k"; }
+    grid[19][3] = "."; grid[19][12] = "."; grid[19][2] = "."; grid[19][13] = "."; grid[19][4] = "k"; grid[19][11] = "k";
+    const arm = ["kssk", "kSsk", "kuUk", "kuUk", "kuUk", ".kk."];
+    arm.forEach((row, i) => {
+      for (let j = 0; j < 4; j++) if (row[j] !== ".") { grid[8 + i][j] = row[j]; grid[8 + i][15 - j] = row[j] === "U" ? "u" : row[j] === "u" ? "U" : row[j]; }
+    });
+    grid[7][5] = "s"; grid[7][6] = "s"; grid[7][9] = "s"; grid[7][10] = "s";
+    grid[8][5] = "e"; grid[8][6] = "e"; grid[8][9] = "e"; grid[8][10] = "e";
+    grid[7][4] = "s"; grid[7][11] = "s";
+    grid[10][6] = "m"; grid[10][7] = "r"; grid[10][8] = "r"; grid[10][9] = "m";
+    grid[11][7] = "m"; grid[11][8] = "m";
+  }
+  if (frame === 4) {
+    grid[6][5] = "e"; grid[6][10] = "e";
+    grid[10][7] = "s"; grid[10][8] = "s";
+    grid[10][6] = "m"; grid[10][9] = "m"; grid[11][6] = "."; grid[10][7] = "m"; grid[10][8] = "m";
+    grid[11][5] = "k"; grid[11][10] = "k";
+    grid[9][11] = "q"; grid[10][11] = "q";
+  }
+  stamp(grid, HAIR[hairStyle] || HAIR.short);
+  if (HEAD_GEAR[type]) stamp(grid, HEAD_GEAR[type]);
+  if (BODY_GEAR[type] && frame !== 3) stamp(grid, BODY_GEAR[type], 13);
+  if (frame === 4) { grid[9][11] = "q"; grid[10][11] = "q"; }
+  return grid;
+}
+
+function drawTenant(ctx, type, look, frame) {
+  const style = LOOKS[type] || LOOKS.student;
+  const [skinIndex, hairName] = style.looks[look % 3];
+  const skin = SKINS[skinIndex];
+  const hair = HAIRS[hairName];
+  const colors = {
+    k: P.ink, s: skin.s, S: skin.S, b: "#f29b8f", e: P.ink, w: "#ffffff", m: "#7a3b45", r: "#e0636b",
+    h: hair[0], H: hair[1], d: hair[2],
+    t: style.shirt, L: shade(style.shirt, 0.3), T: shade(style.shirt, -0.22), u: style.shirt, U: shade(style.shirt, -0.22),
+    p: style.pants, P: shade(style.pants, -0.25), o: style.shoes, O: shade(style.shoes, 0.45),
+    x: style.x, y: style.y, z: style.z, q: "#8ecae6"
+  };
+  tenantGrid(type, look, frame).forEach((row, y) => row.forEach((c, x) => {
+    if (c === "." || !colors[c]) return;
+    ctx.fillStyle = colors[c];
+    ctx.fillRect(x, y, 1, 1);
+  }));
+}
+
+export const TENANT_FRAMES = 5;
 
 // ---- rooms (seen from above, back wall in 3/4 view) ----
 function planks(px, x0, y0, w, h, base, seam) {
@@ -215,6 +413,15 @@ function drawCoin(ctx, frame) {
   if (w > 3) { px(x0 + 1, 2, P.white, 1, 2); px(x0, 6, P.wood, w, 1); px(x0 + (w >> 1), 3, P.yellow, 1, 3); }
 }
 
+// Complaint icons (7x7): a water drop, a dead bulb, broken wifi, a coin with a red arrow (rent too high).
+function drawComplaint(ctx, type) {
+  const px = pen(ctx);
+  if (type === "leak") { px(3, 0, P.blue); px(2, 1, P.blue, 3, 2); px(1, 3, P.blue, 5, 3); px(2, 6, P.blue, 3, 1); px(2, 3, P.skyLight, 1, 2); }
+  if (type === "light") { px(2, 0, P.creamDark, 3, 1); px(1, 1, P.creamDark, 5, 3); px(2, 4, P.creamDark, 3, 1); px(2, 5, P.road, 3, 2); px(2, 1, P.white, 1, 2); px(5, 0, P.ink); px(6, 1, P.ink); }
+  if (type === "wifi") { px(1, 1, P.blue, 5, 1); px(0, 2, P.blue); px(6, 2, P.blue); px(2, 3, P.blue, 3, 1); px(3, 5, P.blue); px(0, 6, P.red); px(1, 5, P.red); px(2, 4, P.red); px(4, 2, P.red); px(5, 1, P.red); px(6, 0, P.red); }
+  if (type === "rent") { px(1, 2, P.gold, 4, 5); px(0, 3, P.gold, 1, 3); px(2, 3, P.yellow, 1, 3); px(5, 0, P.red); px(4, 1, P.red, 3, 1); px(5, 2, P.red, 1, 3); }
+}
+
 function drawWish(ctx, wish) {
   const px = pen(ctx);
   if (wish === "cozy") { px(1, 0, P.brick, 5, 3); px(0, 2, P.brickDark, 1, 4); px(6, 2, P.brickDark, 1, 4); px(1, 3, P.brickLight, 5, 2); px(1, 5, P.brickDark, 5, 1); px(1, 6, P.woodDark); px(5, 6, P.woodDark); }
@@ -294,7 +501,7 @@ export async function buildSprites(onProgress) {
       sprites.tenants[type] = [];
       for (let look = 0; look < 3; look++) {
         const frames = [];
-        for (let frame = 0; frame < 3; frame++) {
+        for (let frame = 0; frame < TENANT_FRAMES; frame++) {
           const { canvas, ctx } = makeCanvas(TENANT_W, TENANT_H);
           drawTenant(ctx, type, look, frame);
           frames.push(canvas);
@@ -327,6 +534,12 @@ export async function buildSprites(onProgress) {
       const { canvas, ctx } = makeCanvas(9, 9);
       drawCoin(ctx, frame);
       sprites.coins.push(canvas);
+    }
+    sprites.complaints = {};
+    for (const type of ["leak", "light", "wifi", "rent"]) {
+      const { canvas, ctx } = makeCanvas(7, 7);
+      drawComplaint(ctx, type);
+      sprites.complaints[type] = canvas;
     }
     for (const wish of ["quiet", "pet", "kitchen", "music", "green", "cozy"]) {
       const { canvas, ctx } = makeCanvas(7, 7);

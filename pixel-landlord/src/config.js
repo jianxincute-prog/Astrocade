@@ -13,6 +13,11 @@ export const PARAMS = {
   unlockCost: { def: 30, min: 0, max: 200, step: 5, label: "Unlock room cost" },
   sellRatio: { def: 0.5, min: 0, max: 1, step: 0.05, label: "Furniture sell-back share" },
   budgetPerAppeal: { def: 2, min: 0, max: 6, step: 1, label: "Tenant budget per avg appeal" },
+  complaintEvery: { def: 30, min: 8, max: 120, step: 1, label: "Complaint every (s)" },
+  complaintTimeout: { def: 15, min: 5, max: 60, step: 1, label: "Complaint costs a heart after (s)" },
+  fixCost: { def: 2, min: 0, max: 20, step: 1, label: "Repair cost" },
+  moodUpEvery: { def: 40, min: 10, max: 120, step: 5, label: "Content tenant gains a heart every (s)" },
+  wishPremium: { def: 0.5, min: 0, max: 1, step: 0.05, label: "Extra rent accepted when wish met" },
   moodGreen: { def: 4, min: 1, max: 5, step: 1, label: "Mood on perfect match" },
   moodYellow: { def: 3, min: 1, max: 5, step: 1, label: "Mood on plain match" }
 };
