@@ -1,5 +1,5 @@
 // Spirits, turrets and support buildings (procedural canvas art).
-import { G, OUT, rr, ell, lg, icon, star } from './gfx.js';
+import { G, OUT, rr, ell, lg, icon, star, cbox, cell } from './gfx.js';
 
 // ---------------- spirits ----------------
 // Each spirit is drawn procedurally: night aura, translucent gradient body, hollow eye sockets
@@ -405,42 +405,101 @@ export function drawHallFog(x0, y0, w, h, t, k) {
 }
 
 const LVL_LIGHT = (lvl) => (lvl >= 10 ? '#ffd43b' : lvl >= 5 ? '#66d9e8' : '#fff9db');
+const LVL_DEEP = (lvl) => (lvl >= 10 ? '#f08c00' : lvl >= 5 ? '#1098ad' : '#fcc419');
+const LVL_RGB = (lvl) => (lvl >= 10 ? '255,212,59' : lvl >= 5 ? '102,217,232' : '255,240,170');
+
+function halo(x, y, rad, rgb, a) {
+  if (!G.night) return;
+  const c = G.ctx;
+  c.globalCompositeOperation = 'lighter'; glowDot(c, x, y, rad, rgb, a); c.globalCompositeOperation = 'source-over';
+}
+/** Round stone plinth every turret stands on (top face + front face). */
+function plinth(c, w, col, dark) {
+  ell(3, 32, w + 6, 11, 'rgba(25,12,40,.28)');
+  cbox(-w, 18, w * 2, 15, 7, dark, '#2b2d31', { lw: 3.5, shade: 0, gloss: 0 });
+  cell(0, 19, w, 8, col, dark, { lw: 3.5, shade: 0, gloss: 0.35 });
+}
+function snowflake(c, x, y, s, a) {
+  c.save(); c.translate(x, y); c.globalAlpha *= a;
+  c.strokeStyle = '#e7f5ff'; c.lineWidth = 2; c.lineCap = 'round';
+  for (let i = 0; i < 3; i++) { const an = i * Math.PI / 3; c.beginPath(); c.moveTo(Math.cos(an) * -s, Math.sin(an) * -s); c.lineTo(Math.cos(an) * s, Math.sin(an) * s); c.stroke(); }
+  c.restore();
+}
+function note(c, x, y, a) {
+  c.save(); c.globalAlpha *= a;
+  c.strokeStyle = OUT; c.lineWidth = 4.5; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(x + 4, y); c.lineTo(x + 4, y - 14); c.lineTo(x + 11, y - 11); c.stroke();
+  c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+  ell(x, y, 5, 4, '#fff', OUT, 2, -0.3);
+  c.restore();
+}
 
 export function drawTurret(tu, x, y, t) {
   const c = G.ctx;
-  const sc = 1 + 0.025 * (tu.lvl - 1), light = LVL_LIGHT(tu.lvl);
+  const sc = 1 + 0.025 * (tu.lvl - 1), light = LVL_LIGHT(tu.lvl), deep = LVL_DEEP(tu.lvl), rgb = LVL_RGB(tu.lvl);
   const kick = tu.kick > 0 ? tu.kick * 4 : 0;
   c.save(); c.translate(x, y); c.scale(sc, sc);
-  ell(0, 30, 34, 12, 'rgba(0,0,0,.22)');
   if (tu.type === 'lantern') {
-    rr(-7, -10, 14, 42, 4, '#495057', OUT, 2.5);
-    rr(-22, 26, 44, 10, 4, '#343a40', OUT, 2.5);
-    c.save(); c.translate(0, -26 + kick);
-    rr(-18, -22, 36, 40, 8, '#343a40', OUT, 3);
-    rr(-12, -16, 24, 28, 5, light);
-    if (G.night) { c.globalCompositeOperation = 'lighter'; ell(0, -2, 28, 28, 'rgba(255,250,200,.18)'); c.globalCompositeOperation = 'source-over'; }
-    rr(-22, -28, 44, 8, 4, '#868e96', OUT, 2.5);
-    ell(0, 18, 6, 5, '#868e96', OUT, 2);
+    // Salt Lantern: iron lantern on a post, glowing salt crystal inside
+    plinth(c, 23, '#ced4da', '#868e96');
+    for (const [sx, sy] of [[-15, 20], [13, 22], [-4, 25]]) { c.save(); c.translate(sx, sy); c.rotate(0.6); rr(-3, -3, 6, 6, 1, '#ffffff', OUT, 1.5); c.restore(); }
+    cbox(-6, -14, 12, 34, 4, '#868e96', '#343a40', { lw: 3.5, shade: 0, gloss: 0.3 });
+    c.save(); c.translate(0, -30 + kick);
+    halo(0, -2, 52, rgb, 0.4);
+    cbox(-17, 14, 34, 9, 4, '#5c5f66', '#2b2d31', { lw: 3.5, shade: 0 });
+    // glass body with the light core
+    const gg = c.createRadialGradient(0, -2, 2, 0, -2, 20); gg.addColorStop(0, '#ffffff'); gg.addColorStop(0.45, light); gg.addColorStop(1, deep);
+    c.beginPath(); c.roundRect(-15, -18, 30, 33, 7); c.fillStyle = gg; c.fill();
+    c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(-11, -14, 3, 24);
+    // crystal
+    c.beginPath(); c.moveTo(0, -11); c.lineTo(6, -2); c.lineTo(0, 8); c.lineTo(-6, -2); c.closePath(); c.fillStyle = '#ffffff'; c.fill(); c.strokeStyle = deep; c.lineWidth = 1.5; c.stroke();
+    c.strokeStyle = OUT; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-5, -18); c.lineTo(-5, 15); c.moveTo(5, -18); c.lineTo(5, 15); c.stroke();
+    c.beginPath(); c.roundRect(-15, -18, 30, 33, 7); c.lineWidth = 3.5; c.stroke();
+    // roof
+    c.beginPath(); c.moveTo(-22, -16); c.quadraticCurveTo(-12, -24, -6, -32); c.lineTo(6, -32); c.quadraticCurveTo(12, -24, 22, -16); c.closePath();
+    c.fillStyle = lg(0, -32, 0, -16, ['#868e96', '#343a40']); c.fill(); c.lineJoin = 'round'; c.strokeStyle = OUT; c.lineWidth = 3.5; c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-4, -30, 8, 3);
+    ell(0, -37, 6, 5.5, null, OUT, 5); ell(0, -37, 6, 5.5, null, '#adb5bd', 2);
     c.restore();
   } else if (tu.type === 'chime') {
-    rr(-26, -48, 52, 8, 4, '#8d5a39', OUT, 2.5);
-    rr(-5, -48, 10, 80, 4, '#8d5a39', OUT, 2.5);
-    rr(-22, 26, 44, 10, 4, '#6b4029', OUT, 2.5);
-    for (const [bx, len] of [[-18, 30], [0, 22], [18, 34]]) {
+    // Wind Chime: wooden gallows with three brass tubes and a striker
+    plinth(c, 24, '#c8875a', '#7f4f30');
+    cbox(-5, -50, 10, 72, 4, '#b77a4c', '#7f4f30', { lw: 3.5, shade: 0, gloss: 0.3 });
+    cbox(-30, -56, 60, 11, 5, '#d9965f', '#8d5a39', { lw: 3.5, shade: 0.6 });
+    ell(0, -50, 4, 4, '#ffd43b', OUT, 2);
+    for (const [bx, len] of [[-21, 34], [0, 24], [21, 38]]) {
       const sw = Math.sin(t * 4 + bx) * 0.12 + (tu.kick > 0 ? Math.sin(t * 40) * 0.2 : 0);
-      c.save(); c.translate(bx, -40); c.rotate(sw);
-      c.strokeStyle = OUT; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, len - 12); c.stroke();
-      rr(-6, len - 14, 12, 18, 5, light === '#fff9db' ? '#ced4da' : light, OUT, 2);
+      c.save(); c.translate(bx, -45); c.rotate(sw);
+      c.strokeStyle = OUT; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 10); c.stroke();
+      const tube = light === '#fff9db' ? ['#fff3bf', '#e8a33d'] : [light, deep];
+      cbox(-5, 9, 10, len - 4, 4, tube[0], tube[1], { lw: 3, shade: 0, gloss: 0 });
+      c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(-2.5, 12, 2.5, len - 12);
       c.restore();
     }
+    if (tu.kick > 0) halo(0, -20, 50, rgb, 0.5 * Math.min(1, tu.kick * 3));
+    c.save(); c.translate(0, -16); c.rotate(Math.sin(t * 3) * 0.2); cell(0, 0, 7, 7, '#e9ecef', '#868e96', { lw: 2.5 }); c.restore();
   } else {
-    // moon torch: tripod with crescent lamp
-    c.strokeStyle = OUT; c.lineWidth = 5;
-    c.beginPath(); c.moveTo(0, -12); c.lineTo(-20, 32); c.moveTo(0, -12); c.lineTo(20, 32); c.moveTo(0, -12); c.lineTo(0, 34); c.stroke();
-    c.strokeStyle = '#adb5bd'; c.lineWidth = 2.5; c.stroke();
-    ell(0, -28, 22, 22, '#3b2f6b', OUT, 3);
-    ell(0, -28, 15, 15, light);
-    ell(6, -33, 12, 12, '#3b2f6b');
+    // Moon Torch: brass tripod holding a glowing crescent-moon crystal
+    ell(3, 32, 30, 10, 'rgba(25,12,40,.28)');
+    const legs = [[[0, -6], [-22, 32]], [[0, -6], [22, 32]], [[0, -6], [0, 34]]];
+    c.lineCap = 'round';
+    for (const L of legs) { c.strokeStyle = OUT; c.lineWidth = 9; c.beginPath(); c.moveTo(L[0][0], L[0][1]); c.lineTo(L[1][0], L[1][1]); c.stroke(); }
+    for (const L of legs) { c.strokeStyle = '#c99a3c'; c.lineWidth = 4.5; c.beginPath(); c.moveTo(L[0][0], L[0][1]); c.lineTo(L[1][0], L[1][1]); c.stroke(); }
+    for (const L of legs) cell(L[1][0], L[1][1], 4, 3, '#868e96', '#495057', { lw: 2, gloss: 0, shade: 0 });
+    // bowl
+    c.beginPath(); c.moveTo(-17, -12); c.quadraticCurveTo(0, 8, 17, -12); c.closePath();
+    c.fillStyle = lg(0, -12, 0, 2, ['#ffd43b', '#c99a3c']); c.fill(); c.lineJoin = 'round'; c.strokeStyle = OUT; c.lineWidth = 3.5; c.stroke();
+    // crescent moon crystal
+    halo(0, -32, 60, rgb, 0.45);
+    c.save();
+    c.beginPath(); c.rect(-60, -80, 120, 120); c.arc(8, -38, 14, 0, Math.PI * 2, true); c.clip('evenodd');
+    const mg = c.createRadialGradient(-5, -34, 2, 0, -30, 20); mg.addColorStop(0, '#ffffff'); mg.addColorStop(0.5, light); mg.addColorStop(1, deep);
+    ell(0, -30, 18, 18, mg, OUT, 3.5);
+    c.restore();
+    c.save(); c.beginPath(); c.arc(0, -30, 18, 0, Math.PI * 2); c.clip();
+    c.beginPath(); c.arc(8, -38, 14, 0, Math.PI * 2); c.strokeStyle = OUT; c.lineWidth = 3.5; c.stroke(); c.restore();
+    ell(-9, -32, 2.5, 5, 'rgba(255,255,255,.8)', null, 0, 0.3);
+    for (let i = 0; i < 3; i++) { const a = t * 1.6 + i * 2.1; star(Math.cos(a) * 26, -34 + Math.sin(a) * 9, 3.5, light); }
   }
   c.restore();
   // level stars under the turret
@@ -452,54 +511,94 @@ export function drawSupport(sp, x, y, t) {
   const c = G.ctx;
   const sc = 1 + 0.04 * (sp.lvl - 1);
   c.save(); c.translate(x, y); c.scale(sc, sc);
-  ell(0, 30, 32, 11, 'rgba(0,0,0,.2)');
+  if (sp.type !== 'circle') ell(3, 31, 34, 11, 'rgba(25,12,40,.28)');
   switch (sp.type) {
-    case 'fridge':
-      rr(-26, -48, 52, 80, 10, lg(-26, 0, 26, 0, ['#e7f5ff', '#a5d8ff']), OUT, 3);
-      c.strokeStyle = OUT; c.lineWidth = 2.5; c.beginPath(); c.moveTo(-26, -14); c.lineTo(26, -14); c.stroke();
-      rr(14, -40, 5, 18, 2, '#868e96', OUT, 1.5); rr(14, -6, 5, 24, 2, '#868e96', OUT, 1.5);
-      for (let i = 0; i < 3; i++) { const a = t * 1.5 + i * 2.1; c.globalAlpha = 0.6; txt6('❄', Math.cos(a) * 34, -50 + Math.sin(a * 1.3) * 8, '#d0ebff'); c.globalAlpha = 1; }
-      break;
-    case 'cat': {
-      const wave = Math.sin(t * 5) * 0.4;
-      ell(0, 6, 24, 26, '#fff', OUT, 3);
-      ell(0, -24, 20, 18, '#fff', OUT, 3);
-      c.fillStyle = '#fff'; c.strokeStyle = OUT; c.lineWidth = 2.5;
-      for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * 18, -32); c.lineTo(sd * 14, -48); c.lineTo(sd * 4, -38); c.fill(); c.stroke(); }
-      ell(-7, -26, 2.5, 3, OUT); ell(7, -26, 2.5, 3, OUT); ell(0, -19, 2.5, 2, '#ff8787');
-      rr(-10, 2, 20, 10, 5, '#ffd43b', OUT, 2);
-      c.save(); c.translate(20, -12); c.rotate(-0.6 + wave); rr(-6, -20, 12, 22, 6, '#fff', OUT, 2.5); c.restore();
+    case 'fridge': {
+      // Frost Fridge: retro two-door fridge, chrome handles, magnets, frost on top
+      cbox(-27, -50, 54, 82, 11, '#f3faff', '#a5d8ff', { lw: 4, shade: 0.78 });
+      cbox(-27, -56, 54, 14, 8, '#ffffff', '#d0ebff', { lw: 4, shade: 0 });
+      c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(-27, -14); c.lineTo(27, -14); c.stroke();
+      cbox(13, -38, 6, 18, 3, '#ffffff', '#868e96', { lw: 2.5, shade: 0, gloss: 0 });
+      cbox(13, -6, 6, 26, 3, '#ffffff', '#868e96', { lw: 2.5, shade: 0, gloss: 0 });
+      ell(-14, -32, 4.5, 4.5, '#ff6b6b', OUT, 2); ell(-4, -26, 4, 4, '#ffd43b', OUT, 2);
+      cbox(-19, 0, 14, 10, 2, '#ffffff', '#e9ecef', { lw: 2, shade: 0, gloss: 0 });
+      c.fillStyle = '#fff'; for (const ix of [-22, -12, -2, 8, 18]) { c.beginPath(); c.moveTo(ix - 3, -44); c.lineTo(ix + 3, -44); c.lineTo(ix, -36 - (ix % 3)); c.closePath(); c.fill(); }
+      c.fillStyle = 'rgba(255,255,255,.65)'; c.fillRect(-21, -38, 4, 20); c.fillRect(-21, -8, 4, 30);
+      halo(0, -10, 50, '165,216,255', 0.3);
+      for (let i = 0; i < 3; i++) { const a = t * 1.5 + i * 2.1; snowflake(c, Math.cos(a) * 36, -48 + Math.sin(a * 1.3) * 8, 5, 0.85); }
       break;
     }
-    case 'radio':
-      rr(-30, -24, 60, 46, 8, '#e8590c', OUT, 3);
-      ell(-12, 0, 12, 12, '#495057', OUT, 2.5); ell(-12, 0, 6, 6, '#868e96');
-      rr(6, -12, 18, 8, 2, '#fff3bf', OUT, 1.5); ell(15, 8, 5, 5, '#ffd43b', OUT, 1.5);
-      c.strokeStyle = OUT; c.lineWidth = 2.5; c.beginPath(); c.moveTo(18, -24); c.lineTo(30, -44); c.stroke();
-      for (let i = 0; i < 2; i++) { const p = (t * 0.6 + i * 0.5) % 1; c.globalAlpha = 1 - p; txt6('♪', -8 + i * 20, -34 - p * 30, '#fff'); c.globalAlpha = 1; }
-      break;
-    case 'lamp':
-      if (G.night) { c.globalCompositeOperation = 'lighter'; ell(0, -20, 46, 46, 'rgba(255,220,130,.22)'); c.globalCompositeOperation = 'source-over'; }
-      rr(-6, -6, 12, 36, 4, '#ced4da', OUT, 2.5);
-      rr(-18, 26, 36, 8, 4, '#868e96', OUT, 2);
-      c.beginPath(); c.moveTo(-28, -6); c.quadraticCurveTo(0, -56, 28, -6); c.closePath(); c.fillStyle = '#ffe066'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 3; c.stroke();
-      ell(-8, -22, 4, 4, '#fff'); ell(9, -16, 3, 3, '#fff');
-      break;
-    case 'circle':
-      c.save(); c.setLineDash([6, 6]); c.lineDashOffset = -t * 10;
-      ell(0, 10, 40, 24, 'rgba(255,255,255,.35)', '#fff', 4);
+    case 'cat': {
+      // Lucky Cat: chubby beckoning cat with a red collar, gold bell and coin
+      const wave = Math.sin(t * 5) * 0.4;
+      c.save(); c.translate(21, -12); c.rotate(-0.6 + wave);
+      cbox(-6.5, -22, 13, 24, 6.5, '#ffffff', '#e9ecef', { lw: 3.5, shade: 0 }); ell(0, -17, 3.5, 3, '#ffa8a8');
       c.restore();
-      ell(0, 10, 40, 24, null, OUT, 1.5);
-      rr(-12, -20, 24, 30, 6, '#f1f3f5', OUT, 2.5); rr(-12, -26, 24, 10, 4, '#ced4da', OUT, 2);
+      cell(0, 6, 25, 26, '#ffffff', '#dee2e6', { lw: 4 });
+      cell(0, 12, 12, 10, '#fff3bf', '#fcc419', { lw: 2.5, gloss: 0.6 }); star(0, 12, 5, '#fff');
+      c.fillStyle = '#ffffff'; c.strokeStyle = OUT; c.lineWidth = 3.5; c.lineJoin = 'round';
+      for (const sd of [-1, 1]) {
+        c.beginPath(); c.moveTo(sd * 19, -30); c.lineTo(sd * 15, -49); c.lineTo(sd * 3, -38); c.closePath(); c.fill(); c.stroke();
+        c.beginPath(); c.moveTo(sd * 15, -33); c.lineTo(sd * 14, -43); c.lineTo(sd * 8, -37); c.closePath(); c.fillStyle = '#ffa8a8'; c.fill(); c.fillStyle = '#ffffff';
+      }
+      cell(0, -24, 21, 18, '#ffffff', '#e9ecef', { lw: 4 });
+      ell(-7, -23, 2.5, 3, '#ffffff'); ell(7, -23, 2.5, 3, '#ffffff');
+      c.strokeStyle = OUT; c.lineWidth = 2.5; c.lineCap = 'round';
+      c.beginPath(); c.arc(-7, -24, 3.5, Math.PI * 1.1, Math.PI * 1.9); c.moveTo(3.5, -25); c.arc(7, -24, 3.5, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
+      ell(0, -19, 2.5, 2, '#ff8787'); ell(-12, -18, 3.5, 2.2, 'rgba(255,135,135,.5)'); ell(12, -18, 3.5, 2.2, 'rgba(255,135,135,.5)');
+      c.lineWidth = 1.2; c.beginPath(); for (const sd of [-1, 1]) { c.moveTo(sd * 10, -17); c.lineTo(sd * 22, -19); c.moveTo(sd * 10, -15); c.lineTo(sd * 22, -14); } c.stroke();
+      cbox(-15, -9, 30, 7, 3.5, '#ff6b6b', '#c92a2a', { lw: 2.5, shade: 0 });
+      cell(0, -2, 5, 5, '#ffe066', '#f59f00', { lw: 2 });
       break;
+    }
+    case 'radio': {
+      // Lullaby Radio: retro radio with carry handle, speaker grille, tuning dial and antenna
+      c.strokeStyle = OUT; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(-18, -24); c.quadraticCurveTo(-18, -38, 0, -38); c.quadraticCurveTo(18, -38, 18, -24); c.stroke();
+      c.strokeStyle = '#495057'; c.lineWidth = 4; c.stroke();
+      c.strokeStyle = OUT; c.lineWidth = 5; c.beginPath(); c.moveTo(20, -24); c.lineTo(32, -48); c.stroke(); c.strokeStyle = '#ced4da'; c.lineWidth = 2; c.stroke();
+      ell(32, -49, 4, 4, '#ff6b6b', OUT, 2);
+      cbox(-32, -26, 64, 50, 11, '#ffa94d', '#d9480f', { lw: 4 });
+      cell(-13, 0, 14, 14, '#5c5f66', '#2b2d31', { lw: 3, shade: 0, gloss: 0 });
+      c.fillStyle = 'rgba(255,255,255,.35)'; for (let gx = -2; gx <= 2; gx++) for (let gy = -2; gy <= 2; gy++) if (gx * gx + gy * gy <= 5) ell(-13 + gx * 4.5, gy * 4.5, 1.3, 1.3, 'rgba(255,255,255,.4)');
+      cbox(5, -15, 21, 11, 3, '#fff9db', '#ffe066', { lw: 2.5, shade: 0, gloss: 0 });
+      c.strokeStyle = 'rgba(43,34,53,.5)'; c.lineWidth = 1; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(8 + i * 4, -13); c.lineTo(8 + i * 4, -9); c.stroke(); }
+      c.strokeStyle = '#e03131'; c.lineWidth = 2; c.beginPath(); c.moveTo(14 + Math.sin(t) * 5, -15); c.lineTo(14 + Math.sin(t) * 5, -5); c.stroke();
+      cell(10, 9, 5.5, 5.5, '#ffe066', '#f59f00', { lw: 2.5 }); cell(22, 9, 5.5, 5.5, '#ffe066', '#f59f00', { lw: 2.5 });
+      for (let i = 0; i < 2; i++) { const p = (t * 0.6 + i * 0.5) % 1; note(c, -10 + i * 22, -34 - p * 30, 1 - p); }
+      break;
+    }
+    case 'lamp': {
+      // Night Lamp: mushroom-shaped lamp with a starry shade that glows at night
+      halo(0, -22, 60, '255,220,130', 0.45);
+      cell(0, 26, 19, 7, '#adb5bd', '#5c5f66', { lw: 3.5, shade: 0 });
+      cbox(-6, -8, 12, 34, 5, '#f1f3f5', '#adb5bd', { lw: 3.5, shade: 0 });
+      c.beginPath(); c.moveTo(-30, -6); c.quadraticCurveTo(-30, -54, 0, -54); c.quadraticCurveTo(30, -54, 30, -6); c.quadraticCurveTo(0, 2, -30, -6); c.closePath();
+      c.fillStyle = lg(0, -54, 0, 0, ['#fff3bf', '#ffd43b', '#f59f00']); c.fill();
+      c.save(); c.clip(); c.fillStyle = 'rgba(200,110,0,.18)'; c.fillRect(8, -60, 30, 70); c.restore();
+      c.lineJoin = 'round'; c.strokeStyle = OUT; c.lineWidth = 4; c.stroke();
+      star(-12, -26, 5, '#ffffff'); star(10, -36, 4, '#ffffff'); star(14, -16, 3.5, '#ffffff');
+      ell(-14, -42, 6, 3, 'rgba(255,255,255,.6)', null, 0, -0.5);
+      break;
+    }
+    case 'circle': {
+      // Salt Circle: ring of salt with runes, salt jar in the middle
+      ell(0, 10, 44, 27, 'rgba(25,12,40,.18)');
+      c.save(); c.setLineDash([7, 5]); c.lineDashOffset = -t * 10;
+      ell(0, 10, 40, 24, null, OUT, 7); ell(0, 10, 40, 24, null, '#ffffff', 3.5);
+      c.restore();
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + t * 0.3; star(Math.cos(a) * 40, 10 + Math.sin(a) * 24, 4, '#fff3bf'); }
+      halo(0, 10, 46, '255,255,255', 0.2);
+      ell(2, 14, 15, 5, 'rgba(25,12,40,.25)');
+      cbox(-13, -20, 26, 32, 7, '#ffffff', '#ced4da', { lw: 3.5 });
+      cbox(-14, -28, 28, 11, 5, '#74c0fc', '#1c7ed6', { lw: 3.5, shade: 0 });
+      cbox(-8, -10, 16, 12, 2, '#ffe3e3', '#ffc9c9', { lw: 2, shade: 0, gloss: 0 });
+      for (const [gx, gy] of [[-3, -6], [2, -4], [-1, -2]]) ell(gx, gy, 1.5, 1.5, '#868e96');
+      break;
+    }
     default: break;
   }
   c.restore();
   for (let i = 0; i < sp.lvl; i++) star(x - (sp.lvl - 1) * 7 + i * 14, y + 48, 7, '#f1f3f5');
-}
-
-function txt6(s, x, y, col) {
-  const c = G.ctx; c.font = 'bold 18px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col; c.fillText(s, x, y);
 }
 
 /** Small icon of a turret/support/item type for panels. */

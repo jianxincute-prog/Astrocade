@@ -27,6 +27,38 @@ export function lg(x0, y0, x1, y1, stops) {
   return g;
 }
 
+/* Shared premium-cartoon look for every object, matching the characters: chunky dark outline,
+   vertical gradient, a cel-shade band at the bottom, a gloss strip on top and a soft drop shadow. */
+export const OLW = 4;
+function rpath(x, y, w, h, r) { const c = G.ctx; c.beginPath(); c.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); }
+/** o: { lw, drop, shade (0..1 start of the shade band, 0 = none), gloss (alpha) } */
+export function cbox(x, y, w, h, r, top, bot, o) {
+  o = o || {};
+  const c = G.ctx;
+  if (o.drop) { rpath(x + o.drop * 0.5, y + o.drop, w, h, r); c.fillStyle = 'rgba(25,12,40,.24)'; c.fill(); }
+  rpath(x, y, w, h, r); c.fillStyle = bot ? lg(0, y, 0, y + h, [top, bot]) : top; c.fill();
+  c.save(); rpath(x, y, w, h, r); c.clip();
+  if (o.shade !== 0) { c.fillStyle = 'rgba(30,15,50,.16)'; c.fillRect(x, y + h * (o.shade || 0.72), w, h); }
+  const ga = o.gloss === undefined ? 0.34 : o.gloss;
+  if (ga > 0) { c.fillStyle = `rgba(255,255,255,${ga})`; c.fillRect(x + Math.min(r, w * 0.2) * 0.6, y + 2, w - Math.min(r, w * 0.2) * 1.2, Math.max(2, Math.min(5, h * 0.14))); }
+  c.restore();
+  rpath(x, y, w, h, r); c.lineJoin = 'round'; c.strokeStyle = OUT; c.lineWidth = o.lw || OLW; c.stroke();
+}
+/** Cel-shaded ellipse: gradient, crescent shade on the lower right, gloss on the upper left. */
+export function cell(x, y, rx, ry, top, bot, o) {
+  o = o || {};
+  const c = G.ctx;
+  if (o.drop) ell(x + o.drop * 0.5, y + o.drop, rx, ry, 'rgba(25,12,40,.24)');
+  ell(x, y, rx, ry, bot ? lg(0, y - ry, 0, y + ry, [top, bot]) : top);
+  if (o.shade !== 0) {
+    c.save(); c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.clip();
+    c.beginPath(); c.ellipse(x, y, rx + 1, ry + 1, 0, 0, Math.PI * 2); c.ellipse(x - rx * 0.16, y - ry * 0.2, rx * 0.96, ry * 0.94, 0, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(30,15,50,.2)'; c.fill('evenodd'); c.restore();
+  }
+  if (o.gloss !== 0) ell(x - rx * 0.38, y - ry * 0.48, rx * 0.3, ry * 0.16, `rgba(255,255,255,${o.gloss || 0.45})`, null, 0, -0.35);
+  ell(x, y, rx, ry, null, OUT, o.lw || OLW);
+}
+
 function setFont(size, weight) { G.ctx.font = (weight || 'bold') + ' ' + size + 'px ' + FONT; }
 
 /** Text that shrinks to fit maxW (min 60% of size). */
