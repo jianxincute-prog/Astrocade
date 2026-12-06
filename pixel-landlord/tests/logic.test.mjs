@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS, rentDayStep, rentDayCoins, comboAfter, rushResult, itemsWithTag, favoriteOf, hasFavorite, tenantType, neighbourRooms, relation, neighbourMood, neighbourHearts, pickComplaint } from "../src/logic.js";
+import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS, rentDayStep, rentDayCoins, comboAfter, rushResult, itemsWithTag, favoriteOf, hasFavorite, tenantType, neighbourRooms, relation, neighbourMood, neighbourHearts, pickComplaint, buildingScore, starsFor, starProgress, floorCost, buildFloor, floorsOf, typesForStars, MAX_FLOORS } from "../src/logic.js";
 import { readConfig, PARAMS } from "../src/config.js";
 
 const cfg = readConfig({});
@@ -15,8 +15,8 @@ test("defaults come from PARAMS and are clamped", () => {
 
 test("rent comes from furniture appeal", () => {
   const rooms = startingRooms();
-  assert.deepEqual(rooms.map((r) => roomRent(r, cfg)), [10, 10, 12, 10, 10, 12]);
-  assert.deepEqual(rooms.map((r) => roomTags(r)), [["cozy"], ["green"], ["quiet"], ["green"], ["cozy"], ["quiet"]]);
+  assert.deepEqual(rooms.map((r) => roomRent(r, cfg)), [10, 10, 12, 10]);
+  assert.deepEqual(rooms.map((r) => roomTags(r)), [["cozy"], ["green"], ["quiet"], ["cozy"]]);
 });
 
 test("first tenant is a perfect match for room 0 and affordable", () => {
@@ -141,7 +141,7 @@ test("unlocking needs enough coins", () => {
 
 test("locked rooms get pricier floor by floor; open rooms cost nothing", () => {
   const rooms = startingRooms();
-  assert.deepEqual(rooms.filter((r) => !r.open).map((r) => roomUnlockCost(r, cfg)), [30, 60, 90, 120]);
+  assert.deepEqual(rooms.filter((r) => !r.open).map((r) => roomUnlockCost(r, cfg)), [30, 60]);
   assert.deepEqual(rooms.filter((r) => r.open).map((r) => r.id), [0, 1]);
 });
 
@@ -337,4 +337,53 @@ test("neighbour mood, Rent Day hearts and noise complaints", () => {
   assert.ok(fixed.ok && fixed.calmed);
   assert.equal(fixed.coins, 0);
   assert.equal(room.tenant.mood, mood);
+});
+
+test("building score counts hearts, tenants and furniture appeal", () => {
+  const rooms = startingRooms();
+  assert.equal(buildingScore(rooms), 2); // bed 1 + plant 1 (locked rooms do not count)
+  moveIn(firstTenant(), rooms[0], cfg);
+  assert.equal(buildingScore(rooms), 2 + 2 + rooms[0].tenant.mood);
+});
+
+test("stars follow the config thresholds", () => {
+  assert.equal(starsFor(0, cfg), 1);
+  assert.equal(starsFor(cfg.star2, cfg), 2);
+  assert.equal(starsFor(cfg.star3 - 1, cfg), 2);
+  assert.equal(starsFor(cfg.star5 + 50, cfg), 5);
+  assert.equal(starProgress(cfg.star5, 5, cfg), 1);
+  assert.ok(starProgress(cfg.star2 + 1, 2, cfg) > 0);
+});
+
+test("floors cost more each time and need stars", () => {
+  assert.deepEqual([1, 2, 3, 4].map((n) => floorCost(n, cfg)), [60, 90, 135, 203]);
+  const rooms = startingRooms();
+  assert.equal(buildFloor(rooms, 999, 1, cfg).reason, "stars");
+  assert.equal(buildFloor(rooms, 10, 2, cfg).reason, "coins");
+  const built = buildFloor(rooms, 100, 2, cfg);
+  assert.equal(built.ok, true);
+  assert.equal(built.coins, 40);
+  assert.equal(floorsOf(rooms), 2);
+  assert.deepEqual(rooms.slice(4).map((r) => r.open), [true, false, false, false]);
+  assert.deepEqual(rooms.map((r) => r.id), [0, 1, 2, 3, 4, 5, 6, 7]);
+  while (floorsOf(rooms) < MAX_FLOORS) assert.equal(buildFloor(rooms, 9999, 5, cfg).ok, true);
+  assert.equal(buildFloor(rooms, 9999, 5, cfg).reason, "max");
+});
+
+test("new tenant types arrive with more stars", () => {
+  assert.equal(TENANT_TYPES.length, 12);
+  assert.equal(typesForStars(1).length, 6);
+  assert.equal(typesForStars(5).length, 12);
+  const rng = makeRng(7);
+  for (let k = 0; k < 200; k++) {
+    const type = makeTenant(rng, k).type;
+    assert.ok(typesForStars(1).some((t) => t.id === type));
+  }
+  const seen = new Set();
+  for (let k = 0; k < 400; k++) seen.add(makeTenant(rng, k, 0, 3).type);
+  assert.ok(seen.has("painter") && seen.has("grandma") && !seen.has("office"));
+  for (const type of TENANT_TYPES) {
+    assert.ok(furnitureById(type.favorite), type.id);
+    assert.ok(tenantType(type.likes) && tenantType(type.dislikes), type.id);
+  }
 });

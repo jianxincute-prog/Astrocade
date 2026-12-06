@@ -15,7 +15,8 @@ import {
   roomCoinStep, collectCoin, moveIn, unlockRoom, roomTags, budgetBonus, placeFurniture, sellFurniture,
   furnitureById, FURNITURE, SLOTS, moodStep, fixComplaint, rentLimit, REPAIRS,
   rentDayStep, rentDayCoins, comboAfter, rushResult,
-  WISHES, itemsWithTag, favoriteOf, tenantType, neighbourRooms, neighbourMood, neighbourHearts, relation
+  WISHES, itemsWithTag, favoriteOf, tenantType, neighbourRooms, neighbourMood, neighbourHearts, relation,
+  TENANT_TYPES, buildingScore, starsFor, starProgress, floorCost, buildFloor, floorsOf, MAX_FLOORS
 } from "./src/logic.js";
 import {
   PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, FURN_SIZE, FURN_MAX_W, FURN_MAX_H, makeCanvas, buildSprites,
@@ -55,7 +56,7 @@ const FSLOTS = [
 const ITEM_KEYS = {
   plant: "itPlant", bed: "itBed", bookshelf: "itBookshelf", tv: "itTv", pethouse: "itPet", kitchen: "itKitchen",
   piano: "itPiano", lamp: "itLamp", armchair: "itArmchair", monstera: "itMonstera", desk: "itDesk",
-  fridge: "itFridge", guitar: "itGuitar", aquarium: "itAquarium", arcade: "itArcade"
+  fridge: "itFridge", guitar: "itGuitar", aquarium: "itAquarium", arcade: "itArcade", easel: "itEasel"
 };
 // Shop in the bottom panel (canvas pixels): a row of tag tabs, then up to 3 item cards of that tag.
 const SHOP_TABS = WISHES;
@@ -151,10 +152,21 @@ function createGame(mode) {
     puffs: [],
     toast: null,
     ftue: "drag", // drag -> coin -> shop (zoom, pick a slot, buy) -> fixwait -> fix (tap a complaint) -> done
-    coinShake: 0
+    coinShake: 0,
+    stars: 1, // best building rating reached (1-5)
+    score: 0,
+    starUp: null, // { stars, age, types } while the rating-up card is shown
+    album: {}, // tenant types that have moved in at least once
+    albumOpen: false,
+    albumNew: false,
+    floorSwitchAt: -9
   };
-  const floorCount = Math.ceil(state.rooms.length / ROOMS_PER_FLOOR);
-  const roomCanvases = state.rooms.map(() => makeCanvas(ROOM_W, ROOM_H));
+  const floorCount = () => floorsOf(state.rooms);
+  // Floors the player can look at: every built floor, plus the next one as a building site.
+  const viewFloors = () => Math.min(MAX_FLOORS, floorCount() + (state.ftue === "done" ? 1 : 0));
+  const roomCanvases = [];
+  const roomCanvas = (i) => roomCanvases[i] || (roomCanvases[i] = makeCanvas(ROOM_W, ROOM_H));
+  let silhouettes = {};
   let sprites = null;
   let logo = null;
 
@@ -203,7 +215,11 @@ function createGame(mode) {
     warn: () => { blip(880, 0.08, "square", 0.04); later(160, () => blip(880, 0.08, "square", 0.04)); },
     rentDay: () => { [523, 659, 784, 1047, 1319].forEach((f, k) => later(k * 90, () => blip(f, 0.12, "square", 0.05))); },
     rushCoin: (combo) => blip(880 + Math.min(combo, 24) * 28, 0.05, "square", 0.04),
-    results: () => { [784, 988, 1175, 1568].forEach((f, k) => later(k * 110, () => blip(f, 0.14, "triangle", 0.06))); }
+    results: () => { [784, 988, 1175, 1568].forEach((f, k) => later(k * 110, () => blip(f, 0.14, "triangle", 0.06))); },
+    fanfare: () => {
+      [[523, 0], [523, 120], [523, 240], [659, 380], [784, 560], [659, 760], [784, 880], [1047, 1040]].forEach(([f, ms]) =>
+        later(ms, () => { blip(f, 0.16, "square", 0.05); blip(f / 2, 0.16, "triangle", 0.04); }));
+    }
   };
 
   function toast(text, color = C.ink) {
@@ -288,6 +304,13 @@ function createGame(mode) {
       }
       (result === "green" ? sfx.perfect : sfx.drop)();
       haptic("success");
+      if (!state.album[tenant.type]) {
+        state.album[tenant.type] = true;
+        if (state.ftue === "done") {
+          state.albumNew = true;
+          later(1300, () => toast(t("albumNew", { name: t("ty_" + tenant.type) }), C.plum));
+        }
+      }
       if (state.ftue === "drag") state.ftue = "coin";
       return true;
     }
@@ -340,11 +363,110 @@ function createGame(mode) {
   }
 
   function setFloor(floor) {
-    if (floor < 0 || floor >= floorCount || floor === state.floor) return;
+    if (floor < 0 || floor >= viewFloors() || floor === state.floor) return;
     state.floor = floor;
+    state.floorSwitchAt = state.time;
     state.hoverRoom = -1;
     sfx.swoosh();
     haptic("tap");
+  }
+
+  // ---- building rating, floors, album ----
+  function tryBuildFloor() {
+    const result = buildFloor(state.rooms, state.coins, state.stars, cfg);
+    if (result.ok) {
+      state.coins = result.coins;
+      state.floor = result.floor;
+      for (let slot = 0; slot < ROOMS_PER_FLOOR; slot++) {
+        const r = { x: SLOT_X[slot % 2], y: SLOT_Y[slot >> 1] };
+        addPuff(r.x + 38, r.y + 40, C.cream);
+        addPuff(r.x + 38, r.y + 40, C.wood);
+      }
+      toast(t("built", { n: result.floor + 1 }), C.green);
+      sfx.unlock();
+      later(260, () => sfx.heartUp());
+      haptic("success");
+      return true;
+    }
+    if (result.reason === "coins") toast(t("needCoins", { n: floorCost(floorCount(), cfg) }), C.red);
+    else if (result.reason === "stars") toast(t("needStars", { n: floorCount() + 1 }), C.red);
+    sfx.no();
+    haptic("warning");
+    return false;
+  }
+
+  function checkStars() {
+    state.score = buildingScore(state.rooms);
+    const stars = starsFor(state.score, cfg);
+    if (stars <= state.stars) return;
+    state.stars = stars;
+    if (state.zoom >= 0) closeZoom();
+    state.drag = null;
+    state.hoverRoom = -1;
+    state.starUp = { stars, age: 0, types: TENANT_TYPES.filter((type) => type.star === stars).map((type) => type.id) };
+    sfx.fanfare();
+    haptic("success");
+  }
+
+  function closeStarUp() {
+    state.starUp = null;
+    sfx.swoosh();
+  }
+
+  function occupiedCount() {
+    return state.rooms.filter((room) => room.tenant).length;
+  }
+
+  // Share card: 720x1080, logo, stars and the current floor; the preview's PLAY button covers y 940-1041.
+  function shareImage() {
+    const card = makeCanvas(720, 1080);
+    const g = card.ctx;
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = C.plum; g.fillRect(0, 0, 720, 1080);
+    g.fillStyle = C.ink; g.fillRect(0, 0, 720, 12); g.fillRect(0, 1068, 720, 12);
+    if (logo) {
+      const k = 6;
+      g.drawImage(logo.big, (720 - logo.big.width * k) / 2, 40, logo.big.width * k, logo.big.height * k);
+    }
+    for (let n = 0; n < 5; n++) drawPixelStar(360 + (n - 2) * 104, 210, 80, n < state.stars, g);
+    const floor = Math.min(state.floor, floorCount() - 1);
+    const keep = state.floor;
+    state.floor = floor;
+    drawWorld();
+    state.floor = keep;
+    g.fillStyle = C.ink; g.fillRect(84, 294, 552, 534);
+    g.drawImage(world.canvas, 0, 22, 180, 173, 90, 300, 540, 519);
+    g.fillStyle = C.yellow; g.font = uiFont(40, "900"); g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(t("floorN", { n: floor + 1 }), 360, 880);
+    return card.canvas;
+  }
+
+  function shareRating() {
+    if (!lib.share) { toast("—", C.ink); return; }
+    try {
+      const n = state.stars;
+      const p = lib.share({
+        image: shareImage(),
+        title: t("shareTitle", { n }).slice(0, 48),
+        description: t("shareDesc").slice(0, 120),
+        text: t("shareText", { n, m: occupiedCount() }).slice(0, 140)
+      });
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (error) { /* sharing is optional */ }
+    sfx.pick();
+    haptic("tap");
+  }
+
+  function openAlbum() {
+    state.albumOpen = true;
+    state.albumNew = false;
+    sfx.swoosh();
+    haptic("tap");
+  }
+
+  function closeAlbum() {
+    state.albumOpen = false;
+    sfx.swoosh();
   }
 
   function openZoom(roomIndex) {
@@ -620,7 +742,12 @@ function createGame(mode) {
 
   // ---- input ----
   const PLAY_BTN = { x: 180, y: 1050, w: 360, h: 120 };
-  const TABS = [{ x: 452, y: 10, w: 120, h: 68 }, { x: 588, y: 10, w: 120, h: 68 }];
+  const FLOOR_DOWN = { x: 452, y: 10, w: 76, h: 68 };
+  const FLOOR_UP = { x: 632, y: 10, w: 76, h: 68 };
+  const BUILD_BTN = { x: 190, y: 470, w: 340, h: 110 };
+  const ALBUM_BTN = { x: CW - 164, y: PANEL_TOP + 26, w: 128, h: 104 };
+  const STAR_SHARE = { x: 96, y: 0, w: 248, h: 100 };
+  const STAR_CONT = { x: 376, y: 0, w: 248, h: 100 };
   const CLOSE_BTN = { x: 600, y: 92, w: 108, h: 72 };
   const SELL_BTN = { x: 420, y: PANEL_TOP + 60, w: 264, h: 130 };
 
@@ -651,8 +778,21 @@ function createGame(mode) {
     return -1;
   }
 
+  // Floor arrows in the top bar: the floor they lead to, or -1.
   function tabAt(p) {
-    return TABS.findIndex((tab, i) => i < floorCount && inRect(p.x, p.y, tab, 6));
+    if (inRect(p.x, p.y, FLOOR_DOWN, 6) && state.floor > 0) return state.floor - 1;
+    if (inRect(p.x, p.y, FLOOR_UP, 6) && state.floor + 1 < viewFloors()) return state.floor + 1;
+    return -1;
+  }
+
+  const onSite = () => state.floor >= floorCount(); // looking at the next floor's building site
+
+  // Rating-up card layout (canvas pixels), shared by drawing and input.
+  function starUpLayout() {
+    const rows = state.starUp && state.starUp.types.length ? 1 : 0;
+    const h = 500 + rows * 190;
+    const y = Math.round((CH - h) / 2);
+    return { x: 60, y, w: CW - 120, h, share: { ...STAR_SHARE, y: y + h - 140 }, cont: { ...STAR_CONT, y: y + h - 140 } };
   }
 
   function onPointerDown(event) {
@@ -668,6 +808,14 @@ function createGame(mode) {
       if (state.results.age > 0.6) closeResults();
       return;
     }
+    if (state.starUp) {
+      if (state.starUp.age < 1.2) return;
+      const L = starUpLayout();
+      if (lib.share && inRect(p.x, p.y, L.share, 6)) { shareRating(); return; }
+      if (inRect(p.x, p.y, L.cont, 6) || !lib.share) closeStarUp();
+      return;
+    }
+    if (state.albumOpen) { closeAlbum(); return; }
     if (state.rush) {
       const tab = tabAt(p);
       if (tab >= 0) { setFloor(tab); return; }
@@ -711,6 +859,11 @@ function createGame(mode) {
     }
     const tab = tabAt(p);
     if (tab >= 0) { setFloor(tab); return; }
+    if (state.ftue === "done" && p.y >= PANEL_TOP && inRect(p.x, p.y, ALBUM_BTN, 8)) { openAlbum(); return; }
+    if (onSite()) {
+      if (inRect(p.x, p.y, BUILD_BTN, 10) && state.stars >= floorCount() + 1) tryBuildFloor();
+      return;
+    }
     const bx = p.x / SCALE;
     const by = p.y / SCALE;
     // coins first: they are small and time-limited
@@ -759,8 +912,9 @@ function createGame(mode) {
     const p = toCanvas(event);
     state.drag.x = p.x / SCALE;
     state.drag.y = p.y / SCALE;
+    // hold a tenant over a floor arrow to move them up or down a floor
     const tab = tabAt({ x: p.x, y: p.y - state.drag.lift * SCALE });
-    if (tab >= 0) setFloor(tab);
+    if (tab >= 0 && tab < floorCount() && state.time - state.floorSwitchAt > 0.7) setFloor(tab);
     state.hoverRoom = roomAt(state.drag.x, state.drag.y - state.drag.lift, 3);
   }
 
@@ -791,6 +945,16 @@ function createGame(mode) {
     if (state.screen !== "play") return;
     if (state.results) {
       if (state.results.age > 0.6 && (event.key === "Enter" || event.key === " " || event.key === "Escape")) { event.preventDefault(); closeResults(); }
+      return;
+    }
+    if (state.starUp) {
+      if (state.starUp.age < 1.2) return;
+      if (event.key === "Enter" || event.key === " " || event.key === "Escape") { event.preventDefault(); closeStarUp(); }
+      else if ((event.key === "s" || event.key === "S") && lib.share) shareRating();
+      return;
+    }
+    if (state.albumOpen) {
+      if (event.key === "Enter" || event.key === " " || event.key === "Escape" || event.key === "a" || event.key === "A") { event.preventDefault(); closeAlbum(); }
       return;
     }
     if (state.rush) {
@@ -843,6 +1007,8 @@ function createGame(mode) {
     }
     if (event.key === "ArrowUp" || event.key === "PageUp") { event.preventDefault(); setFloor(state.floor + 1); return; }
     if (event.key === "ArrowDown" || event.key === "PageDown") { event.preventDefault(); setFloor(state.floor - 1); return; }
+    if ((event.key === "a" || event.key === "A") && state.ftue === "done") { openAlbum(); return; }
+    if ((event.key === "b" || event.key === "B" || event.key === "Enter") && onSite()) { tryBuildFloor(); return; }
     const n = ["1", "2", "3", "4"].indexOf(event.key);
     if (n < 0) return;
     const i = state.floor * ROOMS_PER_FLOOR + n;
@@ -861,6 +1027,12 @@ function createGame(mode) {
     listen(window, "pointercancel", (e) => endDrag(e, true));
     listen(window, "keydown", onKeyDown);
     listen(window, "blur", () => endDrag(null, true));
+    listen(canvas, "wheel", (event) => {
+      event.preventDefault();
+      if (state.screen !== "play" || state.zoom >= 0 || state.results || state.starUp || state.albumOpen) return;
+      if (Math.abs(event.deltaY) < 4 || state.time - state.floorSwitchAt < 0.3) return;
+      setFloor(state.floor + (event.deltaY < 0 ? 1 : -1));
+    }, { passive: false });
   }
   listen(window, "resize", fit);
   fit();
@@ -916,6 +1088,7 @@ function createGame(mode) {
     if (state.screen !== "play" || isEdit) return;
 
     if (state.results) state.results.age += dt;
+    if (state.starUp) state.starUp.age += dt;
     if (state.rush) {
       const rush = state.rush;
       rush.banner = Math.max(0, rush.banner - dt);
@@ -925,14 +1098,15 @@ function createGame(mode) {
         if (rush.time <= 0) endRush();
       }
     }
-    const paused = !!(state.rush || state.results);
+    const paused = !!(state.rush || state.results || state.starUp || state.albumOpen);
+    if (!paused && state.ftue === "done") checkStars();
     if (!paused && state.ftue === "done") {
       const week = rentDayStep(state.week, dt, cfg);
       if (week === "warn") sfx.warn();
       else if (week === "start") startRentDay();
     }
 
-    if (!paused && arrivalStep(state.arrival, dt, cfg)) addTenantToQueue(makeTenant(rng, state.nextId++, budgetBonus(state.rooms, cfg)));
+    if (!paused && arrivalStep(state.arrival, dt, cfg)) addTenantToQueue(makeTenant(rng, state.nextId++, budgetBonus(state.rooms, cfg), state.stars));
 
     for (const tenant of state.queue) {
       if (state.drag && state.drag.tenant === tenant) continue;
@@ -1050,7 +1224,7 @@ function createGame(mode) {
 
   function renderRoom(i) {
     const room = state.rooms[i];
-    const g = roomCanvases[i].ctx;
+    const g = roomCanvas(i).ctx;
     g.clearRect(0, 0, ROOM_W, ROOM_H);
     if (!room.open) {
       g.drawImage(sprites.rooms.locked, 0, 0);
@@ -1357,7 +1531,7 @@ function createGame(mode) {
       const r = { x: SLOT_X[slot % 2], y: SLOT_Y[slot >> 1], w: ROOM_W, h: ROOM_H };
       if (i >= state.rooms.length) { drawConstruction(g, r); continue; }
       renderRoom(i);
-      g.drawImage(roomCanvases[i].canvas, r.x, r.y);
+      g.drawImage(roomCanvas(i).canvas, r.x, r.y);
       roomHighlight(g, i, r);
     }
     drawNeighbourLinks(g);
@@ -1400,24 +1574,87 @@ function createGame(mode) {
     ctx.drawImage(img, Math.round(x), Math.round(y), size, size);
   }
 
+  // Floor stepper in the top bar: down arrow, "2F" label, up arrow. Arrows show a red badge with the
+  // Rent Day coins still waiting above / below; the up arrow glows when a new floor can be built.
   function drawTabs() {
     ctx.direction = "ltr";
-    for (let i = 0; i < floorCount; i++) {
-      const tab = TABS[i];
-      pixelPanel(tab.x, tab.y, tab.w, tab.h, i === state.floor ? C.yellow : C.creamDark);
-      ctx.fillStyle = C.ink;
-      ctx.font = uiFont(34, "900");
-      ctx.fillText((i + 1) + "F", tab.x + tab.w / 2, tab.y + tab.h / 2 + 2);
-      const waiting = state.rush ? state.rush.coins.filter((c) => floorOf(c.room) === i).length : 0;
-      if (waiting && i !== state.floor) {
-        const bx = tab.x + tab.w - 14;
-        const by = tab.y + 10;
+    const count = viewFloors();
+    const label = { x: FLOOR_DOWN.x + FLOOR_DOWN.w + 4, y: 10, w: FLOOR_UP.x - FLOOR_DOWN.x - FLOOR_DOWN.w - 8, h: 68 };
+    pixelPanel(label.x, label.y, label.w, label.h, onSite() ? C.creamDark : C.yellow);
+    ctx.fillStyle = C.ink;
+    ctx.font = uiFont(34, "900");
+    ctx.fillText((state.floor + 1) + "F", label.x + label.w / 2, label.y + label.h / 2 + 2);
+    const canBuild = state.ftue === "done" && floorCount() < MAX_FLOORS && state.stars >= floorCount() + 1 && state.coins >= floorCost(floorCount(), cfg);
+    const arrows = [[FLOOR_DOWN, -1, state.floor > 0], [FLOOR_UP, 1, state.floor + 1 < count]];
+    for (const [b, dir, active] of arrows) {
+      const glow = dir > 0 && canBuild && !onSite() && Math.floor(state.time * 3) % 2 === 0;
+      pixelPanel(b.x, b.y, b.w, b.h, !active ? C.plum : glow ? C.green : C.cream);
+      ctx.fillStyle = active ? C.ink : C.dusk;
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      for (let r = 0; r < 4; r++) {
+        const w = 8 + r * 8;
+        ctx.fillRect(cx - w / 2, cy + (dir > 0 ? -12 + r * 7 : 12 - r * 7) - 3, w, 7);
+      }
+      const waiting = state.rush ? state.rush.coins.filter((c) => (dir > 0 ? floorOf(c.room) > state.floor : floorOf(c.room) < state.floor)).length : 0;
+      if (waiting) {
+        const bx = b.x + b.w - 8;
+        const by = b.y + 8;
         ctx.fillStyle = C.ink; ctx.fillRect(bx - 20, by - 20, 40, 40);
         ctx.fillStyle = C.red; ctx.fillRect(bx - 16, by - 16, 32, 32);
         ctx.fillStyle = C.white; ctx.font = uiFont(24, "900");
         ctx.fillText(String(waiting), bx, by + 1);
       }
     }
+  }
+
+  // The next floor seen as a building site: a sign with the floor cost, or the rating it needs.
+  function drawSite() {
+    const n = floorCount();
+    const x = 90;
+    const y = 270;
+    const w = CW - 180;
+    const h = 350;
+    pixelPanel(x, y + 10, w, h, C.brickDark);
+    pixelPanel(x, y, w, h, C.cream);
+    pixelPanel(x + 40, y - 34, w - 80, 84, C.yellow);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.fillStyle = C.ink;
+    fitFont(t("floorN", { n: n + 1 }), w - 120, 46, "900");
+    ctx.fillText(t("floorN", { n: n + 1 }), CW / 2, y + 8);
+    for (let k = 0; k < 5; k++) drawPixelStar(CW / 2 + (k - 2) * 70, y + 112, 52, k < n + 1 ? state.stars > k : false);
+    if (state.stars < n + 1) {
+      ctx.fillStyle = C.woodDark;
+      fitFont(t("needStars", { n: n + 1 }), w - 60, 34, "800");
+      ctx.fillText(t("needStars", { n: n + 1 }), CW / 2, y + 196);
+      ctx.fillStyle = C.ink; ctx.fillRect(x + 60, y + 238, w - 120, 36);
+      ctx.fillStyle = C.creamDark; ctx.fillRect(x + 64, y + 242, w - 128, 28);
+      const k = starProgress(state.score, state.stars, cfg);
+      ctx.fillStyle = C.gold; ctx.fillRect(x + 64, y + 242, Math.round((w - 128) * k / 8) * 8, 28);
+      return;
+    }
+    const cost = floorCost(n, cfg);
+    const afford = state.coins >= cost;
+    const b = BUILD_BTN;
+    const pulse = afford ? 1 + Math.sin(state.time * 5) * 0.03 : 1;
+    ctx.save();
+    ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+    ctx.scale(pulse, pulse);
+    pixelPanel(-b.w / 2, -b.h / 2 + 8, b.w, b.h, C.brickDark);
+    pixelPanel(-b.w / 2, -b.h / 2, b.w, b.h, afford ? C.green : C.creamDark);
+    ctx.fillStyle = C.ink;
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    fitFont(t("buildFloor"), 170, 40, "900");
+    ctx.textAlign = "right";
+    ctx.fillText(t("buildFloor"), 0, 2);
+    ctx.textAlign = "left";
+    ctx.direction = "ltr";
+    drawIcon(sprites.coins[Math.floor(state.time * 4) % 4], 18, -20, 40);
+    ctx.font = uiFont(40, "900");
+    ctx.fillStyle = afford ? C.ink : C.red;
+    ctx.fillText(String(cost), 64, 2);
+    ctx.restore();
+    ctx.textAlign = "center";
   }
 
   // Week clock next to the coins: a calendar and the time left to Rent Day (pulses red in the last 10 s).
@@ -1587,14 +1824,15 @@ function createGame(mode) {
   }
 
   // 8x8 pixel star scaled to size.
-  function drawPixelStar(cx, cy, size, filled) {
+  function drawPixelStar(cx, cy, size, filled, g = ctx) {
     const shape = ["...##...", "...##...", "########", ".######.", "..####..", ".######.", ".##..##.", "##....##"];
     const u = size / 8;
     const x0 = Math.round(cx - size / 2);
     const y0 = Math.round(cy - size / 2);
-    ctx.fillStyle = C.ink;
-    shape.forEach((line, r) => { for (let c = 0; c < 8; c++) if (line[c] === "#") ctx.fillRect(x0 + c * u - 4, y0 + r * u - 4, u + 8, u + 8); });
-    shape.forEach((line, r) => { for (let c = 0; c < 8; c++) if (line[c] === "#") { ctx.fillStyle = filled ? (r < 3 ? C.yellow : C.gold) : C.creamDark; ctx.fillRect(x0 + c * u, y0 + r * u, u, u); } });
+    const o = Math.max(2, Math.round(size / 24));
+    g.fillStyle = C.ink;
+    shape.forEach((line, r) => { for (let c = 0; c < 8; c++) if (line[c] === "#") g.fillRect(x0 + c * u - o, y0 + r * u - o, u + o * 2, u + o * 2); });
+    shape.forEach((line, r) => { for (let c = 0; c < 8; c++) if (line[c] === "#") { g.fillStyle = filled ? (r < 3 ? C.yellow : C.gold) : C.creamDark; g.fillRect(x0 + c * u, y0 + r * u, u, u); } });
   }
 
   // While dragging: who this tenant likes and dislikes as a neighbour, with their faces.
@@ -1637,23 +1875,175 @@ function createGame(mode) {
       lines.forEach((line, i) => ctx.fillText(line, CW / 2, PANEL_TOP + 130 - (lines.length - 1) * 22 + i * 44));
       return;
     }
+    const rated = state.ftue === "done";
+    let top = PANEL_TOP;
+    if (rated) {
+      // building rating: five stars and the progress towards the next one, album button on the right
+      for (let k = 0; k < 5; k++) drawPixelStar(70 + k * 58, PANEL_TOP + 62, 44, k < state.stars);
+      const sx = 46;
+      const sw = 284;
+      ctx.fillStyle = C.ink; ctx.fillRect(sx - 4, PANEL_TOP + 96, sw + 8, 22);
+      ctx.fillStyle = C.creamDark; ctx.fillRect(sx, PANEL_TOP + 100, sw, 14);
+      ctx.fillStyle = state.stars >= 5 ? C.yellow : C.green;
+      ctx.fillRect(sx, PANEL_TOP + 100, Math.round(sw * starProgress(state.score, state.stars, cfg) / 4) * 4, 14);
+      drawAlbumButton();
+      top = PANEL_TOP + 60;
+    }
     // queue status: next arrival countdown
     const full = state.queue.length >= cfg.maxWaiting;
     const left = Math.max(0, Math.ceil(cfg.arrivalEvery - state.arrival.timer));
     ctx.fillStyle = C.woodDark;
-    ctx.font = uiFont(32, "800");
-    ctx.fillText(full ? "• • •" : t("nextTenant", { n: left }), CW / 2, PANEL_TOP + 70);
-    const bx = 90;
-    const bw = CW - 180;
-    ctx.fillStyle = C.ink; ctx.fillRect(bx - 4, PANEL_TOP + 100, bw + 8, 32);
-    ctx.fillStyle = C.creamDark; ctx.fillRect(bx, PANEL_TOP + 104, bw, 24);
+    ctx.font = uiFont(rated ? 28 : 32, "800");
+    ctx.fillText(full ? "• • •" : t("nextTenant", { n: left }), CW / 2, rated ? top + 96 : top + 70);
+    const bx = rated ? 46 : 90;
+    const bw = rated ? CW - 92 : CW - 180;
+    const by = rated ? top + 120 : top + 100;
+    ctx.fillStyle = C.ink; ctx.fillRect(bx - 4, by, bw + 8, rated ? 24 : 32);
+    ctx.fillStyle = C.creamDark; ctx.fillRect(bx, by + 4, bw, rated ? 16 : 24);
     const k = full ? 1 : Math.min(1, state.arrival.timer / cfg.arrivalEvery);
-    ctx.fillStyle = full ? C.green : C.gold; ctx.fillRect(bx, PANEL_TOP + 104, Math.round(bw * k / 8) * 8, 24);
+    ctx.fillStyle = full ? C.green : C.gold; ctx.fillRect(bx, by + 4, Math.round(bw * k / 8) * 8, rated ? 16 : 24);
     if (!state.zoomedOnce && state.rooms.some((room) => room.tenant)) {
       ctx.fillStyle = C.ink;
       ctx.font = uiFont(28, "700");
-      ctx.fillText(t("tipZoom"), CW / 2, PANEL_TOP + 186);
+      ctx.fillText(t("tipZoom"), CW / 2, rated ? PANEL_TOP + 228 : PANEL_TOP + 186);
     }
+  }
+
+  // Album button: a little book with the count of collected tenant types.
+  function drawAlbumButton() {
+    const b = ALBUM_BTN;
+    pixelPanel(b.x, b.y + 6, b.w, b.h, C.brickDark);
+    pixelPanel(b.x, b.y, b.w, b.h, C.yellow);
+    const bx = b.x + b.w / 2 - 22;
+    const by = b.y + 14;
+    ctx.fillStyle = C.ink; ctx.fillRect(bx - 4, by - 4, 52, 54);
+    ctx.fillStyle = C.blue; ctx.fillRect(bx, by, 44, 46);
+    ctx.fillStyle = C.skyLight; ctx.fillRect(bx, by, 44, 6);
+    ctx.fillStyle = C.white; ctx.fillRect(bx + 38, by + 4, 4, 42);
+    ctx.fillStyle = C.ink; ctx.fillRect(bx + 4, by, 4, 46);
+    const face = sprites.tenants.student[0][0];
+    ctx.drawImage(face, 0, 0, 16, 13, bx + 13, by + 10, 24, 20);
+    const have = Object.keys(state.album).length;
+    ctx.direction = "ltr";
+    ctx.fillStyle = C.ink;
+    ctx.font = uiFont(24, "900");
+    ctx.fillText(have + "/" + TENANT_TYPES.length, b.x + b.w / 2, b.y + b.h - 16);
+    if (state.albumNew && Math.floor(state.time * 3) % 2 === 0) {
+      ctx.fillStyle = C.ink; ctx.fillRect(b.x + b.w - 26, b.y - 14, 36, 36);
+      ctx.fillStyle = C.red; ctx.fillRect(b.x + b.w - 22, b.y - 10, 28, 28);
+      ctx.fillStyle = C.white; ctx.font = uiFont(22, "900"); ctx.fillText("!", b.x + b.w - 8, b.y + 5);
+    }
+  }
+
+  // Rating-up card: stars pop in one by one, the new tenant types, the floor it unlocks, Share / Continue.
+  function drawStarUp() {
+    const up = state.starUp;
+    if (!up) return;
+    const k = Math.min(1, up.age / 0.25);
+    ctx.globalAlpha = k;
+    ctx.fillStyle = "rgba(43,29,46,0.75)";
+    ctx.fillRect(0, 0, CW, CH);
+    const L = starUpLayout();
+    const y = L.y + (1 - k) * 80;
+    // light rays behind the card
+    ctx.save();
+    ctx.translate(CW / 2, L.y + 150);
+    ctx.rotate(state.time * 0.4);
+    ctx.fillStyle = "rgba(244,200,74,0.18)";
+    for (let r = 0; r < 8; r++) { ctx.rotate(Math.PI / 4); ctx.fillRect(-30, 0, 60, 520); }
+    ctx.restore();
+    pixelPanel(L.x, y + 10, L.w, L.h, C.brickDark);
+    pixelPanel(L.x, y, L.w, L.h, C.cream);
+    pixelPanel(L.x + 30, y - 30, L.w - 60, 90, C.yellow);
+    const rtl = lang === "ar";
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.fillStyle = C.ink;
+    fitFont(t("starUp"), L.w - 100, 44, "900");
+    ctx.fillText(t("starUp"), CW / 2, y + 15);
+    for (let n = 0; n < 5; n++) {
+      const at = 0.3 + n * 0.16;
+      if (up.age < at) continue;
+      const pop = n === up.stars - 1 ? 1 + Math.max(0, 0.3 - (up.age - at)) * 2 : 1;
+      drawPixelStar(CW / 2 + (n - 2) * 108, y + 140, 84 * pop, n < up.stars);
+    }
+    let ry = y + 250;
+    if (up.types.length) {
+      ctx.fillStyle = C.woodDark;
+      fitFont(t("newTenants"), L.w - 80, 32, "800");
+      ctx.fillText(t("newTenants"), CW / 2, ry);
+      up.types.forEach((id, n) => {
+        const cx = CW / 2 + (n - (up.types.length - 1) / 2) * 240;
+        const hop = Math.round(Math.abs(Math.sin(state.time * 5 + n)) * 6);
+        ctx.drawImage(sprites.tenants[id][0][up.age > 1.2 ? 3 : 0], cx - 40, ry + 30 - hop, 80, 125);
+        ctx.fillStyle = C.ink;
+        fitFont(t("ty_" + id), 220, 28, "900");
+        ctx.fillText(t("ty_" + id), cx, ry + 172);
+      });
+      ry += 190;
+    }
+    if (up.stars <= MAX_FLOORS && floorCount() < MAX_FLOORS) {
+      ctx.fillStyle = C.green;
+      fitFont(t("floorReady", { n: floorCount() + 1 }), L.w - 80, 32, "900");
+      ctx.fillText(t("floorReady", { n: floorCount() + 1 }), CW / 2, ry + 30);
+    }
+    if (up.age > 1.2) {
+      const buttons = lib.share ? [[L.share, C.blue, t("share")], [L.cont, C.yellow, t("continue")]] : [[{ ...L.cont, x: (CW - L.cont.w) / 2 }, C.yellow, t("continue")]];
+      for (const [b, color, label] of buttons) {
+        pixelPanel(b.x, b.y + 8, b.w, b.h, C.brickDark);
+        pixelPanel(b.x, b.y, b.w, b.h, color);
+        ctx.fillStyle = color === C.blue ? C.white : C.ink;
+        fitFont(label, b.w - 40, 38, "900");
+        ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 2);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "center";
+  }
+
+  // Tenant album: 12 slots; collected types in colour with their name, others as silhouettes
+  // (with the star rating that brings them, if not reached yet).
+  function drawAlbum() {
+    if (!state.albumOpen) return;
+    ctx.fillStyle = "rgba(43,29,46,0.75)";
+    ctx.fillRect(0, 0, CW, CH);
+    const x = 36;
+    const y = 130;
+    const w = CW - 72;
+    const h = 920;
+    pixelPanel(x, y + 10, w, h, C.brickDark);
+    pixelPanel(x, y, w, h, C.cream);
+    pixelPanel(x + 30, y - 30, w - 60, 90, C.yellow);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.fillStyle = C.ink;
+    const title = t("album") + "  " + Object.keys(state.album).length + "/" + TENANT_TYPES.length;
+    fitFont(title, w - 100, 40, "900");
+    ctx.fillText(title, CW / 2, y + 15);
+    TENANT_TYPES.forEach((type, n) => {
+      const cx = x + 40 + (n % 3) * 196;
+      const cy = y + 84 + Math.floor(n / 3) * 196;
+      const have = state.album[type.id];
+      const open = state.stars >= type.star;
+      pixelPanel(cx, cy, 180, 182, have ? C.white : open ? C.creamDark : C.dusk);
+      const img = have ? sprites.tenants[type.id][0][Math.floor(state.time * 2 + n) % 6 === 0 ? 3 : 0] : silhouettes[type.id];
+      if (img) ctx.drawImage(img, cx + 50, cy + 14, 80, 125);
+      ctx.direction = lang === "ar" ? "rtl" : "ltr";
+      if (have) {
+        ctx.fillStyle = C.ink;
+        fitFont(t("ty_" + type.id), 164, 24, "900");
+        ctx.fillText(t("ty_" + type.id), cx + 90, cy + 158);
+      } else if (!open) {
+        for (let s = 0; s < type.star; s++) drawPixelStar(cx + 90 + (s - (type.star - 1) / 2) * 30, cy + 158, 24, true);
+      } else {
+        ctx.fillStyle = C.woodDark;
+        ctx.font = uiFont(30, "900");
+        ctx.fillText("?", cx + 90, cy + 158);
+      }
+    });
+    ctx.globalAlpha = 0.75 + Math.sin(state.time * 4) * 0.25;
+    ctx.fillStyle = C.woodDark;
+    ctx.font = uiFont(28, "800");
+    ctx.fillText(t("tapContinue"), CW / 2, y + h - 34);
+    ctx.globalAlpha = 1;
   }
 
   function fitFont(text, maxWidth, size, weight = "800") {
@@ -1673,7 +2063,7 @@ function createGame(mode) {
     renderRoom(i);
     ctx.fillStyle = C.ink;
     ctx.fillRect(ZX - 8, ZY - 8, ROOM_W * ZOOM_S + 16, ROOM_H * ZOOM_S + 16);
-    ctx.drawImage(roomCanvases[i].canvas, ZX, ZY, ROOM_W * ZOOM_S, ROOM_H * ZOOM_S);
+    ctx.drawImage(roomCanvas(i).canvas, ZX, ZY, ROOM_W * ZOOM_S, ROOM_H * ZOOM_S);
     drawSlots(room);
     // close button (X)
     const b = CLOSE_BTN;
@@ -1926,6 +2316,7 @@ function createGame(mode) {
     if (state.zoom >= 0) drawZoom();
     else if (state.rush) drawRushPanel();
     else drawBottomPanel();
+    if (state.zoom < 0 && onSite()) drawSite();
     drawRentDayBanner();
     if (state.toast) {
       ctx.direction = lang === "ar" ? "rtl" : "ltr";
@@ -1941,6 +2332,8 @@ function createGame(mode) {
       ctx.globalAlpha = 1;
     }
     drawResults();
+    drawStarUp();
+    drawAlbum();
   }
 
   function drawLoading() {
@@ -1997,6 +2390,7 @@ function createGame(mode) {
     sprites = await buildSprites((p) => { state.loadProgress = p; });
     if (destroyed) return;
     logo = buildLogo();
+    silhouettes = buildSilhouettes();
     if (isEdit) {
       seedEditScene();
       return;
@@ -2028,12 +2422,25 @@ function createGame(mode) {
     return { big: big.canvas, sub: subCanvas.canvas };
   }
 
+  function buildSilhouettes() {
+    const out = {};
+    for (const type of TENANT_TYPES) {
+      const { canvas: c, ctx: g } = makeCanvas(TENANT_W, TENANT_H);
+      g.drawImage(sprites.tenants[type.id][0][0], 0, 0);
+      g.globalCompositeOperation = "source-in";
+      g.fillStyle = C.plum;
+      g.fillRect(0, 0, TENANT_W, TENANT_H);
+      out[type.id] = c;
+    }
+    return out;
+  }
+
   function seedEditScene() {
     state.rooms[0].tenant = { ...firstTenant(), mood: 5, rx: 38, ry: 60, tx: 38, ty: 60, dir: 1, walkT: 0, pause: 99, happy: 0, complaint: null };
     state.rooms[1].tenant = { id: 9, type: "chef", budget: 14, wish: "green", look: 1, mood: 3, rx: 38, ry: 68, tx: 38, ty: 68, dir: -1, walkT: 0, pause: 99, happy: 0, complaint: { type: "leak", age: 4 } };
     state.rooms[1].coin = { value: 3, age: 0 };
-    state.rooms[0].furniture = ["bed", "tv", null, "plant"];
-    state.rooms[1].furniture = ["plant", "kitchen", "bookshelf", null];
+    state.rooms[0].furniture = ["bed", "tv", null, "plant", null, null];
+    state.rooms[1].furniture = ["plant", "kitchen", "bookshelf", null, null, null];
     const bonus = budgetBonus(state.rooms, cfg);
     state.queue = [makeTenant(rng, 1, bonus), makeTenant(rng, 2, bonus)];
     state.queue.forEach((q, i) => { q.slot = i; q.x = QUEUE_X[i]; q.walk = 0; });
@@ -2074,6 +2481,10 @@ function createGame(mode) {
     buy: tryBuy,
     fix: tapComplaint,
     rentDay: startRentDay,
+    buildFloor: tryBuildFloor,
+    setFloor,
+    album: openAlbum,
+    closeStarUp,
     endRush,
     sell: trySell,
     step: (seconds) => { for (let s = 0; s < seconds; s += 0.1) update(0.1); }

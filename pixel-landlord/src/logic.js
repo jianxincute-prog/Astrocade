@@ -1,5 +1,6 @@
 // Pure rules of Pixel Landlord (no DOM): tenants, rooms, furniture, matching, rent coins, complaints and mood,
-// Rent Day (the weekly rush where every tenant pays full rent as a pile of coins) and neighbours.
+// Rent Day (the weekly rush where every tenant pays full rent as a pile of coins), neighbours,
+// and the building's star rating, which unlocks new floors and new tenant types.
 // Unit-tested in tests/logic.test.mjs.
 
 export const WISHES = ["cozy", "green", "quiet", "kitchen", "music", "pet", "fun"];
@@ -7,14 +8,25 @@ export const WISHES = ["cozy", "green", "quiet", "kitchen", "music", "pet", "fun
 // Tenant types. Budget = the most rent a tenant will pay. Looks are drawn in sprites.js.
 // favorite: the item that suits their character (+1 heart when it is in their room);
 // their wish usually matches that item's tag. likes / dislikes: neighbour types (see relation()).
+// star: the building rating at which this type starts to arrive.
 export const TENANT_TYPES = [
-  { id: "student", budget: [8, 12], favorite: "desk", likes: "chef", dislikes: "musician" },
-  { id: "chef", budget: [10, 16], favorite: "kitchen", likes: "student", dislikes: "gamer" },
-  { id: "musician", budget: [9, 14], favorite: "guitar", likes: "gamer", dislikes: "bookworm" },
-  { id: "bookworm", budget: [8, 13], favorite: "bookshelf", likes: "nurse", dislikes: "musician" },
-  { id: "nurse", budget: [11, 16], favorite: "armchair", likes: "bookworm", dislikes: "gamer" },
-  { id: "gamer", budget: [9, 15], favorite: "tv", likes: "musician", dislikes: "nurse" }
+  { id: "student", star: 1, budget: [8, 12], favorite: "desk", likes: "chef", dislikes: "musician" },
+  { id: "chef", star: 1, budget: [10, 16], favorite: "kitchen", likes: "student", dislikes: "gamer" },
+  { id: "musician", star: 1, budget: [9, 14], favorite: "guitar", likes: "gamer", dislikes: "bookworm" },
+  { id: "bookworm", star: 1, budget: [8, 13], favorite: "bookshelf", likes: "nurse", dislikes: "musician" },
+  { id: "nurse", star: 1, budget: [11, 16], favorite: "armchair", likes: "bookworm", dislikes: "gamer" },
+  { id: "gamer", star: 1, budget: [9, 15], favorite: "tv", likes: "musician", dislikes: "nurse" },
+  { id: "grandma", star: 2, budget: [14, 20], favorite: "piano", likes: "nurse", dislikes: "musician" },
+  { id: "baker", star: 2, budget: [13, 19], favorite: "fridge", likes: "grandma", dislikes: "gamer" },
+  { id: "painter", star: 3, budget: [15, 22], favorite: "easel", likes: "musician", dislikes: "office" },
+  { id: "gardener", star: 3, budget: [15, 22], favorite: "monstera", likes: "painter", dislikes: "petlover" },
+  { id: "office", star: 4, budget: [18, 26], favorite: "arcade", likes: "chef", dislikes: "painter" },
+  { id: "petlover", star: 5, budget: [18, 28], favorite: "pethouse", likes: "student", dislikes: "gardener" }
 ];
+
+export function typesForStars(stars) {
+  return TENANT_TYPES.filter((type) => type.star <= stars);
+}
 
 export function tenantType(id) {
   return TENANT_TYPES.find((type) => type.id === id) || null;
@@ -31,6 +43,7 @@ export const FURNITURE = [
   { id: "monstera", price: 16, appeal: 2, tag: "green" },
   { id: "desk", price: 12, appeal: 2, tag: "quiet" },
   { id: "bookshelf", price: 15, appeal: 2, tag: "quiet" },
+  { id: "easel", price: 22, appeal: 3, tag: "quiet" },
   { id: "fridge", price: 14, appeal: 2, tag: "kitchen" },
   { id: "kitchen", price: 30, appeal: 4, tag: "kitchen" },
   { id: "guitar", price: 14, appeal: 2, tag: "music" },
@@ -49,21 +62,76 @@ export function furnitureById(id) {
   return FURNITURE.find((item) => item.id === id) || null;
 }
 
-// The building: ground floor (two open rooms, two locked) and a locked second floor.
-// theme is only the look (wallpaper, floor); wishes come from furniture. Every room starts with one item.
-// unlockMult scales the unlock price.
+// The building starts as one floor of four rooms (two open, two locked); more floors are built as the
+// star rating grows (buildFloor). theme is only the look; wishes come from furniture. Every room starts
+// with one item. unlockMult scales the unlock price: rooms further up cost more.
+export const ROOMS_PER_FLOOR = 4;
+export const MAX_FLOORS = 5;
+const THEMES = ["cozy", "green", "quiet"];
+const STARTERS = ["bed", "plant", "bookshelf", "lamp"];
+
+function makeRoom(id, open) {
+  return {
+    id, open, theme: THEMES[(id + Math.floor(id / ROOMS_PER_FLOOR)) % 3], unlockMult: open ? 0 : id - 1,
+    furniture: [STARTERS[id % 4], null, null, null, null, null], tenant: null, coin: null, coinTimer: 0
+  };
+}
+
 export function startingRooms() {
-  const room = (id, open, theme, starter, unlockMult) => ({
-    id, open, theme, unlockMult, furniture: [starter, null, null, null, null, null], tenant: null, coin: null, coinTimer: 0
-  });
-  return [
-    room(0, true, "cozy", "bed", 0),
-    room(1, true, "green", "plant", 0),
-    room(2, false, "quiet", "bookshelf", 1),
-    room(3, false, "green", "plant", 2),
-    room(4, false, "cozy", "bed", 3),
-    room(5, false, "quiet", "bookshelf", 4)
-  ];
+  return [0, 1, 2, 3].map((id) => makeRoom(id, id < 2));
+}
+
+// ---- building rating, floors ----
+// Score: every heart, 2 per occupied room, and the appeal of all furniture in open rooms.
+export function buildingScore(rooms) {
+  let score = 0;
+  for (const room of rooms) {
+    if (!room.open) continue;
+    score += roomAppeal(room);
+    if (room.tenant) score += 2 + Math.max(0, room.tenant.mood);
+  }
+  return score;
+}
+
+export function starThresholds(cfg) {
+  return [0, cfg.star2, cfg.star3, cfg.star4, cfg.star5];
+}
+
+// Rating 1-5 from a score.
+export function starsFor(score, cfg) {
+  const steps = starThresholds(cfg);
+  let stars = 1;
+  for (let n = 1; n < steps.length; n++) if (score >= steps[n]) stars = n + 1;
+  return stars;
+}
+
+// Share of the way from the current star to the next (1 at 5 stars).
+export function starProgress(score, stars, cfg) {
+  const steps = starThresholds(cfg);
+  if (stars >= 5) return 1;
+  const from = steps[stars - 1];
+  const to = steps[stars];
+  return Math.max(0, Math.min(1, (score - from) / (to - from)));
+}
+
+// Floor n (0 = ground) costs floorCost x 1.5^(n-1) and needs an n+1 star rating.
+export function floorCost(n, cfg) {
+  return Math.round(cfg.floorCost * Math.pow(1.5, n - 1));
+}
+
+export function floorsOf(rooms) {
+  return Math.ceil(rooms.length / ROOMS_PER_FLOOR);
+}
+
+// Builds the next floor (its first room open, three locked). reason: "max" | "stars" | "coins".
+export function buildFloor(rooms, coins, stars, cfg) {
+  const n = floorsOf(rooms);
+  if (n >= MAX_FLOORS) return { ok: false, coins, reason: "max" };
+  if (stars < n + 1) return { ok: false, coins, reason: "stars" };
+  const cost = floorCost(n, cfg);
+  if (coins < cost) return { ok: false, coins, reason: "coins" };
+  for (let k = 0; k < ROOMS_PER_FLOOR; k++) rooms.push(makeRoom(rooms.length, k === 0));
+  return { ok: true, coins: coins - cost, reason: null, floor: n };
 }
 
 export function roomAppeal(room) {
@@ -326,8 +394,16 @@ export function autoCollectValue(value, ratio) {
 }
 
 // bonus: extra budget from budgetBonus(), so nicer buildings attract richer tenants.
-export function makeTenant(rng, id, bonus = 0) {
-  const type = TENANT_TYPES[Math.floor(rng() * TENANT_TYPES.length)];
+// stars: only types unlocked by the building rating arrive; newer types come a little more often.
+export function makeTenant(rng, id, bonus = 0, stars = 1) {
+  const pool = typesForStars(stars);
+  const weights = pool.map((type) => (type.star === stars && stars > 1 ? 2 : 1));
+  let pick = rng() * weights.reduce((a, b) => a + b, 0);
+  let type = pool[pool.length - 1];
+  for (let k = 0; k < pool.length; k++) {
+    pick -= weights[k];
+    if (pick < 0) { type = pool[k]; break; }
+  }
   const [low, high] = type.budget;
   return {
     id,

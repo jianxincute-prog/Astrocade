@@ -25,6 +25,11 @@ export const PARAMS = {
   rushAutoRatio: { def: 0.5, min: 0, max: 1, step: 0.05, label: "Uncollected Rent Day coins kept" },
   perfectShare: { def: 0.2, min: 0, max: 1, step: 0.05, label: "All-collected bonus (x total)" },
   comboWindow: { def: 0.7, min: 0.2, max: 2, step: 0.1, label: "Combo window (s)" },
+  floorCost: { def: 60, min: 0, max: 500, step: 5, label: "Second floor cost (x1.5 per floor)" },
+  star2: { def: 15, min: 1, max: 100, step: 1, label: "Score for 2 stars" },
+  star3: { def: 35, min: 2, max: 200, step: 1, label: "Score for 3 stars" },
+  star4: { def: 65, min: 3, max: 300, step: 1, label: "Score for 4 stars" },
+  star5: { def: 110, min: 4, max: 500, step: 1, label: "Score for 5 stars" },
   noiseMult: { def: 2, min: 1, max: 5, step: 0.5, label: "Complaints faster next to a disliked neighbour" },
   moodGreen: { def: 4, min: 1, max: 5, step: 1, label: "Mood on perfect match" },
   moodYellow: { def: 3, min: 1, max: 5, step: 1, label: "Mood on plain match" }

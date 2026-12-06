@@ -177,6 +177,45 @@ const HEAD_GEAR = {
     "...z...zz...z...",
     "...z...z.z..z...",
     "....zzz..zzz...."
+  ],
+  grandma: [
+    "................", "................", "................", "................", "................", "................", "................", "................",
+    "....z..zz..z....",
+    ".....zz..zz....."
+  ],
+  baker: [
+    "................",
+    "................",
+    "................",
+    "....kkkkkkkk....",
+    "...kxyxxxyxxk...",
+    "..kxxxxyxxxyxkk.",
+    "..kkkkkkkkkkkxk.",
+    "............kk.."
+  ],
+  painter: [
+    "........k.......",
+    ".....kkkkkk.....",
+    "...kkxxxxxxkk...",
+    "..kxxxxxxxxxxk..",
+    "..kxxxxxxxxxxxk.",
+    "...kkkkkkkkkkk.."
+  ],
+  gardener: [
+    "................",
+    ".....kkkkkk.....",
+    "....kxxxxxxk....",
+    "....kyyyyyyk....",
+    ".kkkxxxxxxxxkkk.",
+    "kxxxxxxxxxxxxxxk",
+    ".kkkkkkkkkkkkkk."
+  ],
+  petlover: [
+    "................",
+    "..k..........k..",
+    ".kxk........kxk.",
+    ".kyxk......kxyk.",
+    "..kkkkkkkkkkkk.."
   ]
 };
 const BODY_GEAR = {
@@ -185,7 +224,13 @@ const BODY_GEAR = {
   musician: ["................", ".....zzzzzz.....", "......z..z......", "................"],
   nurse: ["................", "................", "..........x.....", ".........xxx....", "..........x....."],
   gamer: ["................", "................", "......yyyy......", "......y..y......", "......yyyy......"],
-  bookworm: ["................", "................", "................", "........kk......", "........yy......", "........yy......"]
+  bookworm: ["................", "................", "................", "........kk......", "........yy......", "........yy......"],
+  grandma: ["................", "...xxxxxxxxxx...", "...xxxyxxyxxx...", "....xxxxxxxx....", ".....xxyyxx.....", "......xxxx......", "................", "................", "................", "................", "................", "................"],
+  baker: ["................", "................", "....zzzzzzzz....", ".....zzyzzz.....", ".....zzzzzy.....", ".....zyzzzz.....", ".....zzzzzz.....", "......zzzz......"],
+  painter: ["................", "................", "......x.........", "........y..x....", ".....z....y.....", "........x......."],
+  gardener: ["................", "................", "....z......z....", "....zzzzzzzz....", "....zzzyyzzz....", ".....zzzzzz....."],
+  office: ["......yyyy......", "......yxxy......", ".......xx.......", ".......xx.......", ".......xx.......", "........x......."],
+  petlover: ["................", "................", "................", "......y.y.......", ".......yy.......", "................"]
 };
 
 const SKINS = [
@@ -195,7 +240,8 @@ const SKINS = [
 ];
 const HAIRS = {
   black: ["#3a2722", "#5a4038", "#24171a"], brown: ["#8a5232", "#b37548", "#5e3622"], ginger: ["#d0753a", "#eda15f", "#9c4f25"],
-  blond: ["#e6c35d", "#f6e08f", "#b8933a"], plum: ["#7d4a8c", "#a978b5", "#563064"], teal: ["#3d8c8a", "#6ab8b0", "#285f5e"]
+  blond: ["#e6c35d", "#f6e08f", "#b8933a"], plum: ["#7d4a8c", "#a978b5", "#563064"], teal: ["#3d8c8a", "#6ab8b0", "#285f5e"],
+  grey: ["#b9b4c0", "#e6e3ea", "#8a8494"]
 };
 // Each type: three looks (skin, hair colour, hair style) and an outfit.
 const LOOKS = {
@@ -204,7 +250,13 @@ const LOOKS = {
   musician: { looks: [[0, "plum", "long"], [2, "black", "spiky"], [1, "ginger", "short"]], shirt: "#8f6bc1", pants: "#2e3550", shoes: "#2b1d2e", x: "#e0473f", y: "#ffffff", z: "#f4c84a" },
   bookworm: { looks: [[0, "blond", "bob"], [1, "brown", "short"], [2, "black", "long"]], shirt: "#4fae64", pants: "#6b4430", shoes: "#6b4430", x: "#ffffff", y: "#e0473f", z: "#5a3a5e" },
   nurse: { looks: [[1, "black", "bun"], [0, "brown", "long"], [2, "black", "short"]], shirt: "#7cc6b4", pants: "#fbf7ef", shoes: "#fbf7ef", x: "#e0473f", y: "#ffffff", z: "#ffffff" },
-  gamer: { looks: [[0, "teal", "spiky"], [2, "black", "bob"], [1, "blond", "short"]], shirt: "#e0473f", pants: "#3a3046", shoes: "#4b7fd1", x: "#3a3046", y: "#4b7fd1", z: "#ffffff" }
+  gamer: { looks: [[0, "teal", "spiky"], [2, "black", "bob"], [1, "blond", "short"]], shirt: "#e0473f", pants: "#3a3046", shoes: "#4b7fd1", x: "#3a3046", y: "#4b7fd1", z: "#ffffff" },
+  grandma: { looks: [[0, "grey", "bun"], [1, "grey", "bob"], [2, "grey", "bun"]], shirt: "#b48ac8", pants: "#7d5a92", shoes: "#6b4430", x: "#e6b33d", y: "#b8862a", z: "#7a5a8a" },
+  baker: { looks: [[0, "blond", "short"], [2, "black", "bob"], [1, "brown", "short"]], shirt: "#f08a6a", pants: "#5a4a6a", shoes: "#6b4430", x: "#e0473f", y: "#ffffff", z: "#fbf3e0" },
+  painter: { looks: [[1, "plum", "bob"], [0, "ginger", "long"], [2, "black", "short"]], shirt: "#f3ead4", pants: "#4b6fa8", shoes: "#2b1d2e", x: "#e0473f", y: "#4b7fd1", z: "#f4c84a" },
+  gardener: { looks: [[0, "brown", "long"], [1, "black", "short"], [2, "black", "bob"]], shirt: "#f4c84a", pants: "#4f8f4a", shoes: "#6b4430", x: "#e9cf8f", y: "#e0473f", z: "#4f8f4a" },
+  office: { looks: [[0, "black", "short"], [1, "brown", "bob"], [2, "black", "short"]], shirt: "#3d5a8c", pants: "#4a4a5a", shoes: "#2b1d2e", x: "#e0473f", y: "#ffffff", z: "#ffffff" },
+  petlover: { looks: [[0, "ginger", "bob"], [1, "teal", "long"], [2, "black", "long"]], shirt: "#f29a4a", pants: "#4a4a6a", shoes: "#e98aa0", x: "#e98aa0", y: "#fbf3e0", z: "#ffffff" }
 };
 
 function shade(hex, amount) {
@@ -418,7 +470,7 @@ function drawRoom(ctx, theme) {
 export const FURN_SIZE = {
   bed: [22, 27], lamp: [9, 24], armchair: [17, 18], plant: [10, 15], monstera: [16, 24], desk: [22, 22],
   bookshelf: [20, 27], fridge: [12, 26], kitchen: [24, 22], guitar: [13, 22], piano: [24, 22],
-  pethouse: [18, 17], aquarium: [20, 19], tv: [22, 21], arcade: [14, 26]
+  pethouse: [18, 17], aquarium: [20, 19], tv: [22, 21], arcade: [14, 26], easel: [14, 24]
 };
 export const FURNITURE_IDS = Object.keys(FURN_SIZE);
 export const FURN_MAX_W = 24;
@@ -551,6 +603,23 @@ function drawFurniture(ctx, id) {
     for (let y = 14; y < 20; y += 2) px(8 + (y % 4 === 0 ? 1 : 0), y, "#6a6680", 1, 1), px(10 + (y % 4 === 0 ? 1 : 0), y, "#6a6680", 1, 1);
     px(9, 12, P.gold, 1, 1); px(11, 12, P.red, 1, 1);
     corners(ctx, 0, 12, 7, 7); corners(ctx, 7, 10, 6, 12);
+  } else if (id === "easel") {
+    // a wooden A-frame easel holding a little landscape painting, a paint palette at its foot
+    px(6, 0, k, 2, 2); px(6, 0, P.woodDark, 1, 1);
+    px(0, 1, k, 14, 12); px(1, 2, "#8ecae6", 12, 10); px(1, 2, "#bde3f2", 12, 3);
+    px(9, 3, P.yellow, 2, 2); px(9, 3, "#fff3b0", 1, 1);
+    px(1, 8, P.green, 12, 4); px(1, 7, P.green, 5, 1); px(2, 6, P.green, 3, 1); px(7, 8, P.grassDark, 6, 1);
+    px(8, 9, P.mint, 2, 1); px(3, 10, P.red, 1, 1); px(11, 10, F.pink, 1, 1);
+    px(0, 12, k, 14, 2); px(1, 12, P.woodDark, 12, 1); px(1, 12, F.woodL, 12, 1);
+    for (let y = 14; y < 24; y++) {
+      const o = Math.floor((y - 14) / 3);
+      px(4 - o, y, k, 2, 1); px(4 - o, y, P.wood, 1, 1);
+      px(8 + o, y, k, 2, 1); px(9 + o, y, P.wood, 1, 1);
+    }
+    px(6, 14, k, 2, 8); px(6, 14, P.woodDark, 1, 8);
+    px(4, 18, k, 6, 1);
+    px(8, 20, k, 6, 4); px(9, 21, P.cream, 4, 2); px(9, 21, P.red, 1, 1); px(11, 21, "#4b7fd1", 1, 1); px(10, 22, P.yellow, 1, 1); px(12, 22, P.green, 1, 1);
+    corners(ctx, 8, 20, 6, 4); corners(ctx, 0, 1, 14, 12);
   } else if (id === "piano") {
     // upright piano: lid, sheet music, keys, a padded bench
     px(0, 0, k, 24, 17); px(1, 1, F.pianoBody, 22, 15); px(1, 1, F.pianoL, 22, 2); px(1, 3, k, 22, 1);

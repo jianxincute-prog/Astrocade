@@ -73,11 +73,30 @@ drag each one into a room they like, then tap the rent coins that pop out before
 - While dragging a tenant, the panel shows whom they like / dislike and free rooms show heart / bolt icons.
 - Keyboard in the zoom view: 1-6 pick a slot; with an empty slot picked, Q / E (or Tab) switch tab and 1-3 buy.
 
+## Stage 6: building stars, floors, tenant album
+- Building score = every heart + 2 per occupied room + furniture appeal in open rooms. Thresholds
+  `star2`..`star5` (15 / 35 / 65 / 110) give a 1-5 star rating, shown in the bottom panel with a bar to the
+  next star. The rating never drops.
+- Rating up: a fanfare card (game paused) with the stars, the new tenant types and the floor it unlocks,
+  plus Share (`lib.share` with a 720x1080 card: logo, stars, the current floor) and Continue.
+- The game starts with one floor (4 rooms). Floor n+1 needs n+1 stars and costs `floorCost` x 1.5^(n-1)
+  (60, 90, 135, 203); max 5 floors. The floor stepper in the top bar (down / "2F" / up) shows the next floor
+  as a building site with a Build button (or the stars it needs). The up arrow blinks green when a floor can
+  be built; arrows carry Rent Day coin badges for floors above / below. Mouse wheel also switches floor;
+  holding a dragged tenant over an arrow moves to that floor.
+- 12 tenant types: 6 at 1 star, then grandma + baker (2), painter + gardener (3), office worker (4), pet lover (5),
+  each with an outfit, a favourite (piano, fridge, new easel, monstera, arcade, pet house) and neighbour
+  likes / dislikes. The newest unlocked types arrive twice as often.
+- Tenant Album (book button, bottom right): 12 slots, a type is collected the first time it moves in;
+  others show a silhouette (with the stars they need). A "!" marks new entries.
+
 ## Controls
-- Mobile / mouse: drag tenants (dragging over a floor tab switches floor), tap coins, rooms and tabs.
+- Mobile / mouse: drag tenants (holding over a floor arrow switches floor), tap coins, rooms and arrows;
+  mouse wheel switches floor.
 - Keyboard: 1-4 send the first waiting tenant to that room on the shown floor (or unlock / zoom it),
   Up / Down (PageUp / PageDown) switch floor, C collects all coins, Enter / Space starts from the menu.
-- F fixes the first complaint on the shown floor (or in the zoomed room).
+- F fixes the first complaint on the shown floor (or in the zoomed room). A opens the album; B / Enter builds
+  the floor on a building site; Enter / Esc closes the rating card (S shares).
 - Zoom view: 1-6 pick a slot; with an empty slot picked, 1-3 buy that shop card (Q / E switch tab); Delete / Backspace / S
   sells the picked item; Esc deselects, then closes the zoom.
 
