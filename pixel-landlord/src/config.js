@@ -18,6 +18,13 @@ export const PARAMS = {
   fixCost: { def: 2, min: 0, max: 20, step: 1, label: "Repair cost" },
   moodUpEvery: { def: 40, min: 10, max: 120, step: 5, label: "Content tenant gains a heart every (s)" },
   wishPremium: { def: 0.5, min: 0, max: 1, step: 0.05, label: "Extra rent accepted when wish met" },
+  rentDayEvery: { def: 120, min: 30, max: 600, step: 10, label: "Rent Day every (s)" },
+  rushTime: { def: 8, min: 4, max: 20, step: 1, label: "Rent Day rush length (s)" },
+  rentDayShare: { def: 1, min: 0.2, max: 3, step: 0.1, label: "Rent Day pays x rent" },
+  tipShare: { def: 0.3, min: 0, max: 1, step: 0.05, label: "5-heart tip (x rent)" },
+  rushAutoRatio: { def: 0.5, min: 0, max: 1, step: 0.05, label: "Uncollected Rent Day coins kept" },
+  perfectShare: { def: 0.2, min: 0, max: 1, step: 0.05, label: "All-collected bonus (x total)" },
+  comboWindow: { def: 0.7, min: 0.2, max: 2, step: 0.1, label: "Combo window (s)" },
   moodGreen: { def: 4, min: 1, max: 5, step: 1, label: "Mood on perfect match" },
   moodYellow: { def: 3, min: 1, max: 5, step: 1, label: "Mood on plain match" }
 };

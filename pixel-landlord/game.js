@@ -3,12 +3,15 @@
 // Stage 2: tap a room to zoom in and furnish it (4 slots, furniture shop, sell back).
 // Stage 3: tenants complain (repairs, rent too high, missing wish); ignored complaints cost hearts,
 // at 0 hearts the tenant moves out. Hearts scale rent coins.
+// Stage 4: Rent Day. A week clock in the HUD; on Rent Day every tenant drops full rent as a pile of coins,
+// swipe/tap them in an 8 s rush (combo, tips from 5-heart tenants), then a results card.
 import { PARAMS, readConfig } from "./src/config.js";
 import { DEFAULT_STRINGS, LANGS, deviceLanguage, makeT } from "./src/i18n.js";
 import {
   startingRooms, makeRng, roomRent, roomUnlockCost, matchRoom, makeTenant, firstTenant, arrivalStep,
   roomCoinStep, collectCoin, moveIn, unlockRoom, roomTags, budgetBonus, placeFurniture, sellFurniture,
-  furnitureById, FURNITURE, SLOTS, moodStep, fixComplaint, rentLimit, REPAIRS
+  furnitureById, FURNITURE, SLOTS, moodStep, fixComplaint, rentLimit, REPAIRS,
+  rentDayStep, rentDayCoins, comboAfter, rushResult
 } from "./src/logic.js";
 import {
   PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, FURN_W, FURN_H, makeCanvas, buildSprites,
@@ -112,6 +115,12 @@ function createGame(mode) {
     shopShake: null,
     slotFx: null,
     heartFlash: [],
+    week: { timer: 0, warned: false },
+    rentDays: 0,
+    bestRentDay: 0,
+    rush: null, // { time, banner, coins: [{ room, sx, sy, x, y, t, value, tip }], total, collected, combo, bestCombo, lastCollect }
+    results: null,
+    swipe: null,
     leavers: [],
     ftueTimer: 0,
     queue: [],
@@ -172,7 +181,11 @@ function createGame(mode) {
     fix: () => { blip(1047, 0.04); later(70, () => blip(1047, 0.04)); later(140, () => blip(1397, 0.1)); },
     heartLost: () => { blip(392, 0.1, "triangle", 0.05); later(100, () => blip(311, 0.16, "triangle", 0.05)); },
     leave: () => { blip(392, 0.12, "triangle", 0.05); later(130, () => blip(330, 0.12, "triangle", 0.05)); later(260, () => blip(262, 0.22, "triangle", 0.05)); },
-    heartUp: () => { blip(784, 0.06, "triangle", 0.05); later(60, () => blip(988, 0.1, "triangle", 0.05)); }
+    heartUp: () => { blip(784, 0.06, "triangle", 0.05); later(60, () => blip(988, 0.1, "triangle", 0.05)); },
+    warn: () => { blip(880, 0.08, "square", 0.04); later(160, () => blip(880, 0.08, "square", 0.04)); },
+    rentDay: () => { [523, 659, 784, 1047, 1319].forEach((f, k) => later(k * 90, () => blip(f, 0.12, "square", 0.05))); },
+    rushCoin: (combo) => blip(880 + Math.min(combo, 24) * 28, 0.05, "square", 0.04),
+    results: () => { [784, 988, 1175, 1568].forEach((f, k) => later(k * 110, () => blip(f, 0.14, "triangle", 0.06))); }
   };
 
   function toast(text, color = C.ink) {
@@ -434,6 +447,94 @@ function createGame(mode) {
     }
   }
 
+  // ---- Rent Day ----
+  function rushCoinPos(c) {
+    const e = Math.max(0, c.t);
+    return { x: c.sx + (c.x - c.sx) * e, y: c.sy + (c.y - c.sy) * e - Math.sin(Math.PI * e) * 14 };
+  }
+
+  function startRentDay() {
+    if (state.zoom >= 0) closeZoom();
+    state.drag = null;
+    state.hoverRoom = -1;
+    const coins = [];
+    state.rooms.forEach((room, i) => {
+      if (!room.tenant) return;
+      if (room.coin) { state.coins += room.coin.value; room.coin = null; }
+      room.coinTimer = 0;
+      rentDayCoins(room, cfg).forEach((coin, k) => {
+        const angle = rng() * Math.PI * 2;
+        const dist = 10 + rng() * 18;
+        coins.push({
+          room: i, sx: room.tenant.rx, sy: room.tenant.ry - 14,
+          x: Math.max(8, Math.min(ROOM_W - 8, 38 + Math.cos(angle) * dist * 1.1)),
+          y: Math.max(30, Math.min(ROOM_H - 6, 56 + Math.sin(angle) * dist * 0.8)),
+          t: -k * 0.07, value: coin.value, tip: coin.tip
+        });
+      });
+    });
+    state.rentDays += 1;
+    sfx.rentDay();
+    haptic("success");
+    if (!coins.length) { toast(t("rentDay"), C.gold); return; }
+    state.rush = {
+      time: cfg.rushTime, banner: 1.6, coins, total: coins.reduce((sum, c) => sum + c.value, 0),
+      collected: 0, combo: 0, bestCombo: 0, lastCollect: -9
+    };
+  }
+
+  function collectRushCoin(coin) {
+    const rush = state.rush;
+    rush.coins = rush.coins.filter((c) => c !== coin);
+    rush.collected += coin.value;
+    state.coins += coin.value;
+    state.coinShake = 0.2;
+    rush.combo = comboAfter(rush.combo, state.time - rush.lastCollect, cfg);
+    rush.bestCombo = Math.max(rush.bestCombo, rush.combo);
+    rush.lastCollect = state.time;
+    if (floorOf(coin.room) === state.floor) {
+      const r = roomRect(coin.room);
+      const pos = rushCoinPos(coin);
+      addFloat(r.x + pos.x, r.y + pos.y - 4, "+" + coin.value, coin.tip ? C.yellow : C.gold);
+      addPuff(r.x + pos.x, r.y + pos.y, coin.tip ? C.white : C.gold);
+    }
+    sfx.rushCoin(rush.combo);
+    if (rush.combo % 3 === 1) haptic("tap");
+    if (!rush.coins.length) endRush();
+  }
+
+  // Collect every landed coin near a world-buffer point on the shown floor.
+  function rushCollectAt(bx, by) {
+    if (!state.rush || state.rush.banner > 0.4) return;
+    for (const coin of state.rush.coins.slice()) {
+      if (floorOf(coin.room) !== state.floor || coin.t < 0.6) continue;
+      const r = roomRect(coin.room);
+      const pos = rushCoinPos(coin);
+      if (Math.abs(bx - (r.x + pos.x)) <= 9 && Math.abs(by - (r.y + pos.y)) <= 9) collectRushCoin(coin);
+      if (!state.rush) return;
+    }
+  }
+
+  function endRush() {
+    const rush = state.rush;
+    if (!rush) return;
+    const left = rush.coins.reduce((sum, c) => sum + c.value, 0);
+    const result = rushResult(rush.collected, rush.total, left, rush.bestCombo, cfg);
+    state.coins += result.payout - result.collected;
+    const isBest = result.payout > state.bestRentDay;
+    state.bestRentDay = Math.max(state.bestRentDay, result.payout);
+    state.results = { ...result, total: rush.total, day: state.rentDays, bestCombo: rush.bestCombo, best: state.bestRentDay, isBest, age: 0 };
+    state.rush = null;
+    state.swipe = null;
+    sfx.results();
+    haptic("success");
+  }
+
+  function closeResults() {
+    state.results = null;
+    sfx.swoosh();
+  }
+
   function trySell() {
     if (state.zoom < 0 || state.slot < 0) return false;
     const room = state.rooms[state.zoom];
@@ -503,6 +604,18 @@ function createGame(mode) {
       return;
     }
     if (state.screen !== "play" || state.drag) return;
+    if (state.results) {
+      if (state.results.age > 0.6) closeResults();
+      return;
+    }
+    if (state.rush) {
+      const tab = tabAt(p);
+      if (tab >= 0) { setFloor(tab); return; }
+      state.swipe = { pointerId: event.pointerId, x: p.x / SCALE, y: p.y / SCALE };
+      try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* ok */ }
+      rushCollectAt(p.x / SCALE, p.y / SCALE);
+      return;
+    }
     if (state.zoom >= 0) {
       const room = state.rooms[state.zoom];
       if (room.coin) {
@@ -568,6 +681,17 @@ function createGame(mode) {
   }
 
   function onPointerMove(event) {
+    if (state.swipe && event.pointerId === state.swipe.pointerId) {
+      const p = toCanvas(event);
+      const bx = p.x / SCALE;
+      const by = p.y / SCALE;
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - state.swipe.x, by - state.swipe.y) / 3));
+      for (let k = 1; k <= steps && state.swipe; k++) {
+        rushCollectAt(state.swipe.x + ((bx - state.swipe.x) * k) / steps, state.swipe.y + ((by - state.swipe.y) * k) / steps);
+      }
+      if (state.swipe) { state.swipe.x = bx; state.swipe.y = by; }
+      return;
+    }
     if (!state.drag || event.pointerId !== state.drag.pointerId) return;
     const p = toCanvas(event);
     state.drag.x = p.x / SCALE;
@@ -578,6 +702,7 @@ function createGame(mode) {
   }
 
   function endDrag(event, cancelled) {
+    if (state.swipe && (!event || event.pointerId === state.swipe.pointerId)) state.swipe = null;
     if (!state.drag || (event && event.pointerId !== state.drag.pointerId)) return;
     const drag = state.drag;
     state.drag = null;
@@ -601,6 +726,20 @@ function createGame(mode) {
       return;
     }
     if (state.screen !== "play") return;
+    if (state.results) {
+      if (state.results.age > 0.6 && (event.key === "Enter" || event.key === " " || event.key === "Escape")) { event.preventDefault(); closeResults(); }
+      return;
+    }
+    if (state.rush) {
+      // keyboard rush: each press of Space / C picks up one coin on the shown floor
+      if (event.key === " " || event.key === "c" || event.key === "C") {
+        event.preventDefault();
+        const coin = state.rush.banner <= 0.4 && state.rush.coins.find((c) => floorOf(c.room) === state.floor && c.t >= 0.6);
+        if (coin) collectRushCoin(coin);
+      } else if (event.key === "ArrowUp" || event.key === "PageUp") { event.preventDefault(); setFloor(state.floor + 1); }
+      else if (event.key === "ArrowDown" || event.key === "PageDown") { event.preventDefault(); setFloor(state.floor - 1); }
+      return;
+    }
     if (event.key === "c" || event.key === "C") {
       for (let i = 0; i < state.rooms.length; i++) tryCollect(i);
       return;
@@ -703,7 +842,24 @@ function createGame(mode) {
 
     if (state.screen !== "play" || isEdit) return;
 
-    if (arrivalStep(state.arrival, dt, cfg)) addTenantToQueue(makeTenant(rng, state.nextId++, budgetBonus(state.rooms, cfg)));
+    if (state.results) state.results.age += dt;
+    if (state.rush) {
+      const rush = state.rush;
+      rush.banner = Math.max(0, rush.banner - dt);
+      for (const coin of rush.coins) coin.t = Math.min(1, coin.t + dt * 2.2);
+      if (rush.banner <= 0.4) {
+        rush.time -= dt;
+        if (rush.time <= 0) endRush();
+      }
+    }
+    const paused = !!(state.rush || state.results);
+    if (!paused && state.ftue === "done") {
+      const week = rentDayStep(state.week, dt, cfg);
+      if (week === "warn") sfx.warn();
+      else if (week === "start") startRentDay();
+    }
+
+    if (!paused && arrivalStep(state.arrival, dt, cfg)) addTenantToQueue(makeTenant(rng, state.nextId++, budgetBonus(state.rooms, cfg)));
 
     for (const tenant of state.queue) {
       if (state.drag && state.drag.tenant === tenant) continue;
@@ -728,11 +884,11 @@ function createGame(mode) {
     }
 
     state.rooms.forEach((room, i) => {
-      if (state.ftue === "done") {
+      if (state.ftue === "done" && !paused) {
         const mood = moodStep(room, dt, cfg, rng);
         if (mood) onMoodEvent(i, mood);
       }
-      const event = roomCoinStep(room, dt, cfg);
+      const event = paused ? null : roomCoinStep(room, dt, cfg);
       const shown = floorOf(i) === state.floor && state.zoom < 0;
       if (event && event.kind === "pop") {
         if (shown) addPuff(coinWorld(i).x, coinWorld(i).y, C.gold);
@@ -832,7 +988,7 @@ function createGame(mode) {
     tagPlate(g, 2, 2, roomTags(room), String(roomRent(room, cfg)));
     const tenant = room.tenant;
     if (tenant) {
-      const happy = tenant.happy > 0;
+      const happy = tenant.happy > 0 || (state.rush && tenant.mood >= 3);
       const sad = tenant.complaint || tenant.mood <= 2;
       const still = tenant.complaint || tenant.pause > 0;
       const frame = happy ? 3 : still ? (sad ? 4 : 0) : 1 + (Math.floor(tenant.walkT * 6) % 2);
@@ -850,6 +1006,24 @@ function createGame(mode) {
       }
     }
     if (tenant && tenant.complaint) drawComplaintBubble(g, i, tenant);
+    if (state.rush) drawRushCoins(g, i);
+  }
+
+  function drawRushCoins(g, i) {
+    state.rush.coins.forEach((coin, k) => {
+      if (coin.room !== i || coin.t < 0) return;
+      const pos = rushCoinPos(coin);
+      const x = Math.round(pos.x);
+      const y = Math.round(pos.y);
+      g.fillStyle = "rgba(43,29,46,0.35)";
+      g.fillRect(Math.round(coin.sx + (coin.x - coin.sx) * coin.t) - 4, Math.round(coin.sy + (coin.y - coin.sy) * coin.t) + 4, 9, 2);
+      g.drawImage(sprites.coins[Math.floor(state.time * 8 + k) % 4], x - 4, y - 4);
+      if (coin.tip && Math.floor(state.time * 6 + k) % 2) {
+        g.fillStyle = C.white;
+        g.fillRect(x + 4, y - 6, 1, 3); g.fillRect(x + 3, y - 5, 3, 1);
+        g.fillRect(x - 6, y + 1, 1, 3); g.fillRect(x - 7, y + 2, 3, 1);
+      }
+    });
   }
 
   // White bubble with the complaint icon and a bar that runs out (red and shaking near the end).
@@ -986,6 +1160,15 @@ function createGame(mode) {
 
   function drawFtueHand(g) {
     if (state.drag || state.zoom >= 0) return;
+    if (state.rush) {
+      if (state.rentDays !== 1 || state.rush.banner > 0.4 || state.rush.collected > 0) return;
+      const coin = state.rush.coins.find((c) => floorOf(c.room) === state.floor);
+      if (!coin) return;
+      const r = roomRect(coin.room);
+      const k = (state.time % 1.2) / 1.2;
+      drawHand(g, Math.round(r.x + 12 + k * 52), Math.round(r.y + 58 + Math.sin(k * Math.PI) * -6), 1);
+      return;
+    }
     let from = null;
     let to = null;
     if (state.ftue === "drag") {
@@ -1102,7 +1285,193 @@ function createGame(mode) {
       ctx.fillStyle = C.ink;
       ctx.font = uiFont(34, "900");
       ctx.fillText((i + 1) + "F", tab.x + tab.w / 2, tab.y + tab.h / 2 + 2);
+      const waiting = state.rush ? state.rush.coins.filter((c) => floorOf(c.room) === i).length : 0;
+      if (waiting && i !== state.floor) {
+        const bx = tab.x + tab.w - 14;
+        const by = tab.y + 10;
+        ctx.fillStyle = C.ink; ctx.fillRect(bx - 20, by - 20, 40, 40);
+        ctx.fillStyle = C.red; ctx.fillRect(bx - 16, by - 16, 32, 32);
+        ctx.fillStyle = C.white; ctx.font = uiFont(24, "900");
+        ctx.fillText(String(waiting), bx, by + 1);
+      }
     }
+  }
+
+  // Week clock next to the coins: a calendar and the time left to Rent Day (pulses red in the last 10 s).
+  function drawWeekBadge() {
+    if (state.ftue !== "done" && !state.rush) return;
+    const x = 252;
+    const y = 10;
+    const w = 188;
+    const h = 68;
+    const left = state.rush ? Math.max(0, state.rush.time) : Math.max(0, cfg.rentDayEvery - state.week.timer);
+    const urgent = state.rush || left <= 10;
+    const pulse = urgent && Math.floor(state.time * 4) % 2 === 0;
+    pixelPanel(x, y, w, h, pulse ? "#ffd9d3" : C.cream);
+    // calendar icon
+    const ix = x + 14;
+    const iy = y + 14;
+    ctx.fillStyle = C.ink; ctx.fillRect(ix, iy, 40, 40);
+    ctx.fillStyle = C.white; ctx.fillRect(ix + 4, iy + 14, 32, 22);
+    ctx.fillStyle = C.red; ctx.fillRect(ix + 4, iy + 4, 32, 9);
+    ctx.fillStyle = C.ink; ctx.fillRect(ix + 9, iy - 4, 5, 10); ctx.fillRect(ix + 26, iy - 4, 5, 10);
+    ctx.fillStyle = C.gold; ctx.fillRect(ix + 14, iy + 18, 12, 14);
+    ctx.fillStyle = C.yellow; ctx.fillRect(ix + 17, iy + 21, 3, 8);
+    const secs = Math.ceil(left);
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
+    ctx.fillStyle = urgent ? C.red : C.woodDark;
+    ctx.font = uiFont(34, "900");
+    ctx.fillText(Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"), x + 66, y + h / 2 - 2);
+    const k = state.rush ? left / cfg.rushTime : 1 - left / cfg.rentDayEvery;
+    ctx.fillStyle = C.creamDark; ctx.fillRect(x + 66, y + h - 18, w - 86, 8);
+    ctx.fillStyle = state.rush ? C.red : C.gold; ctx.fillRect(x + 66, y + h - 18, Math.round((w - 86) * Math.max(0, Math.min(1, k))), 8);
+    ctx.textAlign = "center";
+  }
+
+  // Bottom panel during the rush: title, time bar, collected and combo.
+  function drawRushPanel() {
+    const rush = state.rush;
+    pixelPanel(12, PANEL_TOP + 8, CW - 24, CH - PANEL_TOP - 20, C.yellow);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.fillStyle = C.ink;
+    if (state.rentDays === 1 && rush.collected === 0) {
+      ctx.font = uiFont(36, "900");
+      ctx.fillText(t("swipeCoins"), CW / 2, PANEL_TOP + 64);
+    } else {
+      ctx.font = uiFont(44, "900");
+      ctx.fillText(t("rentDay"), CW / 2, PANEL_TOP + 64);
+    }
+    const bx = 60;
+    const bw = CW - 120;
+    ctx.fillStyle = C.ink; ctx.fillRect(bx - 4, PANEL_TOP + 100, bw + 8, 32);
+    ctx.fillStyle = C.creamDark; ctx.fillRect(bx, PANEL_TOP + 104, bw, 24);
+    const k = Math.max(0, Math.min(1, rush.time / cfg.rushTime));
+    ctx.fillStyle = k < 0.3 ? C.red : C.green; ctx.fillRect(bx, PANEL_TOP + 104, Math.round((bw * k) / 8) * 8, 24);
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
+    drawIcon(sprites.coins[0], 60, PANEL_TOP + 160, 45);
+    ctx.font = uiFont(44, "900");
+    ctx.fillStyle = C.woodDark;
+    ctx.fillText(rush.collected + " / " + rush.total, 116, PANEL_TOP + 184);
+    ctx.textAlign = "right";
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    const recent = state.time - rush.lastCollect <= cfg.comboWindow;
+    if (rush.combo >= 2 && recent) {
+      const pop = 1 + Math.max(0, 0.25 - (state.time - rush.lastCollect)) * 1.2;
+      ctx.save();
+      ctx.translate(CW - 60, PANEL_TOP + 184);
+      ctx.scale(pop, pop);
+      ctx.fillStyle = C.red;
+      ctx.font = uiFont(40, "900");
+      ctx.textAlign = "right";
+      ctx.fillText(t("combo", { n: rush.combo }), 0, 0);
+      ctx.restore();
+    }
+    ctx.textAlign = "center";
+  }
+
+  // Big "RENT DAY!" band sliding in when the rush starts.
+  function drawRentDayBanner() {
+    const rush = state.rush;
+    if (!rush || rush.banner <= 0) return;
+    const k = rush.banner > 1.3 ? (1.6 - rush.banner) / 0.3 : rush.banner < 0.3 ? rush.banner / 0.3 : 1;
+    ctx.globalAlpha = Math.max(0, Math.min(1, k));
+    ctx.fillStyle = "rgba(43,29,46,0.45)";
+    ctx.fillRect(0, 88, CW, PANEL_TOP - 88);
+    const y = 520;
+    const offset = (1 - Math.min(1, k)) * -CW;
+    ctx.fillStyle = C.ink; ctx.fillRect(offset, y - 8, CW, 176);
+    ctx.fillStyle = C.yellow; ctx.fillRect(offset, y, CW, 160);
+    ctx.fillStyle = C.gold;
+    for (let x = -40 + ((state.time * 120) % 80); x < CW; x += 80) ctx.fillRect(offset + x, y, 40, 10);
+    for (let x = -((state.time * 120) % 80); x < CW; x += 80) ctx.fillRect(offset + x, y + 150, 40, 10);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.font = uiFont(84, "900");
+    ctx.fillStyle = C.brickDark;
+    ctx.fillText(t("rentDay"), CW / 2 + offset + 5, y + 86);
+    ctx.fillStyle = C.ink;
+    ctx.fillText(t("rentDay"), CW / 2 + offset, y + 80);
+    ctx.globalAlpha = 1;
+  }
+
+  // Results card after the rush.
+  function drawResults() {
+    const res = state.results;
+    if (!res) return;
+    const k = Math.min(1, res.age / 0.25);
+    ctx.globalAlpha = k;
+    ctx.fillStyle = "rgba(43,29,46,0.7)";
+    ctx.fillRect(0, 0, CW, CH);
+    const x = 60;
+    const w = CW - 120;
+    const rows = 2 + (res.auto > 0 ? 1 : 0) + (res.perfect ? 1 : 0);
+    const h = 470 + rows * 58;
+    const y = Math.round((CH - h) / 2) + (1 - k) * 80;
+    pixelPanel(x, y + 10, w, h, C.brickDark);
+    pixelPanel(x, y, w, h, C.cream);
+    pixelPanel(x + 30, y - 30, w - 60, 90, C.yellow);
+    const rtl = lang === "ar";
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.fillStyle = C.ink;
+    ctx.font = uiFont(44, "900");
+    ctx.fillText(t("rushResult", { n: res.day }), CW / 2, y + 15);
+    for (let i = 0; i < 3; i++) {
+      const shown = res.age > 0.35 + i * 0.25;
+      const size = shown ? 96 : 0;
+      if (shown) drawPixelStar(CW / 2 + (i - 1) * 130, y + 140, size, i < res.stars);
+    }
+    const row = (label, value, ry, color = C.woodDark, size = 34) => {
+      ctx.font = uiFont(size, "800");
+      ctx.fillStyle = C.ink;
+      ctx.textAlign = rtl ? "right" : "left";
+      ctx.direction = rtl ? "rtl" : "ltr";
+      ctx.fillText(label, rtl ? x + w - 50 : x + 50, ry);
+      ctx.textAlign = rtl ? "left" : "right";
+      ctx.direction = "ltr";
+      ctx.fillStyle = color;
+      ctx.font = uiFont(size, "900");
+      ctx.fillText(value, rtl ? x + 50 : x + w - 50, ry);
+    };
+    let ry = y + 250;
+    row(t("collected"), res.collected + " / " + res.total, ry); ry += 58;
+    if (res.auto > 0) { row(t("leftover"), "+" + res.auto, ry); ry += 58; }
+    row(t("bestCombo", { n: res.bestCombo }), "+" + res.comboBonus, ry); ry += 58;
+    if (res.perfect) { row(t("perfectBonus"), "+" + res.perfectBonus, ry, C.green); ry += 58; }
+    ctx.fillStyle = C.creamDark; ctx.fillRect(x + 40, ry - 20, w - 80, 6);
+    ry += 30;
+    row(t("totalPay"), "+" + res.payout, ry, C.gold, 48);
+    ry += 70;
+    ctx.textAlign = "center";
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.font = uiFont(32, "800");
+    if (res.isBest) {
+      const pulse = 1 + Math.sin(state.time * 6) * 0.05;
+      ctx.save(); ctx.translate(CW / 2, ry); ctx.scale(pulse, pulse);
+      ctx.fillStyle = C.red; ctx.font = uiFont(36, "900"); ctx.fillText(t("newBest"), 0, 0);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = C.woodDark; ctx.fillText(t("best", { n: res.best }), CW / 2, ry);
+    }
+    if (res.age > 0.6) {
+      ctx.globalAlpha = k * (0.75 + Math.sin(state.time * 4) * 0.25);
+      ctx.fillStyle = C.woodDark;
+      ctx.font = uiFont(30, "800");
+      ctx.fillText(t("tapContinue"), CW / 2, y + h - 45);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "center";
+  }
+
+  // 8x8 pixel star scaled to size.
+  function drawPixelStar(cx, cy, size, filled) {
+    const shape = ["...##...", "...##...", "########", ".######.", "..####..", ".######.", ".##..##.", "##....##"];
+    const u = size / 8;
+    const x0 = Math.round(cx - size / 2);
+    const y0 = Math.round(cy - size / 2);
+    ctx.fillStyle = C.ink;
+    shape.forEach((line, r) => { for (let c = 0; c < 8; c++) if (line[c] === "#") ctx.fillRect(x0 + c * u - 4, y0 + r * u - 4, u + 8, u + 8); });
+    shape.forEach((line, r) => { for (let c = 0; c < 8; c++) if (line[c] === "#") { ctx.fillStyle = filled ? (r < 3 ? C.yellow : C.gold) : C.creamDark; ctx.fillRect(x0 + c * u, y0 + r * u, u, u); } });
   }
 
   function drawBottomPanel() {
@@ -1374,8 +1743,11 @@ function createGame(mode) {
     }
     if (state.screen !== "play") return;
     drawTabs();
+    drawWeekBadge();
     if (state.zoom >= 0) drawZoom();
+    else if (state.rush) drawRushPanel();
     else drawBottomPanel();
+    drawRentDayBanner();
     if (state.toast) {
       ctx.direction = lang === "ar" ? "rtl" : "ltr";
       ctx.font = uiFont(32);
@@ -1389,6 +1761,7 @@ function createGame(mode) {
       lines.forEach((line, i) => ctx.fillText(line, CW / 2, y + 38 + i * 40));
       ctx.globalAlpha = 1;
     }
+    drawResults();
   }
 
   function drawLoading() {
@@ -1521,6 +1894,8 @@ function createGame(mode) {
     collect: tryCollect,
     buy: tryBuy,
     fix: tapComplaint,
+    rentDay: startRentDay,
+    endRush,
     sell: trySell,
     step: (seconds) => { for (let s = 0; s < seconds; s += 0.1) update(0.1); }
   };

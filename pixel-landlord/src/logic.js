@@ -1,4 +1,5 @@
-// Pure rules of Pixel Landlord (no DOM): tenants, rooms, furniture, matching, rent coins, complaints and mood.
+// Pure rules of Pixel Landlord (no DOM): tenants, rooms, furniture, matching, rent coins, complaints and mood,
+// and Rent Day (the weekly rush where every tenant pays full rent as a pile of coins).
 // Unit-tested in tests/logic.test.mjs.
 
 export const WISHES = ["quiet", "pet", "kitchen", "music", "green", "cozy"];
@@ -314,4 +315,52 @@ export function unlockRoom(room, coins, cost) {
   if (coins < cost) return { ok: false, coins, reason: "coins" };
   room.open = true;
   return { ok: true, coins: coins - cost, reason: null };
+}
+
+// ---- Rent Day ----
+// The week clock. Returns "warn" once when warnBefore seconds are left, "start" when Rent Day arrives
+// (the clock then restarts), or null.
+export function rentDayStep(clock, dt, cfg, warnBefore = 10) {
+  clock.timer += dt;
+  if (clock.timer >= cfg.rentDayEvery) {
+    clock.timer = 0;
+    clock.warned = false;
+    return "start";
+  }
+  if (!clock.warned && cfg.rentDayEvery - clock.timer <= warnBefore) {
+    clock.warned = true;
+    return "warn";
+  }
+  return null;
+}
+
+// The coins one room drops on Rent Day: full rent x share x hearts, split into 2 + hearts coins
+// (3 to 7); a 5-heart tenant adds a tip coin. Each entry: { value, tip }.
+export function rentDayCoins(room, cfg) {
+  if (!room.tenant) return [];
+  const mood = room.tenant.mood;
+  const total = Math.max(1, Math.round(roomRent(room, cfg) * cfg.rentDayShare * moodCoinFactor(mood)));
+  const count = Math.max(1, Math.min(total, Math.max(3, Math.min(7, 2 + Math.round(mood)))));
+  const base = Math.floor(total / count);
+  const coins = [];
+  for (let i = 0; i < count; i++) coins.push({ value: base + (i < total - base * count ? 1 : 0), tip: false });
+  if (mood >= MAX_MOOD && cfg.tipShare > 0) coins.push({ value: Math.max(1, Math.round(roomRent(room, cfg) * cfg.tipShare)), tip: true });
+  return coins;
+}
+
+// Combo: collects within comboWindow seconds of each other chain up. Returns the new combo count.
+export function comboAfter(combo, sinceLast, cfg) {
+  return sinceLast <= cfg.comboWindow ? combo + 1 : 1;
+}
+
+// End of the rush. collected / total are coin values; left is the value still on the floor.
+// Leftovers auto-collect at rushAutoRatio; every 5 combo pays +1; picking up everything pays perfectShare of total.
+export function rushResult(collected, total, left, bestCombo, cfg) {
+  const auto = Math.floor(left * cfg.rushAutoRatio);
+  const comboBonus = Math.floor(bestCombo / 5);
+  const perfect = total > 0 && left === 0;
+  const perfectBonus = perfect ? Math.max(1, Math.round(total * cfg.perfectShare)) : 0;
+  const share = total > 0 ? collected / total : 0;
+  const stars = share >= 0.9 ? 3 : share >= 0.6 ? 2 : 1;
+  return { collected, auto, comboBonus, perfectBonus, perfect, stars, payout: collected + auto + comboBonus + perfectBonus };
 }

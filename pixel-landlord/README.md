@@ -44,6 +44,17 @@ drag each one into a room they like, then tap the rent coins that pop out before
 - FTUE: after the first purchase room 1 gets a leak; the hand points at it and the first repair is free.
   Complaints only start after the tutorial.
 
+## Stage 4: Rent Day
+- A week clock (calendar badge, top) counts down 2:00 (`rentDayEvery`). In the last 10 s it turns red and
+  ticks; the clock only runs after the tutorial.
+- At 0:00 "RENT DAY!" slides in and every tenant on every floor drops a pile of coins: about one full
+  rent each (`rentDayShare`), scaled by hearts. Tenants with 5 hearts add a sparkling tip coin (+30%).
+- Swipe across the coins for 8 s (`rushTime`). Pickups within 0.7 s chain a combo; tabs still switch
+  floors and show how many coins are left upstairs. Arrivals, complaints and the week clock pause.
+- Results card: collected / total, half of the leftovers paid anyway, +1 per 5 combo, +20% for
+  collecting everything, 1-3 stars and the best payout so far.
+- Keyboard: during Rent Day Space / C picks up a coin and Up / Down switch floor; Enter closes the results.
+
 ## Controls
 - Mobile / mouse: drag tenants (dragging over a floor tab switches floor), tap coins, rooms and tabs.
 - Keyboard: 1-4 send the first waiting tenant to that room on the shown floor (or unlock / zoom it),

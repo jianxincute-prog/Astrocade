@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS } from "../src/logic.js";
+import { startingRooms, makeRng, roomRent, matchRoom, makeTenant, firstTenant, arrivalStep, roomCoinStep, collectCoin, moveIn, unlockRoom, roomUnlockCost, coinValue, FURNITURE, SLOTS, furnitureById, roomAppeal, roomTags, budgetBonus, placeFurniture, sellFurniture, autoCollectValue, TENANT_TYPES, WISHES, moodStep, fixComplaint, rentLimit, rentTooHigh, moodCoinFactor, REPAIRS, rentDayStep, rentDayCoins, comboAfter, rushResult } from "../src/logic.js";
 import { readConfig, PARAMS } from "../src/config.js";
 
 const cfg = readConfig({});
@@ -213,4 +213,40 @@ test("content tenants regain hearts; coins grow with hearts", () => {
   for (let i = 0; i < 401 && !up; i++) up = moodStep(room, 0.1, cfg, fixedRng(0.1));
   assert.deepEqual(up, { kind: "moodUp", mood: 5 });
   assert.deepEqual([1, 3, 5].map(moodCoinFactor), [0.5, 1, 1.5]);
+});
+
+test("the week clock warns once, then starts Rent Day and restarts", () => {
+  const clock = { timer: 0, warned: false };
+  const events = [];
+  for (let i = 0; i < 2350; i++) { const e = rentDayStep(clock, 0.1, cfg); if (e) events.push([e, Math.round(i / 10)]); }
+  assert.deepEqual(events.map((e) => e[0]), ["warn", "start", "warn"]);
+  assert.equal(events[1][1], 120);
+});
+
+test("Rent Day coins add up to full rent x hearts; 5 hearts add a tip", () => {
+  const room = startingRooms()[0];
+  assert.deepEqual(rentDayCoins(room, cfg), []);
+  moveIn(firstTenant(), room, cfg); // rent 10, mood 4
+  let coins = rentDayCoins(room, cfg);
+  assert.equal(coins.length, 6);
+  assert.equal(coins.reduce((s, c) => s + c.value, 0), Math.round(10 * 1.25));
+  assert.ok(coins.every((c) => !c.tip && c.value >= 2));
+  room.tenant.mood = 5;
+  coins = rentDayCoins(room, cfg);
+  assert.equal(coins.length, 8);
+  assert.deepEqual(coins[7], { value: 3, tip: true });
+  room.tenant.mood = 1;
+  coins = rentDayCoins(room, cfg);
+  assert.equal(coins.length, 3);
+  assert.equal(coins.reduce((s, c) => s + c.value, 0), 5);
+});
+
+test("combo chains within the window; results pay leftovers, combo and perfect bonus", () => {
+  assert.equal(comboAfter(3, 0.5, cfg), 4);
+  assert.equal(comboAfter(3, 1.5, cfg), 1);
+  assert.deepEqual(rushResult(40, 40, 0, 12, cfg), { collected: 40, auto: 0, comboBonus: 2, perfectBonus: 8, perfect: true, stars: 3, payout: 50 });
+  const partial = rushResult(25, 40, 15, 4, cfg);
+  assert.equal(partial.stars, 2);
+  assert.equal(partial.payout, 25 + 7);
+  assert.equal(rushResult(0, 0, 0, 0, cfg).payout, 0);
 });
