@@ -1246,7 +1246,7 @@ function createGame(mode) {
   const MENU_ALBUM = { x: 380, y: 896, w: 104, h: 104 };
   const MENU_BOARD = { x: 524, y: 896, w: 104, h: 104 };
   const CARD_PANEL = { x: 70, y: 340, w: 580, h: 600 };
-  const CARD_BTN = { x: 200, y: 810, w: 320, h: 104 };
+  const CARD_BTN = { x: 160, y: 810, w: 400, h: 104 };
   const SET_PANEL = { x: 80, y: 250, w: 560, h: 790 };
   const SET_LANG = { x: 130, y: 350, w: 460, h: 106 };
   const SET_SOUND = { x: 130, y: 476, w: 460, h: 106 };
@@ -2505,7 +2505,7 @@ function createGame(mode) {
     for (let x = -40 + ((state.time * 120) % 80); x < CW; x += 80) ctx.fillRect(offset + x, y, 40, 10);
     for (let x = -((state.time * 120) % 80); x < CW; x += 80) ctx.fillRect(offset + x, y + 150, 40, 10);
     ctx.direction = lang === "ar" ? "rtl" : "ltr";
-    ctx.font = uiFont(84, "900");
+    fitFont(t("rentDay"), CW - 60, 84, "900");
     ctx.fillStyle = C.brickDark;
     ctx.fillText(t("rentDay"), CW / 2 + offset + 5, y + 86);
     ctx.fillStyle = C.ink;
@@ -2541,7 +2541,9 @@ function createGame(mode) {
       if (shown) drawPixelStar(CW / 2 + (i - 1) * 130, y + 140, size, i < res.stars);
     }
     const row = (label, value, ry, color = C.woodDark, size = 34) => {
-      ctx.font = uiFont(size, "800");
+      ctx.font = uiFont(size, "900");
+      const valueW = ctx.measureText(value).width;
+      fitFont(label, w - 100 - valueW - 24, size, "800");
       ctx.fillStyle = C.ink;
       ctx.textAlign = rtl ? "right" : "left";
       ctx.direction = rtl ? "rtl" : "ltr";
@@ -3264,6 +3266,8 @@ function createGame(mode) {
     ctx.font = uiFont(40, "900");
     const nw = ctx.measureText("+" + coins).width;
     const total = lw + 24 + 40 + 8 + nw;
+    const fit = Math.min(1, (b.w - 48) / total);
+    ctx.scale(fit, fit);
     let x = -total / 2;
     ctx.textAlign = "left";
     ctx.direction = lang === "ar" ? "rtl" : "ltr";
@@ -3314,10 +3318,14 @@ function createGame(mode) {
       const time = t("hoursMins", { h: Math.floor(secs / 3600), m: Math.floor((secs % 3600) / 60) });
       ctx.fillStyle = C.woodDark;
       ctx.direction = lang === "ar" ? "rtl" : "ltr";
-      const lines = wrapText(t("awayBody", { t: time }), P.w - 100);
-      ctx.font = uiFont(32, "800");
+      let size = 32;
+      let lines;
+      do {
+        ctx.font = uiFont(size, "800");
+        lines = wrapText(t("awayBody", { t: time.replace(/ /g, "\u00a0") }), P.w - 100);
+      } while (lines.length > 2 && (size -= 2) >= 22);
       const ly = P.y + dy + (lines.length > 1 ? 396 : 416);
-      lines.forEach((line, i) => ctx.fillText(line, CW / 2, ly + i * 40));
+      lines.forEach((line, i) => ctx.fillText(line, CW / 2, ly + i * (size + 8)));
       cardButton(dy, card.coins, card.age);
     } else {
       const dy = cardShell(t("dailyTitle"), card.age);
@@ -3537,7 +3545,7 @@ function createGame(mode) {
     ctx.fillText(t("loading") + ".".repeat(1 + (Math.floor(state.time * 3) % 3)), CW / 2, y - 46);
     ctx.fillStyle = C.dusk;
     ctx.font = uiFont(30, "700");
-    const tip = t("tip" + (1 + (Math.floor(state.tipIndex) % 4)));
+    const tip = t("tip" + (1 + ((Math.floor(state.tipIndex) || 0) % 4)));
     wrapText(tip, 600).forEach((line, k) => ctx.fillText(line, CW / 2, 920 + k * 40));
   }
 
@@ -3725,6 +3733,10 @@ function createGame(mode) {
     board: openBoard,
     away: queueAway,
     guestNow: () => { state.guestDone = false; state.guestTimer = cfg.guestDelay; },
+    zoom: openZoom,
+    slot: selectSlot,
+    setLang: setLanguage,
+    shop: setShopTag,
     step: (seconds) => { for (let s = 0; s < seconds; s += 0.1) update(0.1); }
   };
 
