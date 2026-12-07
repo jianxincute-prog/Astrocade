@@ -127,8 +127,9 @@ Diukur dengan CPU 6× lebih lambat. Angkanya adalah waktu update + render per fr
 ## 7. Jadwal
 
 ### Rilis
-- **Paling cepat 2026-12-08**, yaitu ≥ 4 hari setelah Find the Impostor dan Quick Cashier dibuat (4/12).
-- Jangan merilis Room 404 atau Home Renovator 3D di hari yang sama. Beri jarak 3-5 hari: rilis berikutnya paling cepat 2026-12-11, dan sebaiknya bukan Home Renovator 3D, karena temanya paling dekat.
+- **Realisasi: dipublikasikan 2026-12-07** atas keputusan pengguna (masuk antrean review). Room 404 juga sedang menunggu review, jadi pantau apakah ada penalti rilis berbarengan di baris beta. Jadwal update di bawah dihitung dari 7/12.
+- Rekomendasi awal: paling cepat 2026-12-08, yaitu ≥ 4 hari setelah Find the Impostor dan Quick Cashier dibuat (4/12).
+- Jangan merilis Room 404 atau Home Renovator 3D di hari yang sama. Beri jarak 3-5 hari: rilis game baru berikutnya paling cepat 2026-12-10, dan sebaiknya bukan Home Renovator 3D, karena temanya paling dekat.
 - Jangan merilis game baru di hari yang sama dengan update Pixel Landlord.
 
 ### Update nyata tiap 3-4 hari selama 30 hari
@@ -136,14 +137,14 @@ Tiap update adalah konten sungguhan yang dikirim sebagai republish, dan memakai 
 
 | Hari ke- | Kira-kira | Isi |
 |---|---|---|
-| 3 | 11/12 | Set furnitur bertema (3 barang + 1 tag) |
-| 6-7 | 14/12 | 2 tipe penghuni baru (album 14) |
-| 10 | 18/12 | Acara mingguan: "Building Inspection" (bonus bintang) |
-| 13-14 | 21/12 | Lantai bertema (atap taman) |
+| 3 | 10/12 | Set furnitur bertema (3 barang + 1 tag) |
+| 6-7 | 13/12 | 2 tipe penghuni baru (album 14) |
+| 10 | 17/12 | Acara mingguan: "Building Inspection" (bonus bintang) |
+| 13-14 | 20/12 | Lantai bertema (atap taman) |
 | 17 | 25/12 | Acara musiman Desember (dekorasi dan tamu spesial) |
-| 20-21 | 28/12 | 2 tipe penghuni baru (album 16) |
+| 20-21 | 27/12 | 2 tipe penghuni baru (album 16) |
 | 24 | 1/1 | Acara Tahun Baru |
-| 27-28 | 4/1 | Penyetelan berdasarkan data plays |
+| 27-28 | 3/1 | Penyetelan berdasarkan data plays |
 
 Sebelum update pertama setelah rilis, tanyakan dulu apakah save pemain dan leaderboard dipertahankan.
 
