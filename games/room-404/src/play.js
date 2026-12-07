@@ -7,7 +7,7 @@ import { makeRng } from './logic/rng.js';
 import {
   SPIRITS, DEFENSES, TURRET_UNLOCK, SUPPORT_UNLOCK, TURRET_MAX, SUPPORT_MAX, DEFENSE_MAX, ITEM_PRICE, ITEM_MAX,
   levelCost, defenseMaxHp, turretStats, supportEffect, hpMult, buildNightQueue, spawnInterval,
-  pickTarget, workGrade, workPay, runScore, repairCost,
+  pickTarget, workGrade, workPay, runScore, isNewBest, repairCost,
   TURRET_RUN_UNLOCK, turretTypeUnlocked, turretsNewlyUnlocked,
   INTERN_MAX, INTERN_HIRE, internRate, internUpgradeCost, internSlotsOpen, INTERN_UNLOCK_RUNS, BOSS, bossHp,
   isBossKind, bossKindFor, SOCK_GROUP, BLOT_SPLIT, ELITE, BRIDE,
@@ -27,7 +27,7 @@ function blankRun() {
   const defs = {};
   for (const k of DEFENSES) defs[k] = { lvl: 1, hp: defenseMaxHp(k, 1) };
   return { day: 1, coins: CFG.startCoins, banished: 0, courage: CFG.courageMax, retryUsed: false,
-    turrets: [null, null, null], supports: [null, null, null], interns: [null, null], defs, items: [] };
+    turrets: [null, null, null], supports: [null, null, null], interns: [null, null], defs, items: [], bestHit: false };
 }
 
 function fromSnap(snap) {
@@ -37,7 +37,7 @@ function fromSnap(snap) {
     turrets: r.turrets.map((x) => (x ? { ...x, cd: 0, kick: 0, beam: [] } : null)),
     supports: r.supports.map((x) => (x ? { ...x } : null)),
     interns: [0, 1].map((i) => (r.interns && r.interns[i] ? { lvl: r.interns[i].lvl, spent: r.interns[i].spent, acc: 0 } : null)),
-    defs: {}, items: r.items.slice(),
+    defs: {}, items: r.items.slice(), bestHit: !!r.bestHit,
     phase: 'day', dayT: 0, working: false, ringP: 0, combo: 0, workHits: 0,
     kid: { x: IDLE_SPOT[0], y: IDLE_SPOT[1], tx: IDLE_SPOT[0], ty: IDLE_SPOT[1], pose: 'idle', face: 0 },
     spirits: [], queue: [], spawnT: 0, battery: 100, flashCd: 0, projectiles: [], pulses: [], zaps: [], pillows: [], salt: [],
@@ -59,7 +59,7 @@ export function snapshot(run) {
     turrets: run.turrets.map((x) => (x ? { type: x.type, lvl: x.lvl, spent: x.spent } : null)),
     supports: run.supports.map((x) => (x ? { type: x.type, lvl: x.lvl, spent: x.spent } : null)),
     interns: run.interns.map((x) => (x ? { lvl: x.lvl, spent: x.spent } : null)),
-    defs, items: run.items.slice(),
+    defs, items: run.items.slice(), bestHit: !!run.bestHit,
   };
 }
 
@@ -130,11 +130,29 @@ function endNight() {
   for (const k of DEFENSES) { const d = r.defs[k]; if (d.broken || d.hp <= 0) { d.broken = false; d.hp = Math.ceil(defenseMaxHp(k, d.lvl) * 0.3); } }
   if (r.ftue && r.day === 1) { S.save.ftueDone = true; }
   S.save.bestNights = Math.max(S.save.bestNights, r.day);
+  // every sunrise records the run so far: a new personal best goes to the leaderboard right away
+  const score = runScore(r.day, r.banished);
+  const submit = isNewBest(score, S.save.best);
+  if (submit) { S.save.best = score; r.bestHit = true; }
   S.save.run = { ...snapshot(r), day: r.day + 1, courage: CFG.courageMax };
   persist();
   const bossKind = r.unlucky ? 'both' : bossKindFor(r.day, CFG, S.save.runs);
-  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0), boss: !!bossKind, bossKind, unlucky: !!r.unlucky };
+  S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0), boss: !!bossKind, bossKind, unlucky: !!r.unlucky,
+    score, lb: submit ? 'saving' : 'kept', rank: null };
   SFX.dawn(); hap('success');
+  if (submit) submitScore(score, S.overlay);
+}
+
+// sends a score; the overlay shows the saved state and the player's rank when it returns
+function submitScore(score, ov) {
+  const done = (res) => { if (ov) { ov.lb = 'ok'; ov.rank = res && res.userRank ? res.userRank : null; } S.lb = null; };
+  const fail = () => { if (ov) ov.lb = 'fail'; };
+  try { Promise.resolve(lib.addPlayerScoreToLeaderboard(score, 10)).then(done).catch(fail); } catch (e) { fail(); /* not saved / not signed in */ }
+}
+
+// shows the player's current rank without sending a lower score
+function fetchRank(ov) {
+  try { Promise.resolve(lib.getTopNEntriesFromLeaderboard(10)).then((res) => { if (ov && res && res.userRank) ov.rank = res.userRank; }).catch(() => {}); } catch (e) { /* offline */ }
 }
 
 export function continueAfterDawn() {
@@ -151,7 +169,8 @@ function gameOver() {
   r.working = false;
   const nights = r.day - 1;
   const score = runScore(nights, r.banished);
-  const newBest = score > S.save.best;
+  const submit = isNewBest(score, S.save.best);
+  const newBest = submit || !!r.bestHit;
   S.save.best = Math.max(S.save.best, score);
   S.save.bestNights = Math.max(S.save.bestNights, nights);
   S.save.run = null;
@@ -164,10 +183,7 @@ function gameOver() {
   persist();
   SFX.over(); hap('error');
   playMusic('menu');
-  const ov = S.overlay;
-  try {
-    Promise.resolve(lib.addPlayerScoreToLeaderboard(score, 10)).then((res) => { if (res && ov) ov.rank = res.userRank; S.lb = null; }).catch(() => {});
-  } catch (e) { /* not saved / not signed in */ }
+  if (submit) submitScore(score, S.overlay); else fetchRank(S.overlay);
 }
 
 export function retryFromDawn() {

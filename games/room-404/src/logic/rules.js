@@ -264,6 +264,8 @@ export function workPay(grade, combo, cfg, catBonus = 0) {
 }
 
 export function runScore(nights, banished) { return nights * 1000 + banished; }
+// only a better score is sent, so a weaker run never replaces the player's leaderboard entry
+export function isNewBest(score, best) { return Number.isFinite(score) && score > (best || 0); }
 
 export const ITEM_PRICE = { salt: 30, charm: 40, plank: 25, battery: 15, nightlight: 60, toolbox: 70, confetti: 55, globe: 80, superlight: 55 };
 export const ITEM_MAX = 3;

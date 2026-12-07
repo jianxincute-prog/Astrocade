@@ -275,7 +275,12 @@
       "nevChip_fog": "Fog",
       "itemNew": "New item: {name}!",
       "unlockProgress": "Next unlock after {n} runs ({have}/{n})",
-      "newSpirit": "New spirit: {name}!"
+      "newSpirit": "New spirit: {name}!",
+      "lbSaving": "Score {s} · saving…",
+      "lbSaved": "Score {s} saved to leaderboard",
+      "lbSavedRank": "Score {s} saved · Rank #{n}",
+      "lbScore": "Score {s}",
+      "lbKeep": "Score {s} · Best {n}"
     },
     "id": {
       "title1": "ROOM 404",
@@ -502,7 +507,12 @@
       "nevChip_fog": "Kabut",
       "itemNew": "Item baru: {name}!",
       "unlockProgress": "Buka berikutnya setelah {n} run ({have}/{n})",
-      "newSpirit": "Roh baru: {name}!"
+      "newSpirit": "Roh baru: {name}!",
+      "lbSaving": "Skor {s} · menyimpan…",
+      "lbSaved": "Skor {s} tercatat di papan skor",
+      "lbSavedRank": "Skor {s} tercatat · Peringkat #{n}",
+      "lbScore": "Skor {s}",
+      "lbKeep": "Skor {s} · Terbaik {n}"
     },
     "ar": {
       "title1": "الغرفة 404",
@@ -729,7 +739,12 @@
       "nevChip_fog": "ضباب",
       "itemNew": "أداة جديدة: {name}!",
       "unlockProgress": "الفتح التالي بعد {n} جولات ({have}/{n})",
-      "newSpirit": "روح جديدة: {name}!"
+      "newSpirit": "روح جديدة: {name}!",
+      "lbSaving": "النقاط {s} · جارٍ الحفظ…",
+      "lbSaved": "تم حفظ النقاط {s} في لوحة الصدارة",
+      "lbSavedRank": "تم حفظ النقاط {s} · المرتبة #{n}",
+      "lbScore": "النقاط {s}",
+      "lbKeep": "النقاط {s} · الأفضل {n}"
     },
     "es": {
       "title1": "ROOM 404",
@@ -956,7 +971,12 @@
       "nevChip_fog": "Niebla",
       "itemNew": "¡Objeto nuevo: {name}!",
       "unlockProgress": "Próximo desbloqueo tras {n} partidas ({have}/{n})",
-      "newSpirit": "¡Espíritu nuevo: {name}!"
+      "newSpirit": "¡Espíritu nuevo: {name}!",
+      "lbSaving": "Puntos {s} · guardando…",
+      "lbSaved": "Puntos {s} guardados en la clasificación",
+      "lbSavedRank": "Puntos {s} guardados · Puesto #{n}",
+      "lbScore": "Puntos {s}",
+      "lbKeep": "Puntos {s} · Récord {n}"
     },
     "fr": {
       "title1": "ROOM 404",
@@ -1183,7 +1203,12 @@
       "nevChip_fog": "Brume",
       "itemNew": "Nouvel objet : {name} !",
       "unlockProgress": "Prochain déblocage après {n} parties ({have}/{n})",
-      "newSpirit": "Nouvel esprit : {name} !"
+      "newSpirit": "Nouvel esprit : {name} !",
+      "lbSaving": "Score {s} · enregistrement…",
+      "lbSaved": "Score {s} enregistré au classement",
+      "lbSavedRank": "Score {s} enregistré · Rang #{n}",
+      "lbScore": "Score {s}",
+      "lbKeep": "Score {s} · Record {n}"
     }
   },
   "persistent_storage_config": {

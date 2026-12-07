@@ -25,6 +25,10 @@ a long open hallway on the right, with the door, window and a weak wall between 
   shoo it). Courage 0 ends the run. Night count min(5 + 2N, 60), HP x(1 + 0.1(N-1)), boss every 5th night.
 - **Dawn:** summary, broken spots patched to 30%, run saved. Game over offers one "retry from dawn" per run.
 - Score = nights survived x 1000 + spirits banished (leaderboard, descending).
+- The leaderboard is updated at every sunrise, not only at game over: when the run's score so far beats the
+  player's best, it is sent right away (`isNewBest` in rules.js) and the dawn panel shows "saved · Rank #n".
+  A lower score is never sent, so a weaker run cannot replace a better entry; game over sends only a new best
+  and otherwise just fetches the rank. `bestHit` in the run snapshot keeps the "New best!" banner across resumes.
 - **Tutorial (first day and night):** a spotlight dims the screen and lights one target with a hand and a short
   bubble: WORK, the rhythm ring (until 50 coins), the first turret slot, the build button, START NIGHT, then the
   first spirit (time slows to 0.3x until 2 flashes), then a scripted window crack to fix (free taps, until 80% HP).

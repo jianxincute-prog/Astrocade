@@ -872,7 +872,8 @@ function drawPause() {
 function drawDawn(o) {
   dim(0.45); blocker(() => {});
   const nc = o.cards && o.cards.length ? 1 : 0;
-  const x = 80, y = 300 - nc * 130, w = 560, h = 640 + nc * 250;
+  const lbH = o.score != null ? 56 : 0;
+  const x = 80, y = 300 - nc * 130 - lbH / 2, w = 560, h = 640 + nc * 250 + lbH;
   card(x, y, w, h, '', ['#ffd43b', '#ff922b']);
   icon('sun', W / 2, y + 44, 80);
   const bride = o.bossKind === 'bride', both = o.bossKind === 'both';
@@ -886,8 +887,20 @@ function drawDawn(o) {
     txt(label, MX(x + 116), ry + 39, 28, OUT, AL('left'), val ? 290 : 380);
     if (val) otxt(val, MX(x + w - 60), ry + 40, 32, '#ffd43b', AL('right'));
   });
-  if (nc) { rr(x + 30, y + 500, w - 60, 232, 22, 'rgba(112,72,232,.9)', OUT, 3); drawNewCardsStrip(o.cards, W / 2, y + 528, o); }
+  if (lbH) drawDawnScore(o, x, y + 500, w);
+  if (nc) { rr(x + 30, y + 500 + lbH, w - 60, 232, 22, 'rgba(112,72,232,.9)', OUT, 3); drawNewCardsStrip(o.cards, W / 2, y + 528 + lbH, o); }
   button('dawnGo', x + 60, y + h - 150, w - 120, 120, t('next'), '#40c057', '#2b8a3e', () => P.continueAfterDawn(), { icon: 'sun' });
+}
+
+// sunrise leaderboard line: score so far, then whether it was saved and the player's rank
+function drawDawnScore(o, x, y, w) {
+  let label;
+  if (o.lb === 'ok') label = o.rank ? t('lbSavedRank', { s: o.score, n: o.rank }) : t('lbSaved', { s: o.score });
+  else if (o.lb === 'saving') label = t('lbSaving', { s: o.score });
+  else if (o.lb === 'fail') label = t('lbScore', { s: o.score });
+  else label = t('lbKeep', { s: o.score, n: S.save.best });
+  star(MX(x + 64), y + 22, 16, '#ffd43b');
+  txt(label, MX(x + 92), y + 22, 24, o.lb === 'ok' ? '#2b8a3e' : '#6c5f8f', AL('left'), w - 130, '600');
 }
 
 function drawOver(o) {
