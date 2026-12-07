@@ -19,6 +19,7 @@ import {
   TENANT_TYPES, buildingScore, starsFor, starProgress, floorCost, buildFloor, floorsOf, MAX_FLOORS,
   eventStep, pickEvent, eventDuration, eventHeartLoss, parcelCoins, birthdayGift
 } from "./src/logic.js";
+import { serializeGame, restoreGame, awayCoins, streakAfter, streakReward, specialGuest, buildingValue, dayKey, STREAK_REWARDS } from "./src/progress.js";
 import {
   PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, FURN_SIZE, FURN_MAX_W, FURN_MAX_H, makeCanvas, buildSprites,
   drawDigits, digitsWidth, drawLogoText, logoWidth
@@ -166,7 +167,15 @@ function createGame(mode) {
     boom: 0, // seconds left of a "trending" boom
     settings: null, // null | "main" | "lang": the settings panel
     muted: false,
-    tipIndex: 0
+    tipIndex: 0,
+    bestValue: 0, // best building value sent to the leaderboard
+    returning: false, // a saved building was restored at boot
+    cards: [], // reward cards shown one by one: { kind: "away" | "daily", coins, secs, count, age }
+    dailyPending: false, // new players get the daily card once the tutorial is over
+    guestDone: true, // today's special guest has been sent (or already moved in)
+    guestTimer: 0,
+    lb: null, // { value, rank } from the last Rent Day
+    board: null // leaderboard panel: { status: "loading" | "ok" | "off", entries, rank, age }
   };
   // Settings and progress saved with lib.saveUserGameState (merged, so stage 8 can add more keys).
   let saved = {};
@@ -179,6 +188,10 @@ function createGame(mode) {
       }
     } catch (error) { /* saving is best effort */ }
   }
+  let restored = null; // snapshot restored at boot (null for a new player)
+  let saveTimer = 0;
+  let hiddenAt = 0;
+  const today = () => dayKey(new Date());
   const floorCount = () => floorsOf(state.rooms);
   // Floors the player can look at: every built floor, plus the next one as a building site.
   const viewFloors = () => Math.min(MAX_FLOORS, floorCount() + (state.ftue === "done" ? 1 : 0));
@@ -334,6 +347,8 @@ function createGame(mode) {
         }
       }
       if (state.ftue === "drag") state.ftue = "coin";
+      if (tenant.special) persist({ guestDay: today() });
+      saveGame();
       return true;
     }
     if (result === "red") {
@@ -376,6 +391,7 @@ function createGame(mode) {
       toast(t("unlocked"), C.green);
       sfx.unlock();
       haptic("success");
+      saveGame();
     } else {
       toast(t("needCoins", { n: cost }), C.red);
       sfx.no();
@@ -541,6 +557,7 @@ function createGame(mode) {
         addPuff(r.x + 38, r.y + 40, C.wood);
       }
       toast(t("built", { n: result.floor + 1 }), C.green);
+      saveGame();
       sfx.unlock();
       later(260, () => sfx.heartUp());
       haptic("success");
@@ -743,6 +760,7 @@ function createGame(mode) {
     haptic("success");
     state.slot = -1;
     if (state.ftue === "shop") { state.ftue = "fixwait"; state.ftueTimer = 0; }
+    saveGame();
     return true;
   }
 
@@ -852,6 +870,7 @@ function createGame(mode) {
       });
     });
     state.rentDays += 1;
+    submitValue();
     sfx.rentDay();
     haptic("success");
     if (!coins.length) { toast(t("rentDay"), C.gold); return; }
@@ -904,6 +923,7 @@ function createGame(mode) {
     state.results = { ...result, total: rush.total, day: state.rentDays, bestCombo: rush.bestCombo, best: state.bestRentDay, isBest, age: 0 };
     state.rush = null;
     state.swipe = null;
+    saveGame();
     sfx.results();
     haptic("success");
   }
@@ -927,13 +947,149 @@ function createGame(mode) {
     return true;
   }
 
+  // ---- progress: save / restore, cards, daily guest, leaderboard ----
+  function snapshot() {
+    return serializeGame({
+      rooms: state.rooms, coins: state.coins, stars: state.stars, album: state.album, rentDays: state.rentDays,
+      bestRentDay: state.bestRentDay, bestValue: state.bestValue, week: state.week, nextId: state.nextId
+    });
+  }
+
+  // Saves the whole building (plus the settings already in `saved`). Only real play after the tutorial.
+  function saveGame() {
+    if (isEdit || state.screen !== "play" || state.ftue !== "done") return;
+    saveTimer = 0;
+    persist({ game: snapshot() });
+  }
+
+  function applyRestore(data) {
+    state.rooms = data.rooms;
+    state.coins = data.coins;
+    state.stars = data.stars;
+    state.album = data.album;
+    state.rentDays = data.rentDays;
+    state.bestRentDay = data.bestRentDay;
+    state.bestValue = data.bestValue;
+    state.week.timer = Math.min(data.week, Math.max(0, cfg.rentDayEvery - 12));
+    state.nextId = data.nextId;
+    state.rooms.forEach((room) => {
+      if (room.tenant) Object.assign(room.tenant, { rx: 22 + rng() * 32, ry: 50, tx: 38, ty: 50, dir: 1, walkT: 0, pause: rng() * 2, happy: 0 });
+    });
+    state.score = buildingScore(state.rooms);
+    state.ftue = "done";
+    state.zoomedOnce = true;
+    state.neighbourTip = true;
+    state.returning = true;
+  }
+
+  // Daily login streak: one card per new calendar day; the streak is stored when the card is collected.
+  function queueDaily() {
+    const next = streakAfter(saved.streak, today());
+    if (!next.isNew) return;
+    state.cards.push({ kind: "daily", count: next.count, day: next.day, coins: streakReward(next.count), age: 0 });
+  }
+
+  function queueAway(seconds) {
+    const coins = awayCoins(state.rooms, seconds, cfg);
+    if (coins > 0) state.cards.push({ kind: "away", coins, secs: seconds, age: 0 });
+  }
+
+  function collectCard() {
+    const card = state.cards[0];
+    if (!card || card.age < 0.45) return;
+    state.cards.shift();
+    state.coins += card.coins;
+    state.coinShake = 0.35;
+    if (card.kind === "daily") persist({ streak: { day: card.day, count: card.count } });
+    addFloat(W / 2, 150, "+" + card.coins, C.gold);
+    for (let k = 0; k < 3; k++) addPuff(W / 2 - 30 + k * 30, 140, C.gold);
+    sfx.coin();
+    later(120, () => sfx.heartUp());
+    haptic("success");
+    saveGame();
+  }
+
+  // Today's special guest walks up once the player has settled in.
+  function updateGuest(dt) {
+    if (state.guestDone) return;
+    state.guestTimer += dt;
+    if (state.guestTimer < cfg.guestDelay || state.queue.length >= QUEUE_X.length) return;
+    state.guestDone = true;
+    const guest = specialGuest(today(), state.stars, state.nextId++);
+    addTenantToQueue(guest);
+    toast(t("guestToast", { name: t("ty_" + guest.type) }), C.purple);
+    state.toast.life = 4;
+    sfx.gift();
+    haptic("success");
+  }
+
+  // Building value goes to the leaderboard on every Rent Day (best effort, never blocks play).
+  function submitValue() {
+    const value = buildingValue(state.rooms, cfg);
+    state.bestValue = Math.max(state.bestValue, value);
+    const lb = { value, rank: 0 };
+    state.lb = lb;
+    if (value <= 0 || typeof lib.addPlayerScoreToLeaderboard !== "function") return;
+    try {
+      Promise.resolve(lib.addPlayerScoreToLeaderboard(value, 10)).then((res) => {
+        if (res && res.success !== false && res.userRank) lb.rank = res.userRank;
+      }).catch(() => {});
+    } catch (error) { /* leaderboard is optional */ }
+  }
+
+  function openBoard() {
+    state.board = { status: "loading", entries: [], rank: 0, age: 0 };
+    const board = state.board;
+    sfx.swoosh();
+    haptic("tap");
+    try {
+      if (typeof lib.getTopNEntriesFromLeaderboard !== "function") throw new Error("none");
+      Promise.resolve(lib.getTopNEntriesFromLeaderboard(10)).then((res) => {
+        if (!res || res.success === false || !Array.isArray(res.entries)) { board.status = "off"; return; }
+        board.entries = res.entries.slice(0, 10);
+        board.rank = res.userRank || 0;
+        board.status = "ok";
+      }).catch(() => { board.status = "off"; });
+    } catch (error) { board.status = "off"; }
+  }
+
+  function closeBoard() {
+    state.board = null;
+    sfx.swoosh();
+  }
+
+  function onHidden() {
+    if (document.visibilityState === "hidden") {
+      hiddenAt = Date.now();
+      saveGame();
+    } else if (hiddenAt && state.screen === "play" && state.ftue === "done") {
+      const seconds = (Date.now() - hiddenAt) / 1000;
+      hiddenAt = 0;
+      if (!state.cards.some((card) => card.kind === "away")) queueAway(seconds);
+      if (!state.cards.some((card) => card.kind === "daily")) queueDaily();
+    }
+  }
+  listen(document, "visibilitychange", onHidden);
+  listen(window, "pagehide", () => saveGame());
+
   function startGame() {
     if (state.screen !== "menu") return;
     state.screen = "play";
     state.albumOpen = false;
-    state.rooms = startingRooms(); // the menu showed a demo building
+    state.board = null;
     state.arrival.timer = 0;
-    addTenantToQueue({ ...firstTenant() }, 120);
+    state.guestDone = saved.guestDay === today();
+    state.guestTimer = 0;
+    if (state.returning) {
+      // their own building: rent for the time away, then the daily bonus
+      queueAway((Date.now() - (restored ? restored.time : Date.now())) / 1000);
+      queueDaily();
+      state.arrival.timer = cfg.arrivalEvery * 0.6;
+    } else {
+      state.rooms = startingRooms(); // the menu showed a demo building
+      addTenantToQueue({ ...firstTenant() }, 120);
+      state.dailyPending = true;
+    }
     sfx.unlock();
     haptic("tap");
   }
@@ -945,9 +1101,12 @@ function createGame(mode) {
   const BUILD_BTN = { x: 190, y: 470, w: 340, h: 110 };
   const ALBUM_BTN = { x: CW - 164, y: PANEL_TOP + 26, w: 128, h: 104 };
   const SETTINGS_BTN = { x: CW - 288, y: PANEL_TOP + 26, w: 108, h: 104 };
-  const MENU_SETTINGS = { x: 164, y: 896, w: 104, h: 104 };
-  const MENU_SOUND = { x: 308, y: 896, w: 104, h: 104 };
-  const MENU_ALBUM = { x: 452, y: 896, w: 104, h: 104 };
+  const MENU_SETTINGS = { x: 92, y: 896, w: 104, h: 104 };
+  const MENU_SOUND = { x: 236, y: 896, w: 104, h: 104 };
+  const MENU_ALBUM = { x: 380, y: 896, w: 104, h: 104 };
+  const MENU_BOARD = { x: 524, y: 896, w: 104, h: 104 };
+  const CARD_PANEL = { x: 70, y: 340, w: 580, h: 600 };
+  const CARD_BTN = { x: 200, y: 810, w: 320, h: 104 };
   const SET_PANEL = { x: 80, y: 330, w: 560, h: 520 };
   const SET_LANG = { x: 130, y: 440, w: 460, h: 110 };
   const SET_SOUND = { x: 130, y: 580, w: 460, h: 110 };
@@ -1010,13 +1169,16 @@ function createGame(mode) {
     if (state.settings) { settingsTap(p); return; }
     if (state.screen === "menu") {
       if (state.albumOpen) closeAlbum();
+      else if (state.board) { if (state.board.age > 0.3) closeBoard(); }
       else if (inRect(p.x, p.y, PLAY_BTN, 20)) startGame();
+      else if (inRect(p.x, p.y, MENU_BOARD, 6)) openBoard();
       else if (inRect(p.x, p.y, MENU_SETTINGS, 6)) openSettings();
       else if (inRect(p.x, p.y, MENU_SOUND, 6)) toggleSound();
       else if (inRect(p.x, p.y, MENU_ALBUM, 6)) openAlbum();
       return;
     }
     if (state.screen !== "play" || state.drag) return;
+    if (state.cards.length) { collectCard(); return; }
     if (state.results) {
       if (state.results.age > 0.6) closeResults();
       return;
@@ -1156,6 +1318,15 @@ function createGame(mode) {
       if (event.key === "Escape") { state.settings = state.settings === "lang" ? "main" : null; sfx.swoosh(); }
       const d = state.settings === "lang" ? "12345".indexOf(event.key) : -1;
       if (d >= 0 && event.key.length === 1) setLanguage(LANGS[d]);
+      return;
+    }
+    if (state.screen === "menu" && state.board) {
+      if (state.board.age > 0.3 && ["Enter", " ", "Escape", "l", "L"].includes(event.key)) { event.preventDefault(); closeBoard(); }
+      return;
+    }
+    if (state.screen === "menu" && (event.key === "l" || event.key === "L")) { openBoard(); return; }
+    if (state.screen === "play" && state.cards.length) {
+      if (event.key === "Enter" || event.key === " " || event.key === "Escape") { event.preventDefault(); collectCard(); }
       return;
     }
     if (state.screen === "menu" && state.albumOpen) {
@@ -1314,6 +1485,8 @@ function createGame(mode) {
     state.leavers = state.leavers.filter((leaver) => leaver.path.length > 0);
 
     if (state.screen === "loading") state.tipIndex += dt / 2.2;
+    if (state.board) state.board.age += dt;
+    if (state.cards.length) state.cards[0].age += dt;
     if (state.screen === "menu") for (const room of state.rooms) if (room.tenant) walkTenant(room.tenant, dt);
     if (state.screen !== "play" || isEdit) return;
 
@@ -1328,7 +1501,13 @@ function createGame(mode) {
         if (rush.time <= 0) endRush();
       }
     }
-    const paused = !!(state.rush || state.results || state.starUp || state.albumOpen || state.settings);
+    const paused = !!(state.rush || state.results || state.starUp || state.albumOpen || state.settings || state.cards.length || state.board);
+    if (state.ftue === "done") {
+      saveTimer += dt;
+      if (saveTimer >= 6) saveGame();
+      if (state.dailyPending) { state.dailyPending = false; queueDaily(); }
+      if (!paused) updateGuest(dt);
+    }
     if (!paused && state.ftue === "done") checkStars();
     if (!paused && state.ftue === "done") {
       const week = rentDayStep(state.week, dt, cfg);
@@ -1418,6 +1597,21 @@ function createGame(mode) {
     } else {
       g.drawImage(img, x, y);
     }
+    if (tenant.special) drawCrown(g, Math.round(feetX), y);
+  }
+
+  // Special guest: a little gold crown on the head and a twinkle that circles it.
+  function drawCrown(g, cx, top) {
+    const rows = [".k.k.k.", "kykykyk", "kyyryyk", "kkkkkkk"];
+    rows.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++) {
+        const col = { k: C.ink, y: C.yellow, r: C.red }[row[c]];
+        if (col) { g.fillStyle = col; g.fillRect(cx - 3 + c, top - 3 + r, 1, 1); }
+      }
+    });
+    const a = state.time * 3;
+    g.fillStyle = Math.floor(state.time * 6) % 2 ? C.white : C.yellow;
+    g.fillRect(Math.round(cx + Math.cos(a) * 9), Math.round(top + 6 + Math.sin(a) * 5), 1, 1);
   }
 
   function drawHearts(g, x, y, mood, flash) {
@@ -1767,13 +1961,13 @@ function createGame(mode) {
       const frame = walking ? 1 + (Math.floor(tenant.walk * 6) % 2) : 0;
       const bob = walking ? 0 : Math.round(Math.sin(state.time * 3 + tenant.id) * 0.6);
       drawTenantSprite(g, tenant, tenant.x, QUEUE_FEET_Y + bob, frame, walking ? -1 : 1);
-      if (!walking) drawBubble(g, tenant, tenant.x, QUEUE_FEET_Y - TENANT_H + bob);
+      if (!walking) drawBubble(g, tenant, tenant.x, QUEUE_FEET_Y - TENANT_H + bob - (tenant.special ? 4 : 0));
     }
     if (state.drag) {
       const d = state.drag;
       const feetY = Math.round(d.y - d.lift + 8);
       drawTenantSprite(g, d.tenant, d.x, feetY, 1 + (Math.floor(state.time * 6) % 2));
-      drawBubble(g, d.tenant, d.x, feetY - TENANT_H);
+      drawBubble(g, d.tenant, d.x, feetY - TENANT_H - (d.tenant.special ? 4 : 0));
     }
   }
 
@@ -2111,7 +2305,8 @@ function createGame(mode) {
     const x = 60;
     const w = CW - 120;
     const rows = 2 + (res.auto > 0 ? 1 : 0) + (res.perfect ? 1 : 0);
-    const h = 470 + rows * 58;
+    const lb = state.lb && state.lb.value > 0 ? state.lb : null;
+    const h = 470 + rows * 58 + (lb ? 56 : 0);
     const y = Math.round((CH - h) / 2) + (1 - k) * 80;
     pixelPanel(x, y + 10, w, h, C.brickDark);
     pixelPanel(x, y, w, h, C.cream);
@@ -2157,6 +2352,13 @@ function createGame(mode) {
       ctx.restore();
     } else {
       ctx.fillStyle = C.woodDark; ctx.fillText(t("best", { n: res.best }), CW / 2, ry);
+    }
+    if (lb) {
+      ry += 56;
+      const text = t("valueN", { n: lb.value }) + (lb.rank ? "  ·  " + t("rankN", { n: lb.rank }) : "");
+      ctx.fillStyle = C.plum;
+      fitFont(text, w - 80, 30, "900");
+      ctx.fillText(text, CW / 2, ry);
     }
     if (res.age > 0.6) {
       ctx.globalAlpha = k * (0.75 + Math.sin(state.time * 4) * 0.25);
@@ -2655,6 +2857,7 @@ function createGame(mode) {
       drawSettingsButton(MENU_SETTINGS);
       drawSoundButton(MENU_SOUND);
       drawMenuAlbumButton(MENU_ALBUM);
+      drawMenuBoardButton(MENU_BOARD);
       const pulse = 1 + Math.sin(state.time * 4) * 0.03;
       const b = PLAY_BTN;
       ctx.save();
@@ -2667,6 +2870,7 @@ function createGame(mode) {
       ctx.fillText(t("play"), 0, 4);
       ctx.restore();
       drawAlbum();
+      drawBoard();
       drawSettings();
       return;
     }
@@ -2694,6 +2898,7 @@ function createGame(mode) {
     drawResults();
     drawStarUp();
     drawAlbum();
+    drawCards();
     drawSettings();
   }
 
@@ -2739,6 +2944,216 @@ function createGame(mode) {
     ctx.fillStyle = C.white; ctx.fillRect(bx + 38, by + 4, 4, 50);
     ctx.fillStyle = C.ink; ctx.fillRect(bx + 4, by, 4, 54);
     if (sprites) ctx.drawImage(sprites.tenants.grandma[0][0], 0, 0, 16, 13, bx + 13, by + 14, 24, 20);
+  }
+
+  // ---- reward cards, leaderboard ----
+  const TROPHY = ["..kkkkkkkk..", "kkkywyyyokkk", "k.kywyyyok.k", "k.kywyyyok.k", ".kkyyyyyokk.", "...kyyyok...", "....kyok....",
+    ".....ko.....", "....kyok....", "...kkkkkk...", "..kooooook..", "..kkkkkkkk.."];
+
+  function drawMenuBoardButton(b) {
+    iconButton(b);
+    drawMask(TROPHY, b.x + b.w / 2 - 30, b.y + b.h / 2 - 30, 5, { k: C.ink, y: C.yellow, w: C.white, o: C.gold });
+  }
+
+  function cardShell(title, age) {
+    const k = Math.min(1, age / 0.25);
+    ctx.fillStyle = "rgba(43,29,46," + (0.75 * k) + ")";
+    ctx.fillRect(0, 0, CW, CH);
+    const P = CARD_PANEL;
+    const y = P.y + Math.round((1 - k) * 80);
+    ctx.globalAlpha = k;
+    pixelPanel(P.x, y + 10, P.w, P.h, C.brickDark);
+    pixelPanel(P.x, y, P.w, P.h, C.cream);
+    pixelPanel(P.x + 30, y - 30, P.w - 60, 90, C.yellow);
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    ctx.textAlign = "center";
+    ctx.fillStyle = C.ink;
+    fitFont(title, P.w - 100, 44, "900");
+    ctx.fillText(title, CW / 2, y + 15);
+    return y - P.y; // vertical offset while sliding in
+  }
+
+  function cardButton(dy, coins, age) {
+    if (age < 0.45) return;
+    const b = CARD_BTN;
+    const pulse = 1 + Math.sin(state.time * 5) * 0.03;
+    ctx.save();
+    ctx.translate(b.x + b.w / 2, b.y + dy + b.h / 2);
+    ctx.scale(pulse, pulse);
+    pixelPanel(-b.w / 2, -b.h / 2 + 8, b.w, b.h, C.brickDark);
+    pixelPanel(-b.w / 2, -b.h / 2, b.w, b.h, C.green);
+    ctx.fillStyle = C.white;
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    const label = t("collect");
+    fitFont(label, b.w - 150, 40, "900");
+    const lw = ctx.measureText(label).width;
+    ctx.direction = "ltr";
+    ctx.font = uiFont(40, "900");
+    const nw = ctx.measureText("+" + coins).width;
+    const total = lw + 24 + 40 + 8 + nw;
+    let x = -total / 2;
+    ctx.textAlign = "left";
+    ctx.direction = lang === "ar" ? "rtl" : "ltr";
+    fitFont(label, b.w - 150, 40, "900");
+    ctx.textAlign = lang === "ar" ? "right" : "left";
+    ctx.fillText(label, lang === "ar" ? x + lw : x, 4);
+    x += lw + 24;
+    drawIcon(sprites.coins[Math.floor(state.time * 6) % 4], x, -20, 40);
+    x += 48;
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
+    ctx.font = uiFont(40, "900");
+    ctx.fillStyle = C.yellow;
+    ctx.fillText("+" + coins, x, 4);
+    ctx.restore();
+    ctx.textAlign = "center";
+  }
+
+  function drawCards() {
+    const card = state.cards[0];
+    if (!card || !sprites) return;
+    const P = CARD_PANEL;
+    if (card.kind === "away") {
+      const dy = cardShell(t("awayTitle"), card.age);
+      // a pile of coins in front of the building
+      let n = 0;
+      for (let row = 0; row < 5; row++) {
+        for (let c = 0; c < 5 - row; c++, n++) {
+          const drop = Math.max(0, Math.min(1, (card.age - 0.1 - n * 0.025) / 0.15));
+          if (drop <= 0) continue;
+          const top = row === 4;
+          const cx = CW / 2 + (c - (4 - row) / 2) * 50 - 28;
+          const cy = P.y + dy + 300 - row * 40 - (1 - drop) * 60;
+          drawIcon(sprites.coins[top ? Math.floor(state.time * 6) % 4 : 0], cx, cy, 56);
+        }
+      }
+      if (card.age > 0.6) {
+        ctx.fillStyle = C.white;
+        for (let k = 0; k < 3; k++) {
+          const a = state.time * 2 + k * 2.1;
+          const sx = CW / 2 + Math.cos(a) * 150;
+          const sy = P.y + dy + 230 + Math.sin(a * 1.3) * 70;
+          const z = (Math.floor(state.time * 8) + k) % 3 === 0 ? 8 : 4;
+          ctx.fillRect(sx - z / 2, sy - 2, z, 4); ctx.fillRect(sx - 2, sy - z / 2, 4, z);
+        }
+      }
+      const secs = Math.max(0, Math.round(card.secs));
+      const time = t("hoursMins", { h: Math.floor(secs / 3600), m: Math.floor((secs % 3600) / 60) });
+      ctx.fillStyle = C.woodDark;
+      ctx.direction = lang === "ar" ? "rtl" : "ltr";
+      const lines = wrapText(t("awayBody", { t: time }), P.w - 100);
+      ctx.font = uiFont(32, "800");
+      const ly = P.y + dy + (lines.length > 1 ? 396 : 416);
+      lines.forEach((line, i) => ctx.fillText(line, CW / 2, ly + i * 40));
+      cardButton(dy, card.coins, card.age);
+    } else {
+      const dy = cardShell(t("dailyTitle"), card.age);
+      const cur = (card.count - 1) % STREAK_REWARDS.length;
+      const bw = 72;
+      const gap = 6;
+      const x0 = CW / 2 - (STREAK_REWARDS.length * bw + (STREAK_REWARDS.length - 1) * gap) / 2;
+      const by = P.y + dy + 110;
+      STREAK_REWARDS.forEach((reward, i) => {
+        const bx = x0 + i * (bw + gap);
+        const now = i === cur;
+        const lift = now ? Math.round(Math.abs(Math.sin(state.time * 4)) * -8) : 0;
+        const big = i === 0 || i === 2 || i === 6;
+        pixelPanel(bx, by + lift, bw, 150, i < cur ? C.green : now ? C.yellow : big ? C.white : C.creamDark);
+        ctx.direction = "ltr";
+        ctx.fillStyle = i < cur ? C.white : C.ink;
+        ctx.font = uiFont(26, "900");
+        ctx.fillText(String(i + 1), bx + bw / 2, by + lift + 26);
+        if (i < cur) {
+          ctx.fillStyle = C.white;
+          for (let s = 0; s < 4; s++) ctx.fillRect(bx + 18 + s * 5, by + lift + 66 + s * 5, 6, 6);
+          for (let s = 0; s < 6; s++) ctx.fillRect(bx + 38 + s * 5, by + lift + 81 - s * 6, 6, 6);
+        } else {
+          drawIcon(sprites.coins[now ? Math.floor(state.time * 6) % 4 : 0], bx + bw / 2 - (big ? 22 : 16), by + lift + (big ? 52 : 58), big ? 44 : 32);
+        }
+        ctx.fillStyle = i < cur ? C.white : C.woodDark;
+        ctx.font = uiFont(24, "900");
+        ctx.fillText(String(reward), bx + bw / 2, by + lift + 128);
+      });
+      ctx.direction = lang === "ar" ? "rtl" : "ltr";
+      ctx.fillStyle = C.red;
+      const streak = t("streakN", { n: card.count });
+      fitFont(streak, P.w - 80, 46, "900");
+      ctx.fillText(streak, CW / 2, P.y + dy + 336);
+      ctx.fillStyle = C.woodDark;
+      const tip = t("streakTip");
+      fitFont(tip, P.w - 80, 30, "800");
+      ctx.fillText(tip, CW / 2, P.y + dy + 400);
+      cardButton(dy, card.coins, card.age);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "center";
+  }
+
+  function drawBoard() {
+    const board = state.board;
+    if (!board) return;
+    ctx.fillStyle = "rgba(43,29,46,0.75)";
+    ctx.fillRect(0, 0, CW, CH);
+    const x = 50;
+    const y = 150;
+    const w = CW - 100;
+    const h = 960;
+    const rtl = lang === "ar";
+    pixelPanel(x, y + 10, w, h, C.brickDark);
+    pixelPanel(x, y, w, h, C.cream);
+    pixelPanel(x + 30, y - 30, w - 60, 90, C.yellow);
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.textAlign = "center";
+    ctx.fillStyle = C.ink;
+    fitFont(t("leaderboard"), w - 160, 44, "900");
+    ctx.fillText(t("leaderboard"), CW / 2, y + 15);
+    drawMask(TROPHY, x + 44, y - 16, 3, { k: C.ink, y: C.yellow, w: C.white, o: C.gold });
+    drawMask(TROPHY, x + w - 80, y - 16, 3, { k: C.ink, y: C.yellow, w: C.white, o: C.gold });
+    const msg = board.status === "loading" ? t("loading") + ".".repeat(1 + (Math.floor(state.time * 3) % 3))
+      : board.status === "off" ? t("lbOffline") : board.entries.length ? "" : t("lbEmpty");
+    if (msg) {
+      ctx.fillStyle = C.woodDark;
+      fitFont(msg, w - 80, 34, "800");
+      ctx.fillText(msg, CW / 2, y + 400);
+    }
+    const medal = [C.yellow, C.creamDark, C.wood];
+    board.entries.forEach((entry, n) => {
+      const ry = y + 80 + n * 66;
+      const mine = board.rank === n + 1;
+      pixelPanel(x + 24, ry, w - 48, 58, mine ? C.yellow : n % 2 ? C.cream : C.white, mine ? C.red : C.ink);
+      const side = (px) => (rtl ? x + w - px : x + px); // mirror columns for Arabic
+      if (n < 3) { ctx.fillStyle = medal[n]; ctx.fillRect(side(46) - 20, ry + 9, 40, 40); ctx.fillStyle = C.ink; ctx.fillRect(side(46) - 20, ry + 45, 40, 4); }
+      ctx.direction = "ltr";
+      ctx.textAlign = "center";
+      ctx.fillStyle = C.ink;
+      ctx.font = uiFont(28, "900");
+      ctx.fillText(String(n + 1), side(46), ry + 31);
+      const name = String(entry && entry.username != null ? entry.username : "?").slice(0, 24);
+      ctx.textAlign = rtl ? "right" : "left";
+      ctx.direction = rtl ? "rtl" : "ltr";
+      fitFont(name, 300, 28, "800");
+      ctx.fillText(name, side(86), ry + 31);
+      ctx.direction = "ltr";
+      ctx.textAlign = rtl ? "left" : "right";
+      ctx.font = uiFont(30, "900");
+      ctx.fillStyle = C.woodDark;
+      const score = String(Math.floor(Number(entry && entry.score) || 0));
+      ctx.fillText(score, side(w - 88), ry + 31);
+      drawIcon(sprites.coins[0], rtl ? x + 42 : x + w - 74, ry + 13, 32);
+    });
+    ctx.textAlign = "center";
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.fillStyle = C.plum;
+    if (state.bestValue > 0 || board.rank) {
+      const you = t("lbYou", { n: state.bestValue }) + (board.rank ? "  ·  " + t("rankN", { n: board.rank }) : "");
+      fitFont(you, w - 80, 30, "900");
+      ctx.fillText(you, CW / 2, y + h - 100);
+    }
+    ctx.globalAlpha = 0.75 + Math.sin(state.time * 4) * 0.25;
+    ctx.fillStyle = C.woodDark;
+    ctx.font = uiFont(28, "800");
+    ctx.fillText(t("tapContinue"), CW / 2, y + h - 40);
+    ctx.globalAlpha = 1;
   }
 
   function drawSettings() {
@@ -2877,7 +3292,9 @@ function createGame(mode) {
       return;
     }
     state.loadProgress = 1;
-    seedMenuScene();
+    restored = restoreGame(saved.game);
+    if (restored) applyRestore(restored);
+    else seedMenuScene();
     later(250, () => { state.screen = "menu"; });
   })();
 
@@ -2987,6 +3404,13 @@ function createGame(mode) {
     closeStarUp,
     endRush,
     sell: trySell,
+    save: saveGame,
+    snapshot,
+    saved: () => saved,
+    collectCard,
+    board: openBoard,
+    away: queueAway,
+    guestNow: () => { state.guestDone = false; state.guestTimer = cfg.guestDelay; },
     step: (seconds) => { for (let s = 0; s < seconds; s += 0.1) update(0.1); }
   };
 

@@ -108,6 +108,26 @@ drag each one into a room they like, then tap the rent coins that pop out before
   A missed event never makes anyone move out (hearts stop at 1). Floor arrows show "!" when an event runs
   on another floor. Events pause in the room view, on Rent Day and behind panels.
 
+## Stage 8: saved progress, away rent, daily guest, streak, leaderboard
+- Save: `lib.saveUserGameState` keeps one merged object `{ language, muted, game, streak, guestDay }`. `game`
+  (`src/progress.js` `serializeGame`) holds floors/rooms (open, theme, furniture), tenants (type, budget, wish,
+  look, hearts, special), coins, stars, album, Rent Day count/best, best building value and the week clock.
+  It is written every 6 s after the tutorial, on buy / unlock / move-in / floor / Rent Day / card collect,
+  and when the tab is hidden or closed. A broken or old save starts a new game.
+- Returning players see their own building on the menu. PLAY then shows "While you were away": rent for the
+  time away (`awayCoins`, from `awayMin` 60 s, capped at `awayCap` 2 Rent Days, hearts count), one tap to
+  collect. The same card appears after the tab was hidden for a while.
+- Daily login streak card (after the away card, or after the tutorial for new players): days 1-7 pay
+  20 / 10 / 40 / 15 / 20 / 25 / 80 (big days 1, 3, 7), then the week repeats; a missed day restarts at 1.
+  The streak is stored when the card is collected.
+- Special guest: once per calendar day, `guestDelay` (20 s) into play, a rare guest with double budget and a
+  crown joins the queue (same guest for everyone that day, from the unlocked types). Stored as `guestDay`
+  when it moves in.
+- Leaderboard (`persistent_storage_config.leaderboard.sort_ascending: false`): every Rent Day sends the
+  building value (sum of rents of occupied rooms) with `lib.addPlayerScoreToLeaderboard`; the results card
+  shows the value and rank. The trophy button on the menu shows the top 10 (`getTopNEntriesFromLeaderboard`),
+  with "unavailable" when offline. Leaderboard errors never stop play.
+
 ## Controls
 - Mobile / mouse: drag tenants (holding over a floor arrow switches floor), tap coins, rooms and arrows;
   mouse wheel switches floor.
@@ -115,12 +135,13 @@ drag each one into a room they like, then tap the rent coins that pop out before
   Up / Down (PageUp / PageDown) switch floor, C collects all coins, Enter / Space starts from the menu.
 - F fixes the first complaint on the shown floor (or in the zoomed room). A opens the album; B / Enter builds
   the floor on a building site; Enter / Esc closes the rating card (S shares). O opens settings (1-5 pick a
-  language there), M toggles sound.
+  language there), M toggles sound. L opens the leaderboard on the menu; Enter / Space / Esc collects a
+  reward card.
 - Zoom view: 1-6 pick a slot; with an empty slot picked, 1-3 buy that shop card (Q / E switch tab); Delete / Backspace / S
   sells the picked item; Esc deselects, then closes the zoom.
 
 ## Files
 - `game.js` main loop, input, rendering. `src/logic.js` pure rules, `src/config.js` tunables
   (`game_config.json` → `cfg`), `src/i18n.js` languages (`game_config.json` → `strings`),
-  `src/sprites.js` pixel art.
+  `src/sprites.js` pixel art, `src/progress.js` save / away rent / streak / special guest / building value.
 - Tests: `node --test tests/*.test.mjs`.

@@ -39,6 +39,9 @@ export const PARAMS = {
   outageTime: { def: 15, min: 5, max: 40, step: 1, label: "Power cut lasts (s) before hearts drop" },
   boomTime: { def: 30, min: 5, max: 120, step: 5, label: "Trending boom lasts (s)" },
   boomBudget: { def: 0.4, min: 0, max: 2, step: 0.1, label: "Extra budget share during a boom" },
+  awayCap: { def: 2, min: 0, max: 7, step: 0.5, label: "Away rent cap (Rent Days)" },
+  awayMin: { def: 60, min: 0, max: 3600, step: 30, label: "Away rent after (s)" },
+  guestDelay: { def: 20, min: 0, max: 300, step: 5, label: "Special guest arrives after (s)" },
   noiseMult: { def: 2, min: 1, max: 5, step: 0.5, label: "Complaints faster next to a disliked neighbour" },
   moodGreen: { def: 4, min: 1, max: 5, step: 1, label: "Mood on perfect match" },
   moodYellow: { def: 3, min: 1, max: 5, step: 1, label: "Mood on plain match" }
