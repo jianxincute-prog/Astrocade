@@ -12,13 +12,13 @@ Español and Français.
 1. **Place tenants.** Tenants wait on the sidewalk with a wish (cozy, green, quiet, kitchen, music, pet,
    fun) and a budget. Drag one onto a room. The room glows green for a perfect match, yellow when they
    can afford it and red when it is too expensive.
-2. **Collect rent.** Every occupied room pops a rent coin every 12 s. Tap it for the full value. An untouched
-   coin collects itself for half after 8 s. Happier tenants (1-5 hearts) pay more.
+2. **Collect rent.** A room pops its first rent coin 3 s after a tenant moves in, then one every 8 s. Tap it for
+   the full value. An untouched coin collects itself for half after 8 s. Happier tenants (1-5 hearts) pay more.
 3. **Furnish rooms.** Tap a room to zoom in. It has 6 furniture slots, a shop of 15 items in 7 tag tabs, and a
    favourite item for every tenant type. Rent = base + appeal, and a room's wishes come from its furniture.
 4. **Keep everyone happy.** Fix leaks, lights and wifi, calm noisy neighbours, and keep rent under each
    tenant's limit. A tenant with 0 hearts moves out. Liked neighbours earn bonus hearts.
-5. **Rent Day.** Every 2 minutes, every tenant drops a pile of coins. You have 8 s to swipe them up. Combos,
+5. **Rent Day.** 50 s after the tutorial, then every 2 minutes, every tenant drops a pile of coins. You have 8 s to swipe them up. Combos,
    collecting everything and tips from 5-heart tenants raise the payout. A results card gives 1-3 stars.
 6. **Grow.** The building score unlocks a 1-5 star rating. Each star brings new tenant types (12 to collect in
    the album) and lets you build another floor, up to 5.

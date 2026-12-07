@@ -471,7 +471,8 @@ export function moveIn(tenant, room, cfg) {
   if (result !== "green" && result !== "yellow") return result;
   const mood = (result === "green" ? cfg.moodGreen : cfg.moodYellow) + (hasFavorite(tenant, room) ? 1 : 0);
   room.tenant = { ...tenant, mood: Math.min(MAX_MOOD, mood), complaint: null, complaintTimer: 0, moodTimer: 0 };
-  room.coinTimer = 0;
+  // the first rent coin comes soon after moving in (firstCoinAfter), then every coinEvery
+  room.coinTimer = cfg.firstCoinAfter >= 0 ? Math.max(0, cfg.coinEvery - cfg.firstCoinAfter) : 0;
   room.coin = null;
   return result;
 }

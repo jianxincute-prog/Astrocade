@@ -118,16 +118,22 @@ test("coins pop, pay full when tapped, half when left alone", () => {
   const room = startingRooms()[0];
   moveIn(firstTenant(), room, cfg);
   let event = null;
-  for (let i = 0; i < 121 && !event; i++) event = roomCoinStep(room, 0.1, cfg);
+  let steps = 0;
+  for (; steps < 400 && !event; steps++) event = roomCoinStep(room, 0.1, cfg);
   assert.equal(event.kind, "pop");
-  assert.equal(event.value, coinValue(10 * moodCoinFactor(room.tenant.mood), 0.25));
-  assert.equal(collectCoin(room), 3);
+  // the first coin comes firstCoinAfter seconds after moving in
+  assert.ok(Math.abs(steps * 0.1 - cfg.firstCoinAfter) < 0.15, "first coin at " + steps * 0.1);
+  assert.equal(event.value, coinValue(10 * moodCoinFactor(room.tenant.mood), cfg.coinShare));
+  assert.equal(collectCoin(room), event.value);
   assert.equal(collectCoin(room), 0);
-  for (let i = 0; i < 121; i++) roomCoinStep(room, 0.1, cfg);
+  // then one every coinEvery seconds
+  event = null;
+  for (steps = 0; steps < 400 && !event; steps++) event = roomCoinStep(room, 0.1, cfg);
+  assert.ok(Math.abs(steps * 0.1 - cfg.coinEvery) < 0.15, "next coin at " + steps * 0.1);
   let auto = null;
-  for (let i = 0; i < 90 && !auto; i++) auto = roomCoinStep(room, 0.1, cfg);
+  for (let i = 0; i < 400 && !auto; i++) auto = roomCoinStep(room, 0.1, cfg);
   assert.equal(auto.kind, "auto");
-  assert.equal(auto.value, autoCollectValue(3, 0.5));
+  assert.equal(auto.value, autoCollectValue(event.value, cfg.autoCollectRatio));
   assert.equal(room.coin, null);
 });
 

@@ -78,7 +78,7 @@ const HAIR = {
     "...khhHHHhhhk...",
     "..khHHhhhhhhdk..",
     "..khhhhdhhhhdk..",
-    "..khd.dh..h.hk..",
+    "..khd......dhk..",
     "..kh.........k.."
   ],
   bob: [
@@ -114,7 +114,7 @@ const HAIR = {
     "..khHHhhhhhhhk..",
     ".khhhhhhhhhhhdk.",
     "..khhhhhhdhhdk..",
-    "..khh.dh..hhhk..",
+    "..khh......hhk..",
     "..kh.........k.."
   ],
   long: [
@@ -177,11 +177,6 @@ const HEAD_GEAR = {
     "...z...zz...z...",
     "...z...z.z..z...",
     "....zzz..zzz...."
-  ],
-  grandma: [
-    "................", "................", "................", "................", "................", "................", "................", "................",
-    "....z..zz..z....",
-    ".....zz..zz....."
   ],
   baker: [
     "................",
@@ -248,10 +243,10 @@ const LOOKS = {
   student: { looks: [[0, "brown", "short"], [1, "black", "bun"], [2, "black", "spiky"]], shirt: "#4b7fd1", pants: "#4a4a6a", shoes: "#e0473f", x: "#f4c84a", y: "#f4c84a", z: "#ffffff" },
   chef: { looks: [[1, "black", "short"], [0, "ginger", "bob"], [2, "black", "short"]], shirt: "#fbf7ef", pants: "#3a3046", shoes: "#2b1d2e", x: "#e0473f", y: "#d8cdb8", z: "#ffffff" },
   musician: { looks: [[0, "plum", "long"], [2, "black", "spiky"], [1, "ginger", "short"]], shirt: "#8f6bc1", pants: "#2e3550", shoes: "#2b1d2e", x: "#e0473f", y: "#ffffff", z: "#f4c84a" },
-  bookworm: { looks: [[0, "blond", "bob"], [1, "brown", "short"], [2, "black", "long"]], shirt: "#4fae64", pants: "#6b4430", shoes: "#6b4430", x: "#ffffff", y: "#e0473f", z: "#5a3a5e" },
+  bookworm: { looks: [[0, "blond", "bob"], [1, "brown", "short"], [2, "black", "long"]], shirt: "#4fae64", pants: "#6b4430", shoes: "#6b4430", x: "#ffffff", y: "#e0473f", z: "#2f5f9e" },
   nurse: { looks: [[1, "black", "bun"], [0, "brown", "long"], [2, "black", "short"]], shirt: "#7cc6b4", pants: "#fbf7ef", shoes: "#fbf7ef", x: "#e0473f", y: "#ffffff", z: "#ffffff" },
   gamer: { looks: [[0, "teal", "spiky"], [2, "black", "bob"], [1, "blond", "short"]], shirt: "#e0473f", pants: "#3a3046", shoes: "#4b7fd1", x: "#3a3046", y: "#4b7fd1", z: "#ffffff" },
-  grandma: { looks: [[0, "grey", "bun"], [1, "grey", "bob"], [2, "grey", "bun"]], shirt: "#b48ac8", pants: "#7d5a92", shoes: "#6b4430", x: "#e6b33d", y: "#b8862a", z: "#7a5a8a" },
+  grandma: { looks: [[0, "grey", "bun"], [1, "grey", "bob"], [2, "grey", "bun"]], shirt: "#b48ac8", pants: "#7d5a92", shoes: "#6b4430", x: "#e6b33d", y: "#b8862a", z: "#c99a2e" },
   baker: { looks: [[0, "blond", "short"], [2, "black", "bob"], [1, "brown", "short"]], shirt: "#f08a6a", pants: "#5a4a6a", shoes: "#6b4430", x: "#e0473f", y: "#ffffff", z: "#fbf3e0" },
   painter: { looks: [[1, "plum", "bob"], [0, "ginger", "long"], [2, "black", "short"]], shirt: "#f3ead4", pants: "#4b6fa8", shoes: "#2b1d2e", x: "#e0473f", y: "#4b7fd1", z: "#f4c84a" },
   gardener: { looks: [[0, "brown", "long"], [1, "black", "short"], [2, "black", "bob"]], shirt: "#f4c84a", pants: "#4f8f4a", shoes: "#6b4430", x: "#e9cf8f", y: "#e0473f", z: "#4f8f4a" },
@@ -296,24 +291,34 @@ function tenantGrid(type, look, frame) {
     arm.forEach((row, i) => {
       for (let j = 0; j < 4; j++) if (row[j] !== ".") { grid[8 + i][j] = row[j]; grid[8 + i][15 - j] = row[j] === "U" ? "u" : row[j] === "u" ? "U" : row[j]; }
     });
-    grid[7][5] = "s"; grid[7][6] = "s"; grid[7][9] = "s"; grid[7][10] = "s";
-    grid[8][5] = "e"; grid[8][6] = "e"; grid[8][9] = "e"; grid[8][10] = "e";
-    grid[7][4] = "s"; grid[7][11] = "s";
-    grid[10][6] = "m"; grid[10][7] = "r"; grid[10][8] = "r"; grid[10][9] = "m";
-    grid[11][7] = "m"; grid[11][8] = "m";
-  }
-  if (frame === 4) {
-    grid[6][5] = "e"; grid[6][10] = "e";
-    grid[10][7] = "s"; grid[10][8] = "s";
-    grid[10][6] = "m"; grid[10][9] = "m"; grid[11][6] = "."; grid[10][7] = "m"; grid[10][8] = "m";
-    grid[11][5] = "k"; grid[11][10] = "k";
-    grid[9][11] = "q"; grid[10][11] = "q";
   }
   stamp(grid, HAIR[hairStyle] || HAIR.short);
+  face(grid, frame);
   if (HEAD_GEAR[type]) stamp(grid, HEAD_GEAR[type]);
   if (BODY_GEAR[type] && frame !== 3) stamp(grid, BODY_GEAR[type], 13);
   if (frame === 4) { grid[9][11] = "q"; grid[10][11] = "q"; }
   return grid;
+}
+
+// Eyes and mouth, drawn after the hair so a fringe never covers them (eyes: columns 5-6 and 9-10,
+// rows 7-8; mouth: rows 10-11). The face is symmetric around x = 7.5.
+const FACES = {
+  // 2x2 eyes with a shine on the top-right pixel, small closed mouth
+  idle: { 7: ".....ew..ew.....", 8: ".....ee..ee.....", 10: ".......mm......." },
+  // closed happy eyes ^ ^ and an open smile
+  happy: { 7: ".....e....e.....", 8: "....e.e..e.e....", 10: "......mmmm......", 11: ".......rr......." },
+  // eyes drooping outward, no shine, a frown (corners down)
+  sad: { 7: "......e..e......", 8: ".....ee..ee.....", 10: ".......mm.......", 11: "......m..m......" }
+};
+
+function face(grid, frame) {
+  const f = frame === 3 ? FACES.happy : frame === 4 ? FACES.sad : FACES.idle;
+  // clear the eye / mouth area back to skin first
+  for (const y of [7, 8]) for (const x of [5, 6, 9, 10]) grid[y][x] = "s";
+  for (let x = 5; x <= 10; x++) { grid[10][x] = "s"; grid[11][x] = "s"; }
+  for (const [y, row] of Object.entries(f)) {
+    for (let x = 0; x < row.length; x++) if (row[x] !== ".") grid[y][x] = row[x];
+  }
 }
 
 function drawTenant(ctx, type, look, frame) {

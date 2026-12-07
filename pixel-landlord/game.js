@@ -1227,6 +1227,7 @@ function createGame(mode) {
       state.arrival.timer = cfg.arrivalEvery * 0.6;
     } else {
       state.rooms = startingRooms(); // the menu showed a demo building
+      state.week = { timer: Math.max(0, cfg.rentDayEvery - cfg.firstRentDay), warned: false }; // first Rent Day comes sooner
       addTenantToQueue({ ...firstTenant() }, 120);
       state.dailyPending = true;
     }
