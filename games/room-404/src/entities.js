@@ -929,6 +929,37 @@ export function drawTypeIcon(kind, x, y, s, t) {
   else if (kind === 'charm') { rr(-18, -32, 36, 64, 4, '#ffe066', OUT, 3); c.strokeStyle = '#e03131'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -20); c.lineTo(0, 20); c.moveTo(-10, -8); c.lineTo(10, -8); c.moveTo(-10, 6); c.lineTo(10, 6); c.stroke(); }
   else if (kind === 'plank') { c.rotate(-0.4); rr(-36, -12, 72, 24, 5, '#c8875a', OUT, 3); ell(-26, 0, 3, 3, '#495057'); ell(26, 0, 3, 3, '#495057'); }
   else if (kind === 'battery') { icon('battery', 0, 0, 70); }
+  else if (kind === 'nightlight') {
+    // little mushroom night light with a moon
+    ell(0, -10, 34, 26, '#fff3bf', OUT, 3); ell(0, -10, 22, 16, '#ffe066');
+    rr(-12, 8, 24, 22, 6, '#ffd8a8', OUT, 3); rr(-26, 28, 52, 10, 5, '#b197fc', OUT, 3);
+    c.fillStyle = '#f08c00'; c.beginPath(); c.arc(4, -12, 10, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffe066'; c.beginPath(); c.arc(9, -15, 9, 0, Math.PI * 2); c.fill();
+  } else if (kind === 'toolbox') {
+    c.strokeStyle = OUT; c.lineWidth = 3; c.beginPath(); c.moveTo(-14, -14); c.lineTo(-14, -26); c.lineTo(14, -26); c.lineTo(14, -14); c.stroke();
+    rr(-36, -16, 72, 46, 8, '#ff6b6b', OUT, 3); rr(-36, -16, 72, 14, 6, '#e03131', OUT, 3);
+    rr(-8, -4, 16, 10, 3, '#ced4da', OUT, 2.5);
+    c.save(); c.translate(22, -30); c.rotate(0.7); rr(-4, -16, 8, 26, 3, '#adb5bd', OUT, 2.5); rr(-10, -20, 20, 9, 3, '#868e96', OUT, 2.5); c.restore();
+  } else if (kind === 'confetti') {
+    // party popper cone with confetti bits
+    c.beginPath(); c.moveTo(-26, 30); c.lineTo(6, -18); c.lineTo(22, -2); c.closePath();
+    c.fillStyle = '#da77f2'; c.fill(); c.strokeStyle = OUT; c.lineWidth = 3; c.stroke();
+    c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.moveTo(-14, 12); c.lineTo(4, 0); c.moveTo(-4, -4); c.lineTo(10, -10); c.stroke();
+    const bits = [[14, -30, '#ffd43b'], [28, -20, '#69db7c'], [30, -36, '#4dabf7'], [4, -38, '#ff6b6b'], [36, -8, '#ffd43b']];
+    for (const [bx, by, bc] of bits) { rr(bx - 4, by - 4, 8, 8, 2, bc, OUT, 1.5); }
+  } else if (kind === 'globe') {
+    rr(-28, 20, 56, 16, 6, '#c8875a', OUT, 3);
+    ell(0, -6, 30, 30, 'rgba(208,235,255,.85)', OUT, 3);
+    ell(0, 12, 22, 7, '#f8f9fa');
+    c.fillStyle = '#fff'; for (const [fx, fy] of [[-12, -16], [8, -22], [14, -4], [-4, -2], [-16, 2]]) { c.beginPath(); c.arc(fx, fy, 2.6, 0, Math.PI * 2); c.fill(); }
+    ell(-10, -18, 7, 4, 'rgba(255,255,255,.8)');
+  } else if (kind === 'superlight') {
+    c.rotate(-0.5);
+    rr(-12, -8, 24, 40, 6, '#495057', OUT, 3); rr(-18, -26, 36, 20, 6, '#ffd43b', OUT, 3);
+    ell(0, -26, 14, 6, '#fff9db');
+    c.rotate(0.5);
+    star(22, -26, 12, '#ffe066');
+  }
   else drawSupport({ type: kind, lvl: 1 }, 0, 0, t || 0);
   c.restore();
 }

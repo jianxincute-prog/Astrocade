@@ -29,6 +29,7 @@ export const DEFAULTS = {
   defenseUpgradeGrowth: 1.3,
   bossEvery: 5,
   dayEventChance: 0.45,
+  nightEventChance: 0.4,
   doubleBossChance: 0.00001,
 };
 
@@ -69,6 +70,7 @@ export function showParams(lib) {
         'Support build cost': p('supportBuildCost', 0, 300, 5),
         'Boss every N nights': p('bossEvery', 0, 10, 1),
         'Day event chance': p('dayEventChance', 0, 1, 0.05),
+        'Night event chance': p('nightEventChance', 0, 1, 0.05),
       },
     });
   } catch (e) { /* host without panel */ }

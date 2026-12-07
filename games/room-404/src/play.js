@@ -12,6 +12,8 @@ import {
   INTERN_MAX, INTERN_HIRE, internRate, internUpgradeCost, internSlotsOpen, INTERN_UNLOCK_RUNS, BOSS, bossHp,
   isBossKind, bossKindFor, SOCK_GROUP, BLOT_SPLIT, ELITE, BRIDE,
   nightBosses, rollDayEvent, DAY_EVENT, pizzaCoins, ITEM_TYPES,
+  itemUnlocked, itemsNewlyUnlocked, INSTANT_ITEMS, ITEM_FX, confettiDamage, ITEM_RUN_UNLOCK,
+  NIGHT_EVENT, rollNightEvent, ambushCount,
 } from './logic/rules.js';
 import { DEF_GEOM, ROOM_R, HALL_L, TURRET_POS, SUPPORT_POS, INTERN_POS, DESK_SPOT, BED_SPOT, IDLE_SPOT, SPAWN_Y } from './scene.js';
 import { persist } from './persist.js';
@@ -106,9 +108,14 @@ export function startNight(early) {
   r.kid.tx = IDLE_SPOT[0]; r.kid.ty = IDLE_SPOT[1];
   r.ev = null; r.evPlan = null;
   // one boss on a boss night; both only on a (0.001%) Unlucky Night
-  const bosses = nightBosses(r.day, CFG, rng);
+  const runs = S.save.runs;
+  const bosses = nightBosses(r.day, CFG, rng, runs);
   r.unlucky = bosses.length > 1;
-  r.queue = buildNightQueue(r.day, CFG, rng, r.ftue, { bosses, extra: r.omen ? DAY_EVENT.omenSpirits : 0 });
+  r.queue = buildNightQueue(r.day, CFG, rng, r.ftue, { bosses, runs, extra: r.omen ? DAY_EVENT.omenSpirits : 0 });
+  r.qTotal = r.queue.length;
+  // a nasty surprise partway through some nights
+  r.nevPlan = r.tut ? null : rollNightEvent(r.day, CFG, rng, r.ftue, bosses.length > 0);
+  r.nev = null; r.superT = 0;
   r.spawnT = 1.2; r.earned = 0; r.banishedNight = 0;
   if (r.tut) r.tutN = 'wait';
   playMusic('night'); SFX.night();
@@ -125,7 +132,7 @@ function endNight() {
   S.save.bestNights = Math.max(S.save.bestNights, r.day);
   S.save.run = { ...snapshot(r), day: r.day + 1, courage: CFG.courageMax };
   persist();
-  const bossKind = r.unlucky ? 'both' : bossKindFor(r.day, CFG);
+  const bossKind = r.unlucky ? 'both' : bossKindFor(r.day, CFG, S.save.runs);
   S.overlay = { type: 'dawn', night: r.day, banished: r.banishedNight, coins: r.earned, cards: r.newCards.splice(0), boss: !!bossKind, bossKind, unlucky: !!r.unlucky };
   SFX.dawn(); hap('success');
 }
@@ -152,7 +159,8 @@ function gameOver() {
   S.save.runs = Math.min(1e7, S.save.runs + 1);
   const internNew = internSlotsOpen(S.save.runs) > before;
   const turretNew = turretsNewlyUnlocked(S.save.runs - 1, S.save.runs);
-  S.overlay = { type: 'over', nights, score, newBest, rank: null, canRetry: !r.retryUsed && !!r.dawnSnap, cards: r.newCards.splice(0), internNew, turretNew };
+  const itemNew = itemsNewlyUnlocked(S.save.runs - 1, S.save.runs);
+  S.overlay = { type: 'over', nights, score, newBest, rank: null, canRetry: !r.retryUsed && !!r.dawnSnap, cards: r.newCards.splice(0), internNew, turretNew, itemNew };
   persist();
   SFX.over(); hap('error');
   playMusic('menu');
@@ -262,7 +270,8 @@ export function pickEvent() {
     floater(ev.x, ev.y - 60, '+' + g, '#ffd43b', 40);
     burst(ev.x, ev.y, '#ffd43b', 14, 220); SFX.coin();
   } else if (r.items.length < ITEM_MAX) {
-    const it = ITEM_TYPES[Math.floor(rng() * ITEM_TYPES.length)];
+    const pool = ITEM_TYPES.filter((k) => itemUnlocked(k, S.save.runs));
+    const it = pool[Math.floor(rng() * pool.length)];
     r.items.push(it);
     toast(t('evCatGift', { item: t('i_' + it) }), '#8ce99a');
     burst(ev.x, ev.y, '#ffc078', 12, 200); SFX.coin();
@@ -272,6 +281,35 @@ export function pickEvent() {
     burst(ev.x, ev.y, '#ffd43b', 12, 200); SFX.coin();
   }
   hap('success');
+}
+
+/* ---------------- random night events ---------------- */
+function nightEventTick(dt) {
+  const r = S.run;
+  r.superT = Math.max(0, (r.superT || 0) - dt);
+  if (r.globeFx) r.globeFx = Math.max(0, r.globeFx - dt);
+  if (r.confettiFx) { r.confettiFx.t -= dt; if (r.confettiFx.t <= 0) r.confettiFx = null; }
+  if (r.nevPlan && r.qTotal > 0 && (r.qTotal - r.queue.length) / r.qTotal >= r.nevPlan.at) {
+    const k = r.nevPlan.kind; r.nevPlan = null; startNightEvent(k);
+  }
+  if (r.nev) { r.nev.t -= dt; if (r.nev.t <= 0) r.nev = null; }
+}
+
+export function startNightEvent(kind) {
+  const r = S.run;
+  if (!r || r.phase !== 'night') return;
+  if (kind === 'ambush') {
+    const n = ambushCount(r.day);
+    for (let i = 0; i < n; i++) spawnSpirit('giggler', null, { dx: (i - (n - 1) / 2) * 50, dy: -i * 12 });
+    r.nev = { kind, t: 2, max: 2 };
+  } else if (kind === 'drain') {
+    r.battery = Math.min(r.battery, NIGHT_EVENT.drainTo);
+    r.nev = { kind, t: 2, max: 2 };
+  } else {
+    r.nev = { kind, t: NIGHT_EVENT.time, max: NIGHT_EVENT.time };
+  }
+  toast(t('nev_' + kind), '#ffa94d', 2.6);
+  SFX.night(); hap('warning'); S.shake = Math.max(S.shake, 0.25);
 }
 
 /* ---------------- day actions ---------------- */
@@ -423,6 +461,7 @@ export function repairAll() {
 
 export function buyItem(type) {
   const r = S.run;
+  if (!itemUnlocked(type, S.save.runs)) { toast(t('lockedRuns', { n: ITEM_RUN_UNLOCK[type], have: S.save.runs }), '#ff8787'); SFX.error(); return; }
   if (r.items.length >= ITEM_MAX) { toast(t('bagFull'), '#ff8787'); SFX.error(); return; }
   if (!pay(ITEM_PRICE[type])) return;
   r.items.push(type); SFX.coin(); hap('tap');
@@ -491,13 +530,15 @@ function flashSpirit(s) {
     r.flashed += 1;
     return;
   }
-  if (r.flashCd > 0 || r.battery < CFG.flash.cost) { if (r.battery < CFG.flash.cost) SFX.error(); return; }
-  r.flashCd = CFG.flash.cooldown;
-  r.battery -= CFG.flash.cost;
+  const sup = r.superT > 0;
+  const cost = sup ? 0 : CFG.flash.cost;
+  if (r.flashCd > 0 || r.battery < cost) { if (r.battery < cost) SFX.error(); return; }
+  r.flashCd = CFG.flash.cooldown * (sup ? ITEM_FX.superlight.cdMul : 1);
+  r.battery -= cost;
   r.flashed += 1;
-  r.flashFx = { x: s.x, y: s.y, t: 0.18 };
+  r.flashFx = { x: s.x, y: s.y, t: 0.18, sup };
   SFX.flash(); hap('tap');
-  damage(s, CFG.flash.damage, 'flash');
+  damage(s, CFG.flash.damage * (sup ? ITEM_FX.superlight.dmgMul : 1), 'flash');
 }
 
 export function useItem(idx, x, y) {
@@ -505,6 +546,48 @@ export function useItem(idx, x, y) {
   const type = r.items[idx];
   if (!type) return false;
   if (type === 'battery') { r.battery = 100; consume(idx); SFX.build(); return true; }
+  if (type === 'nightlight') {
+    r.courage = Math.min(CFG.courageMax, r.courage + ITEM_FX.nightlight.courage);
+    for (const s of r.spirits) if (s.inside && !s.dead) s.stun = Math.max(s.stun, ITEM_FX.nightlight.stun);
+    burst(BED_SPOT[0], BED_SPOT[1] - 40, '#fff3bf', 18, 200);
+    floater(BED_SPOT[0] + 60, BED_SPOT[1] - 90, '+' + ITEM_FX.nightlight.courage, '#ff8fab', 36);
+    consume(idx); SFX.perfect(); hap('success'); return true;
+  }
+  if (type === 'toolbox') {
+    for (const k of DEFENSES) {
+      const d = r.defs[k], g = DEF_GEOM[k];
+      d.hp = defenseMaxHp(k, d.lvl); d.broken = false; d.shield = Math.max(d.shield, ITEM_FX.toolbox.shield);
+      burst(HALL_L, (g.y0 + g.y1) / 2, '#69db7c', 12, 180);
+    }
+    consume(idx); SFX.repair(); hap('success'); return true;
+  }
+  if (type === 'globe') {
+    for (const s of r.spirits) {
+      if (s.dead || s.inside) continue;
+      s.stun = Math.max(s.stun, isBossKind(s.kind) ? ITEM_FX.globe.bossFreeze : ITEM_FX.globe.freeze);
+      if (s.song > 0) s.song = 0;
+      s.frozen = s.stun;
+    }
+    r.globeFx = 0.6;
+    consume(idx); SFX.chime(); hap('thud'); S.shake = 0.3; return true;
+  }
+  if (type === 'superlight') {
+    r.superT = ITEM_FX.superlight.time; r.battery = 100;
+    consume(idx); SFX.build(); hap('success'); return true;
+  }
+  if (type === 'confetti') {
+    if (x < HALL_L - 20 || y < 110 || y > 990) return false;
+    const fx = ITEM_FX.confetti, dmg = confettiDamage(r.day);
+    for (const s of r.spirits.slice()) {
+      if (s.dead || s.inside || s.glide > 0) continue;
+      if (Math.hypot(s.x - x, s.y - y) > fx.radius + s.r) continue;
+      if (s.armor) { s.armor = false; floater(s.x, s.y - s.r - 20, t('chainsBroken'), '#ffd43b', 24); }
+      damage(s, dmg * (isBossKind(s.kind) ? fx.bossMul : 1));
+    }
+    r.confettiFx = { x, y, t: 0.5 };
+    for (const col of ['#ff6b6b', '#ffd43b', '#69db7c', '#4dabf7', '#da77f2']) burst(x, y, col, 8, 260);
+    consume(idx); SFX.thump(); hap('thud'); S.shake = 0.35; return true;
+  }
   if (type === 'salt') {
     if (x < HALL_L || y < 110 || y > 990) return false;
     r.salt.push({ x, y, r: 95, t: 5 }); consume(idx); SFX.repair(); burst(x, y, '#fff', 14, 160); hap('thud');
@@ -566,6 +649,9 @@ function spawnSpirit(kind, at, opt) {
   if (kind === 'bride') {
     s.bt = { glide: BRIDE.glideEvery, song: BRIDE.songFirst }; s.song = 0; s.glide = 0;
     toast(t('bride'), '#ff8787'); SFX.bride(); hap('thud'); S.shake = 0.5;
+  }
+  if ((kind === 'sock' || kind === 'blot') && !small && !(S.save.col.kills && S.save.col.kills[kind]) && !(r.seenNew || (r.seenNew = {}))[kind]) {
+    r.seenNew[kind] = true; toast(t('newSpirit', { name: t('n_' + kind) }), '#ffd43b', 2.4);
   }
   if (kind === 'rattler') {
     s.armor = true;
@@ -640,7 +726,7 @@ function updateSpirits(dt) {
     // slow from salt zones
     for (const z of r.salt) if (!s.inside && Math.hypot(s.x - z.x, s.y - z.y) < z.r) s.slowNow = Math.max(s.slowNow, 0.5);
     s.slow = s.slowNow; s.slowNow = 0;
-    const v = s.stun > 0 ? 0 : s.speed * (1 - s.slow);
+    const v = s.stun > 0 ? 0 : s.speed * (1 - s.slow) * (r.nev && r.nev.kind === 'wind' && !s.inside ? NIGHT_EVENT.windSpeed : 1);
     if (s.kind === 'boss') bossTick(s, r.defs[s.target], DEF_GEOM[s.target], fridge, dt);
     else if (s.kind === 'bride') { brideTick(s, dt); if (s.glide > 0) continue; }
     const d = r.defs[s.target];
@@ -751,7 +837,8 @@ function priority(s) { return (s.state === 'attack' ? 2000 : 0) + s.y; }
 function updateTurrets(dt) {
   const r = S.run;
   const singing = r.spirits.some((s) => !s.dead && s.song > 0);
-  const fireMul = (1 + supportVal('radio')) * (singing ? BRIDE.songSlow : 1);
+  const dark = r.nev && r.nev.kind === 'blackout';
+  const fireMul = (1 + supportVal('radio')) * (singing ? BRIDE.songSlow : 1) * (dark ? NIGHT_EVENT.blackoutFire : 1);
   r.turrets.forEach((tu, i) => {
     if (!tu) return;
     const [x, y] = TURRET_POS[i];
@@ -951,6 +1038,7 @@ export function updateRun(dt) {
   } else if (r.phase === 'night') {
     r.spawnT -= dt;
     if (r.spawnT <= 0 && r.queue.length) { spawnSpirit(r.queue.shift()); r.spawnT = spawnInterval(r.day); }
+    nightEventTick(dt);
     r.flashCd = Math.max(0, r.flashCd - dt);
     r.battery = Math.min(100, r.battery + CFG.flash.recharge * dt);
     if (r.flashFx) { r.flashFx.t -= dt; if (r.flashFx.t <= 0) r.flashFx = null; }
@@ -965,7 +1053,7 @@ export function updateRun(dt) {
       if (lamp && !d.broken) d.hp = Math.min(defenseMaxHp(kk, d.lvl), d.hp + lamp * dt);
     }
     if (r.courage <= 0) { r.courage = 0; gameOver(); return; }
-    if (!r.queue.length && !r.spirits.length && !r.tut) { r.flashFx = null; r.phase = 'sunrise'; r.sunriseT = 2; r.projectiles.length = 0; r.pulses.length = 0; r.zaps.length = 0; r.pillows.length = 0; }
+    if (!r.queue.length && !r.spirits.length && !r.tut) { r.flashFx = null; r.nev = null; r.nevPlan = null; r.superT = 0; r.phase = 'sunrise'; r.sunriseT = 2; r.projectiles.length = 0; r.pulses.length = 0; r.zaps.length = 0; r.pillows.length = 0; }
   } else if (r.phase === 'sunrise') {
     r.sunriseT -= dt;
     if (r.sunriseT <= 0) endNight();

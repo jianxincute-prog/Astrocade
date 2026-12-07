@@ -42,6 +42,19 @@ a long open hallway on the right, with the door, window and a weak wall between 
   3.5 s every 9 s (turrets do nothing, the flashlight does x3), smashes its target for 22 every 4 s. Once inside it
   drains Courage 4x from the moment it enters and needs 10 taps. Sim (8 runs each, with all spirits): slow tappers lose on night 5,
   fast casual tappers often fall to the Bride (10) or the Warden (15), fast skilled players mostly reach 17+.
+- **Run-gated content:** the first run has only the original spirits and the Warden on every boss night. From run 2
+  (1 finished run) Sockling, Ink Blot, Chain Rattler and Crimson Bride join, each from its own night (2, 3, 6, 10),
+  with a "New spirit" toast the first time; the Unlucky Night also needs the Bride unlocked.
+- **Five run-unlocked items (shop page 2):** Night Light (run 2, 60: +40 courage, freezes spirits in the room 2 s),
+  Toolbox (run 3, 70: every defense to full + 4 s shield), Confetti Popper (run 4, 55: hallway blast 150 px for
+  30 + 8 x night, bosses take half, snaps Rattler chains), Snow Globe (run 5, 80: freezes the hallway 4 s, bosses 2 s,
+  stops the Bride's song), Super Flashlight (run 5, 55: 10 s of free flashes at half cooldown and x3 damage).
+  Sim (8 runs, run-5 save, bot buys Globe/Toolbox/Night Light): casual 1.6 taps/s goes from 7/8 dying on night 5 to
+  4/8; skilled 1.6 taps/s from 1/8 to 7/8 reaching night 15+.
+- **Random night events (`cfg.nightEventChance` 0.4, from night 3, not on boss nights):** hit when 35-70% of the
+  night's queue has spawned. Blackout (turrets fire at half rate 8 s, room dims), Cold wind (hallway spirits x1.5 speed
+  8 s), Ambush (3 + night/8 Grinning Masks at once), Battery drain (flashlight to 20%), Thick fog (hallway hidden 8 s).
+  Timer chips stack at the bottom of the hallway.
 - **One boss per boss night:** the queue holds exactly one boss (Warden or Bride, alternating). Only on an
   **Unlucky Night** (`cfg.doubleBossChance`, default 0.00001 = 0.001%, rolled when a boss night starts) do both
   come: the night's own boss at 60% of the queue, the other at 85%. Red warning toast, special dawn title and share

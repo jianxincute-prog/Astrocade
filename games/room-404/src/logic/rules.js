@@ -10,7 +10,23 @@ export function turretsNewlyUnlocked(before, after) {
 }
 export const SUPPORT_TYPES = ['fridge', 'cat', 'radio', 'lamp', 'circle'];
 export const DEFENSES = ['window', 'wall', 'door'];
-export const ITEM_TYPES = ['salt', 'charm', 'plank', 'battery'];
+export const ITEM_TYPES = ['salt', 'charm', 'plank', 'battery', 'nightlight', 'toolbox', 'confetti', 'globe', 'superlight'];
+/** Finished runs needed before an item is sold (run 2, 3, 4 and 5). */
+export const ITEM_RUN_UNLOCK = { nightlight: 1, toolbox: 2, confetti: 3, globe: 4, superlight: 4 };
+export function itemUnlocked(type, runs) { return runs >= (ITEM_RUN_UNLOCK[type] || 0); }
+export function itemsNewlyUnlocked(before, after) {
+  return Object.keys(ITEM_RUN_UNLOCK).filter((k) => before < ITEM_RUN_UNLOCK[k] && after >= ITEM_RUN_UNLOCK[k]);
+}
+/** Items used the moment they are tapped (no spot to pick). */
+export const INSTANT_ITEMS = ['battery', 'nightlight', 'toolbox', 'globe', 'superlight'];
+export const ITEM_FX = {
+  nightlight: { courage: 40, stun: 2 },       // courage back, spirits in the room freeze
+  toolbox: { shield: 4 },                     // every defense to full HP, then shielded
+  confetti: { radius: 150, base: 30, perNight: 8, bossMul: 0.5 }, // hallway blast, snaps chains
+  globe: { freeze: 4, bossFreeze: 2 },        // all spirits in the hallway freeze
+  superlight: { time: 10, dmgMul: 3, cdMul: 0.5 }, // flashlight costs nothing, hits x3
+};
+export function confettiDamage(night) { return ITEM_FX.confetti.base + ITEM_FX.confetti.perNight * night; }
 
 export const TURRET_MAX = 10;
 export const SUPPORT_MAX = 5;
@@ -34,20 +50,23 @@ export const SPIRITS = {
   rattler: { hp: 130, speed: 30,  dps: 12, coins: 25,  from: 6, r: 40, elite: true },
   bride:   { hp: 380, speed: 28,  dps: 18, coins: 120, from: 10, r: 54 },
 };
+/** The newer spirits stay away on the very first run; from run 2 they join one by one (by night). */
+export const SPIRIT_RUN_UNLOCK = { sock: 1, blot: 1, rattler: 1, bride: 1 };
+export function spiritUnlocked(kind, runs) { return (runs || 0) >= (SPIRIT_RUN_UNLOCK[kind] || 0); }
 export const isBossKind = (k) => k === 'boss' || k === 'bride';
 /** Boss of a night, or null: the Warden on nights 5, 15, 25…, the Crimson Bride on 10, 20, 30… */
-export function bossKindFor(night, cfg) {
+export function bossKindFor(night, cfg, runs = 99) {
   if (!(cfg.bossEvery > 0) || night % cfg.bossEvery !== 0) return null;
-  return (night / cfg.bossEvery) % 2 === 0 ? 'bride' : 'boss';
+  return (night / cfg.bossEvery) % 2 === 0 && spiritUnlocked('bride', runs) ? 'bride' : 'boss';
 }
 /**
  * Bosses of a night. A boss night has exactly one boss; on a vanishingly rare "Unlucky Night"
  * (cfg.doubleBossChance, default 0.001%) both bosses come together, the night's own boss first.
  */
-export function nightBosses(night, cfg, rng) {
-  const bk = bossKindFor(night, cfg);
+export function nightBosses(night, cfg, rng, runs = 99) {
+  const bk = bossKindFor(night, cfg, runs);
   if (!bk) return [];
-  const p = cfg.doubleBossChance > 0 ? cfg.doubleBossChance : 0;
+  const p = cfg.doubleBossChance > 0 && spiritUnlocked('bride', runs) ? cfg.doubleBossChance : 0;
   if (p > 0 && rng() < p) return [bk, bk === 'boss' ? 'bride' : 'boss'];
   return [bk];
 }
@@ -74,6 +93,23 @@ export function rollDayEvent(day, cfg, rng, ftue) {
   return { kind, at };
 }
 
+/* ---------------- random night events (a little nasty) ---------------- */
+export const NIGHT_EVENTS = ['blackout', 'wind', 'ambush', 'drain', 'fog'];
+export const NIGHT_EVENT = {
+  fromNight: 3, atMin: 0.35, atMax: 0.7, time: 8,
+  blackoutFire: 0.5, windSpeed: 1.5, ambushBase: 3, drainTo: 20,
+};
+export function ambushCount(night) { return NIGHT_EVENT.ambushBase + Math.floor(night / 8); }
+/** Rolls the night's event: null, or { kind, at } with `at` the share of the queue spawned before it hits. */
+export function rollNightEvent(night, cfg, rng, ftue, bossNight) {
+  if (ftue && night === 1) return null;
+  if (night < NIGHT_EVENT.fromNight || bossNight) return null;
+  const chance = cfg.nightEventChance >= 0 ? cfg.nightEventChance : 0.4;
+  if (!(rng() < chance)) return null;
+  const kind = NIGHT_EVENTS[Math.min(NIGHT_EVENTS.length - 1, Math.floor(rng() * NIGHT_EVENTS.length))];
+  return { kind, at: NIGHT_EVENT.atMin + rng() * (NIGHT_EVENT.atMax - NIGHT_EVENT.atMin) };
+}
+
 /** Sockling queue entries spawn as a little group. */
 export const SOCK_GROUP = 3;
 /** Ink Blots split into this many small blots when banished (small ones do not split). */
@@ -81,7 +117,7 @@ export const BLOT_SPLIT = 2;
 /** Chain Rattler (elite): chained armor cuts turret damage until the flashlight breaks it. */
 export const ELITE = { armorCut: 0.5 };
 /** Elite Rattlers in a night's queue. */
-export function eliteCount(night) { return night >= 16 ? 2 : night >= 6 ? 1 : 0; }
+export function eliteCount(night, runs = 99) { if (!spiritUnlocked('rattler', runs)) return 0; return night >= 16 ? 2 : night >= 6 ? 1 : 0; }
 // Crimson Bride: glides to another defense every few seconds, and sings a lullaby that slows the
 // turrets; a flashlight hit during the song breaks it and stuns her. Inside she needs many taps.
 export const BRIDE = {
@@ -175,6 +211,8 @@ export const SUPPORT_UNLOCK = [2, 4, 6];
 /** Builds the ordered list of spirit kinds for a night. rng() returns [0,1). */
 export function buildNightQueue(night, cfg, rng, ftue, opt) {
   const o = opt || {};
+  const runs = o.runs == null ? 99 : o.runs;
+  const ok = (k) => spiritUnlocked(k, runs);
   const n = Math.round(spiritCount(night, cfg, ftue) * (1 + (o.extra || 0)));
   const q = [];
   for (let i = 0; i < n; i++) {
@@ -183,18 +221,18 @@ export function buildNightQueue(night, cfg, rng, ftue, opt) {
     if (night >= 5 && r < 0.16) k = 'giggler';
     else if (night >= 4 && r < 0.3) k = 'bat';
     else if (night >= 3 && r < 0.48) k = 'sheet';
-    else if (night >= 3 && r < 0.62) k = 'blot';
-    else if (night >= 2 && r < 0.74) k = 'sock';
+    else if (night >= 3 && r < 0.62) k = ok('blot') ? 'blot' : 'wisp';
+    else if (night >= 2 && r < 0.74) k = ok('sock') ? 'sock' : 'wisp';
     // the first spirits of a night are always gentle wisps
     if (i < 2) k = 'wisp';
     q.push(k);
   }
   if (!(ftue && night === 1)) {
-    const ne = eliteCount(night);
+    const ne = eliteCount(night, runs);
     for (let e = 0; e < ne; e++) q.splice(Math.floor(q.length * (0.35 + 0.4 * e)), 0, 'rattler');
   }
   // exactly one boss on a boss night (two only when the caller rolled an Unlucky Night)
-  const bosses = (o.bosses || (bossKindFor(night, cfg) ? [bossKindFor(night, cfg)] : [])).slice(0, 2);
+  const bosses = (o.bosses || (bossKindFor(night, cfg, runs) ? [bossKindFor(night, cfg, runs)] : [])).slice(0, 2);
   const len = q.length;
   bosses.forEach((bk, i) => q.splice(Math.min(q.length, Math.floor(len * BOSS_AT[i]) + i), 0, bk));
   return q;
@@ -227,7 +265,7 @@ export function workPay(grade, combo, cfg, catBonus = 0) {
 
 export function runScore(nights, banished) { return nights * 1000 + banished; }
 
-export const ITEM_PRICE = { salt: 30, charm: 40, plank: 25, battery: 15 };
+export const ITEM_PRICE = { salt: 30, charm: 40, plank: 25, battery: 15, nightlight: 60, toolbox: 70, confetti: 55, globe: 80, superlight: 55 };
 export const ITEM_MAX = 3;
 
 /** Repair cost for missing HP during the day: 1 coin per 2 HP, rounded up. */

@@ -14,7 +14,7 @@ import {
   INTERN_MAX, INTERN_HIRE, INTERN_UNLOCK_RUNS, internRate, internUpgradeCost, internSlotsOpen,
 } from './logic/rules.js';
 import { LANGS, LANG_NAMES } from './logic/lang.js';
-import { SPIRITS } from './logic/rules.js';
+import { SPIRITS, ITEM_RUN_UNLOCK, itemUnlocked, INSTANT_ITEMS, ITEM_FX } from './logic/rules.js';
 import { CARDS, CARD_COUNT, CARD_BY_ID, SKINS, SPIRIT_KINDS, BONUS_PER_TIER, isUnlocked, have, ownedCount, skinUnlocked } from './logic/cards.js';
 import { SFX } from './audio.js';
 import * as P from './play.js';
@@ -251,6 +251,7 @@ export function drawGame(dt) {
     rg.addColorStop(0, 'rgba(255,255,220,.9)'); rg.addColorStop(1, 'rgba(255,255,220,0)');
     c.fillStyle = rg; c.fillRect(r.flashFx.x - 70, r.flashFx.y - 70, 140, 140); c.restore();
   }
+  drawNightFx(r, tt);
   // sunrise glow
   if (r.phase === 'sunrise') { c.fillStyle = `rgba(255,200,120,${0.25 * Math.sin(Math.PI * (1 - r.sunriseT / 2))})`; c.fillRect(0, PLAY_TOP, W, PLAY_BOT - PLAY_TOP); }
   drawParticles(dt);
@@ -263,6 +264,59 @@ export function drawGame(dt) {
   drawTutorial();
   drawFloaters(dt);
   drawToasts(dt);
+}
+
+/** Night event overlays and item effects. Steady fades only (no flashing). */
+function drawNightFx(r, tt) {
+  const c = G.ctx;
+  for (const s of r.spirits) {
+    if (!s.frozen) continue;
+    if (s.stun <= 0 || s.dead) { s.frozen = 0; continue; }
+    c.save(); c.globalAlpha = 0.55; ell(s.x, s.y, s.r * 1.15, s.r * 1.15, 'rgba(208,235,255,.55)', '#a5d8ff', 4); c.restore();
+    star(s.x + s.r * 0.6, s.y - s.r * 0.7, 7, '#e7f5ff');
+  }
+  if (r.confettiFx) {
+    const k = 1 - r.confettiFx.t / 0.5;
+    c.save(); c.globalAlpha = 1 - k; ell(r.confettiFx.x, r.confettiFx.y, ITEM_FX.confetti.radius * (0.4 + 0.6 * k), ITEM_FX.confetti.radius * (0.3 + 0.45 * k), null, '#ffd43b', 8); c.restore();
+  }
+  if (r.globeFx) { c.save(); c.globalAlpha = r.globeFx * 0.5; c.fillStyle = '#d0ebff'; c.fillRect(HALL_L, PLAY_TOP, W - HALL_L, PLAY_BOT - PLAY_TOP); c.restore(); }
+  const ev = r.nev;
+  if (!ev || r.phase !== 'night') return;
+  const a = Math.min(1, (ev.max - ev.t) * 2, ev.t * 2);
+  if (ev.kind === 'blackout') {
+    c.save(); c.globalAlpha = 0.42 * a; c.fillStyle = '#0b0820'; c.fillRect(0, PLAY_TOP, W, PLAY_BOT - PLAY_TOP); c.restore();
+  } else if (ev.kind === 'fog') {
+    c.save(); c.globalAlpha = 0.62 * a;
+    c.fillStyle = 'rgba(206,212,232,.75)'; c.fillRect(HALL_L, PLAY_TOP, W - HALL_L, PLAY_BOT - PLAY_TOP);
+    for (let i = 0; i < 7; i++) {
+      const fy = PLAY_TOP + 60 + i * 125, fx = HALL_L + 160 + Math.sin(tt * 0.6 + i * 1.7) * 90;
+      ell(fx, fy, 170, 70, 'rgba(241,243,245,.8)');
+    }
+    c.restore();
+  } else if (ev.kind === 'wind') {
+    c.save(); c.globalAlpha = 0.5 * a; c.strokeStyle = '#e7f5ff'; c.lineWidth = 4; c.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const wy = PLAY_TOP + ((i * 113 + tt * 420) % (PLAY_BOT - PLAY_TOP)), wx = HALL_L + 30 + (i * 71) % 260;
+      c.beginPath(); c.moveTo(wx, wy - 40); c.lineTo(wx + 8, wy + 20); c.stroke();
+    }
+    c.restore();
+  }
+}
+
+/** Small timer chips stacked at the bottom of the hallway. */
+function hallChips(r) {
+  const chips = [];
+  if (r.omen && r.phase !== 'over') chips.push(['ghost', '+25% x1.5', '#d0bfff', null]);
+  if (r.phase === 'night' && r.nev && r.nev.max > 3) chips.push([r.nev.kind === 'blackout' ? 'moon' : 'ghost', t('nevChip_' + r.nev.kind), '#ffa94d', r.nev.t]);
+  if (r.phase === 'night' && r.superT > 0) chips.push(['battery', 'x3', '#ffe066', r.superT]);
+  chips.forEach(([ic, label, col, tm], i) => {
+    const ox = MX(500, 198), oy = 930 - i * 56;
+    panelBg(ox, oy, 198, 50, 22, 0.75);
+    icon(ic, ox + (G.rtl ? 198 - 30 : 30), oy + 25, 32, col);
+    const rtl = G.rtl; G.rtl = false;
+    otxt(label + (tm != null ? ' ' + Math.ceil(tm) + 's' : ''), ox + (rtl ? 198 - 112 : 112), oy + 26, 22, col, 'center', 140);
+    G.rtl = rtl;
+  });
 }
 
 /** Pizza box or stray cat on the floor: tap before the ring runs out. */
@@ -350,15 +404,7 @@ function drawHUD() {
     otxt(String(P.remainingSpirits()), x + (G.rtl ? 150 - 100 : 100), 56, 36, '#e3fafc', 'center');
   }
   iconBtn('pause', MX(612, 96), 8, 'pause', () => openPause());
-  // the omen lasts for the rest of the day and tonight
-  if (r.omen && r.phase !== 'over') {
-    const ox = MX(530, 168), oy = 930;
-    panelBg(ox, oy, 168, 50, 22, 0.7);
-    icon('ghost', ox + (G.rtl ? 168 - 30 : 30), oy + 25, 34, '#d0bfff');
-    const rtl = G.rtl; G.rtl = false; // numbers read left to right in every language
-    otxt('+25% x1.5', ox + (rtl ? 168 - 102 : 102), oy + 26, 22, '#d0bfff', 'center', 120);
-    G.rtl = rtl;
-  }
+  hallChips(r);
 }
 
 export function openPause() {
@@ -431,7 +477,7 @@ function drawNightBar() {
 export function selectItem(i) {
   const r = S.run;
   if (!r || r.phase !== 'night' || !r.items[i]) return;
-  if (r.items[i] === 'battery') { P.useItem(i, 0, 0); return; }
+  if (INSTANT_ITEMS.includes(r.items[i])) { P.useItem(i, 0, 0); return; }
   r.selItem = r.selItem === i ? null : i;
 }
 
@@ -497,8 +543,17 @@ function drawPanel() {
   } else if (pn.kind === 'def') {
     drawDefPanel(pn.key, title);
   } else if (pn.kind === 'shop') {
-    title(t('shop') + '  ' + r.items.length + '/' + ITEM_MAX);
-    ITEM_TYPES.forEach((ty, j) => row(j, ty, t('i_' + ty), t('id_' + ty), ITEM_PRICE[ty], () => P.buyItem(ty), r.coins < ITEM_PRICE[ty] || r.items.length >= ITEM_MAX));
+    // two pages: the four basics, then the five run-unlocked items
+    const page = pn.page || 0, pages = [ITEM_TYPES.slice(0, 4), ITEM_TYPES.slice(4)];
+    otxt(t('shop') + '  ' + r.items.length + '/' + ITEM_MAX, MX(300), PANEL_Y + 43, 34, '#fff', 'center', 260);
+    const fresh = pages[1].some((k) => itemUnlocked(k, S.save.runs));
+    iconBtn('shopPage', MX(452, 80), PANEL_Y + 2, 'play', () => { pn.page = page ? 0 : 1; }, { size: 80, flip: page === 1 ? !G.rtl : G.rtl, cols: ['#ffd43b', '#f08c00'], badge: page === 0 && fresh ? '+' : null });
+    otxt((page + 1) + '/2', MX(572), PANEL_Y + 43, 28, '#fff', 'center', 60);
+    pages[page].forEach((ty, j) => {
+      const open = itemUnlocked(ty, S.save.runs);
+      const desc = open ? t('id_' + ty) : t('lockedRuns', { n: ITEM_RUN_UNLOCK[ty], have: Math.min(S.save.runs, ITEM_RUN_UNLOCK[ty]) });
+      row(j, ty, t('i_' + ty), desc, ITEM_PRICE[ty], () => P.buyItem(ty), r.coins < ITEM_PRICE[ty] || r.items.length >= ITEM_MAX, ROW_H, !open);
+    });
   }
 }
 
@@ -840,8 +895,9 @@ function drawOver(o) {
   const slots = internSlotsOpen(S.save.runs);
   const ni = o.internNew || slots < INTERN_UNLOCK_RUNS.length ? 44 : 0;
   const tn = o.turretNew && o.turretNew.length ? o.turretNew : null;
-  const nextT = Object.keys(TURRET_RUN_UNLOCK).map((k) => TURRET_RUN_UNLOCK[k]).filter((n) => n > S.save.runs).sort((a, b) => a - b)[0];
-  const nt = tn || nextT ? 44 : 0;
+  const inew = o.itemNew && o.itemNew.length ? o.itemNew : null;
+  const nextT = [...Object.values(TURRET_RUN_UNLOCK), ...Object.values(ITEM_RUN_UNLOCK)].filter((n) => n > S.save.runs).sort((a, b) => a - b)[0];
+  const nt = (tn || inew || nextT ? 44 : 0) + (tn && inew ? 40 : 0);
   const nc = (o.cards && o.cards.length ? 44 : 0) + ni + nt;
   const x = 70, y = 220 - nc / 2, w = 580, h = (o.canRetry ? 880 : 760) + nc;
   card(x, y, w, h, '', ['#ff8787', '#e03131']);
@@ -861,8 +917,10 @@ function drawOver(o) {
   if (o.cards && o.cards.length) { icon('cards', W / 2 - 150, y + 500, 34); txt(t('newCards', { n: o.cards.length }), W / 2 + 20, y + 500, 28, '#7048e8', 'center', 300); }
   if (nt) {
     const ty = y + 500 + nc - ni - nt;
-    if (tn) otxt(t('turretNew', { name: tn.map((k) => t('t_' + k)).join(', ') }), W / 2, ty, 28, '#e8590c', 'center', w - 80);
-    else txt(t('turretProgress', { have: S.save.runs, n: nextT }), W / 2, ty, 24, '#6c5f8f', 'center', w - 80, '600');
+    let ly = ty;
+    if (tn) { otxt(t('turretNew', { name: tn.map((k) => t('t_' + k)).join(', ') }), W / 2, ly, 28, '#e8590c', 'center', w - 80); ly += 40; }
+    if (inew) otxt(t('itemNew', { name: inew.map((k) => t('i_' + k)).join(', ') }), W / 2, ly, 28, '#2b8a3e', 'center', w - 80);
+    if (!tn && !inew) txt(t('unlockProgress', { have: S.save.runs, n: nextT }), W / 2, ty, 24, '#6c5f8f', 'center', w - 80, '600');
   }
   if (ni) {
     const iy = y + 500 + nc - ni;
