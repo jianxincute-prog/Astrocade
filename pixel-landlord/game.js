@@ -19,6 +19,8 @@ import {
   TENANT_TYPES, buildingScore, starsFor, starProgress, floorCost, buildFloor, floorsOf, MAX_FLOORS,
   eventStep, pickEvent, eventDuration, eventHeartLoss, parcelCoins, birthdayGift
 } from "./src/logic.js";
+import { QUALITY, probeQuality, adaptQuality, nextQualitySetting, validSetting, pushCapped, canFlash, medianFrame } from "./src/quality.js";
+import { makeMusic } from "./src/music.js";
 import { serializeGame, restoreGame, awayCoins, streakAfter, streakReward, specialGuest, buildingValue, dayKey, STREAK_REWARDS } from "./src/progress.js";
 import {
   PALETTE as C, ROOM_W, ROOM_H, BACK_WALL, TENANT_W, TENANT_H, FURN_SIZE, FURN_MAX_W, FURN_MAX_H, makeCanvas, buildSprites,
@@ -175,8 +177,69 @@ function createGame(mode) {
     guestDone: true, // today's special guest has been sent (or already moved in)
     guestTimer: 0,
     lb: null, // { value, rank } from the last Rent Day
-    board: null // leaderboard panel: { status: "loading" | "ok" | "off", entries, rank, age }
+    board: null, // leaderboard panel: { status: "loading" | "ok" | "off", entries, rank, age }
+    musicOn: true,
+    flyers: [], // coins flying to the HUD counter: { sx, sy, t, dur, frame }
+    squash: null, // { i, t, k }: a tapped room squashes and springs back
+    press: null, // last pointer press { x, y, t } (canvas pixels): pressed buttons shrink briefly
+    flash: null // { color, a, life, max }: screen-safe flash (limited to 3 per second)
   };
+  // ---- graphics quality (stage 9) ----
+  let qualitySetting = "auto"; // auto | low | mid | high, saved with the progress
+  let qualityLevel = "mid"; // level in use
+  const Q = () => QUALITY[qualityLevel];
+  const probe = { samples: [], done: false };
+  const perfWindow = { frames: 0, time: 0 };
+  let lastFlashAt = -9;
+  function applyQuality() {
+    const scale = Q().scale;
+    const w = Math.round(CW * scale);
+    const h = Math.round(CH * scale);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    while (state.puffs.length > Q().particles) state.puffs.shift();
+  }
+  function setQualityLevel(level) {
+    if (!QUALITY[level] || level === qualityLevel) return;
+    qualityLevel = level;
+    applyQuality();
+  }
+  // Frame-time probe on the menu (Auto only), then a 5 s FPS window during play that can step down.
+  function sampleFrame(ms) {
+    if (qualitySetting !== "auto" || state.screen === "loading" || document.hidden) return;
+    if (!probe.done) {
+      probe.samples.push(ms);
+      if (probe.samples.length >= 45) {
+        probe.done = true;
+        const nav = window.navigator || {};
+        setQualityLevel(probeQuality(medianFrame(probe.samples), { cores: nav.hardwareConcurrency, memory: nav.deviceMemory }));
+      }
+      return;
+    }
+    if (state.screen !== "play" || ms > 500) return;
+    perfWindow.frames += 1;
+    perfWindow.time += ms / 1000;
+    if (perfWindow.time >= 5) {
+      setQualityLevel(adaptQuality(qualityLevel, perfWindow.frames / perfWindow.time));
+      perfWindow.frames = 0;
+      perfWindow.time = 0;
+    }
+  }
+  function cycleQuality() {
+    qualitySetting = nextQualitySetting(qualitySetting);
+    if (qualitySetting === "auto") {
+      probe.samples = [];
+      probe.done = false;
+    } else {
+      probe.done = true;
+      setQualityLevel(qualitySetting);
+    }
+    persist({ quality: qualitySetting });
+    sfx.pick();
+    haptic("tap");
+  }
   // Settings and progress saved with lib.saveUserGameState (merged, so stage 8 can add more keys).
   let saved = {};
   function persist(patch) {
@@ -198,6 +261,8 @@ function createGame(mode) {
   const roomCanvases = [];
   const roomCanvas = (i) => roomCanvases[i] || (roomCanvases[i] = makeCanvas(ROOM_W, ROOM_H));
   let silhouettes = {};
+  let backdrop = null; // cached static building / street layer
+  let miniCoin = null; // 6x6 coin for small price plates
   let sprites = null;
   let logo = null;
 
@@ -209,15 +274,40 @@ function createGame(mode) {
   }
 
   let audio = null;
-  function blip(freq, dur = 0.08, type = "square", vol = 0.05) {
-    if (state.muted) return;
+  let music = null;
+  // The audio context starts on the first tap or key (browsers block sound before a user gesture).
+  function ensureAudio() {
     try {
       if (!audio) {
         const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
+        if (!Ctx) return null;
         audio = new Ctx();
+        music = makeMusic(audio, audio.destination);
       }
-      if (audio.state === "suspended") audio.resume();
+      if (audio.state === "suspended" && !document.hidden) audio.resume().catch(() => {});
+    } catch (error) { return null; }
+    return audio;
+  }
+  const wantMusic = () => !isEdit && !state.muted && state.musicOn && state.screen !== "loading" && !document.hidden;
+  function updateMusic() {
+    if (!music) return;
+    try {
+      music.play(wantMusic());
+      music.setFast(!!state.rush);
+      music.tick();
+    } catch (error) { /* music is optional */ }
+  }
+  function toggleMusic() {
+    state.musicOn = !state.musicOn;
+    persist({ music: state.musicOn });
+    ensureAudio();
+    sfx.pick();
+    haptic("tap");
+  }
+  function blip(freq, dur = 0.08, type = "square", vol = 0.05) {
+    if (state.muted) return;
+    try {
+      if (!ensureAudio()) return;
       const osc = audio.createOscillator();
       const gain = audio.createGain();
       osc.type = type;
@@ -237,6 +327,7 @@ function createGame(mode) {
     no: () => blip(160, 0.16, "sawtooth", 0.04),
     coin: () => { blip(988, 0.05, "square", 0.04); later(50, () => blip(1319, 0.09, "square", 0.04)); },
     pop: () => blip(740, 0.04, "triangle", 0.05),
+    tick: () => blip(1568, 0.03, "square", 0.02),
     swoosh: () => blip(420, 0.08, "triangle", 0.05),
     unlock: () => { blip(523, 0.08); later(80, () => blip(659, 0.08)); later(160, () => blip(784, 0.14)); },
     complain: () => { blip(330, 0.08, "triangle", 0.05); later(90, () => blip(262, 0.12, "triangle", 0.05)); },
@@ -265,11 +356,43 @@ function createGame(mode) {
     state.floats.push({ x, y, text, color, life: 1 });
   }
 
+  function addParticle(p) {
+    pushCapped(state.puffs, p, Q().particles);
+  }
+
   function addPuff(x, y, color) {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      state.puffs.push({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30 - 10, life: 0.5, color });
+      addParticle({ x, y, vx: Math.cos(a) * 30, vy: Math.sin(a) * 30 - 10, life: 0.5, color });
     }
+  }
+
+  // Dust kicked up at a tenant's feet when they move in: soft squares that drift up and shrink.
+  function addDust(x, y) {
+    for (let i = 0; i < 7; i++) {
+      const side = i - 3;
+      addParticle({ x: x + side * 3, y: y - 1, vx: side * 9 + (rng() - 0.5) * 6, vy: -8 - rng() * 10, life: 0.55 + rng() * 0.2, max: 0.75,
+        color: i % 2 ? C.creamDark : C.stone, size: 3, g: 4, shrink: true });
+    }
+  }
+
+  // Coin burst: small gold sparks flung out, plus a coin that flies to the HUD counter.
+  function coinBurst(x, y, flyer = true) {
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rng() * 0.5;
+      addParticle({ x, y, vx: Math.cos(a) * 42, vy: Math.sin(a) * 42 - 18, life: 0.4, color: i % 2 ? C.yellow : C.gold, size: 1, g: 120 });
+    }
+    if (flyer) pushCapped(state.flyers, { sx: x, sy: y, t: 0, dur: 0.45 + rng() * 0.15, frame: Math.floor(rng() * 4) }, Q().flyers);
+  }
+
+  function flash(color, alpha = 0.3) {
+    if (!canFlash(state.time, lastFlashAt)) return;
+    lastFlashAt = state.time;
+    state.flash = { color, a: Math.min(0.4, alpha), life: 0.22, max: 0.22 };
+  }
+
+  function squashRoom(i, k = 0.07) {
+    if (floorOf(i) === state.floor) state.squash = { i, t: 0, k };
   }
 
   const floorOf = (i) => Math.floor(i / ROOMS_PER_FLOOR);
@@ -330,6 +453,8 @@ function createGame(mode) {
       state.coins += cfg.welcomeCoins;
       const r = roomRect(roomIndex);
       addPuff(r.x + 38, r.y + 50, result === "green" ? C.green : C.yellow);
+      addDust(r.x + 42, r.y + 72);
+      squashRoom(roomIndex, 0.05);
       if (cfg.welcomeCoins > 0) addFloat(r.x + 38, r.y + 30, "+" + cfg.welcomeCoins, C.gold);
       toast(result === "green" ? t("perfect") : t("movedIn"), result === "green" ? C.green : C.ink);
       const near = neighbourMood(state.rooms, roomIndex, tenant.type);
@@ -368,7 +493,8 @@ function createGame(mode) {
     if (floorOf(roomIndex) === state.floor && state.zoom < 0) {
       const pos = coinWorld(roomIndex);
       addFloat(pos.x, pos.y - 4, "+" + value, C.gold);
-      addPuff(pos.x, pos.y, C.gold);
+      coinBurst(pos.x, pos.y);
+      squashRoom(roomIndex, 0.04);
     } else {
       addFloat(30, 26, "+" + value, C.gold);
     }
@@ -388,6 +514,8 @@ function createGame(mode) {
       const r = roomRect(roomIndex);
       addPuff(r.x + 38, r.y + 40, C.cream);
       addPuff(r.x + 20, r.y + 60, C.wood);
+      squashRoom(roomIndex, 0.1);
+      flash(C.white, 0.2);
       toast(t("unlocked"), C.green);
       sfx.unlock();
       haptic("success");
@@ -465,6 +593,7 @@ function createGame(mode) {
         state.coins += cfg.roachCoins;
         const r = roomRect(ev.room);
         addPuff(r.x + ev.x, r.y + ev.y, C.woodDark);
+        flash(C.white, 0.15);
         addFloat(r.x + ev.x, r.y + ev.y - 6, "+" + cfg.roachCoins, C.gold);
         if (state.rooms[ev.room].tenant) state.rooms[ev.room].tenant.happy = 1;
         toast(t("evRoachHit", { n: cfg.roachCoins }), C.green);
@@ -492,6 +621,7 @@ function createGame(mode) {
       state.coins += value;
       state.coinShake = 0.25;
       addPuff(PARCEL.x, PARCEL.y - 4, C.wood);
+      coinBurst(PARCEL.x, PARCEL.y - 6);
       addFloat(PARCEL.x, PARCEL.y - 12, "+" + value, C.gold);
       toast(t("evParcelGot", { n: value }), C.green);
       sfx.coin();
@@ -557,6 +687,7 @@ function createGame(mode) {
         addPuff(r.x + 38, r.y + 40, C.wood);
       }
       toast(t("built", { n: result.floor + 1 }), C.green);
+      flash(C.white, 0.3);
       saveGame();
       sfx.unlock();
       later(260, () => sfx.heartUp());
@@ -578,6 +709,7 @@ function createGame(mode) {
     if (state.zoom >= 0) closeZoom();
     state.drag = null;
     state.hoverRoom = -1;
+    flash(C.white, 0.4);
     state.starUp = { stars, age: 0, types: TENANT_TYPES.filter((type) => type.star === stars).map((type) => type.id) };
     sfx.fanfare();
     haptic("success");
@@ -666,6 +798,8 @@ function createGame(mode) {
     }
     if (inRect(p.x, p.y, SET_LANG, 4)) { state.settings = "lang"; sfx.pick(); haptic("tap"); }
     else if (inRect(p.x, p.y, SET_SOUND, 4)) toggleSound();
+    else if (inRect(p.x, p.y, SET_MUSIC, 4)) toggleMusic();
+    else if (inRect(p.x, p.y, SET_QUALITY, 4)) cycleQuality();
     else if (inRect(p.x, p.y, SET_CLOSE, 6) || !inRect(p.x, p.y, SET_PANEL)) { state.settings = null; sfx.swoosh(); }
   }
 
@@ -871,6 +1005,7 @@ function createGame(mode) {
     });
     state.rentDays += 1;
     submitValue();
+    flash(C.yellow, 0.35);
     sfx.rentDay();
     haptic("success");
     if (!coins.length) { toast(t("rentDay"), C.gold); return; }
@@ -893,7 +1028,7 @@ function createGame(mode) {
       const r = roomRect(coin.room);
       const pos = rushCoinPos(coin);
       addFloat(r.x + pos.x, r.y + pos.y - 4, "+" + coin.value, coin.tip ? C.yellow : C.gold);
-      addPuff(r.x + pos.x, r.y + pos.y, coin.tip ? C.white : C.gold);
+      coinBurst(r.x + pos.x, r.y + pos.y);
     }
     sfx.rushCoin(rush.combo);
     if (rush.combo % 3 === 1) haptic("tap");
@@ -1002,7 +1137,8 @@ function createGame(mode) {
     state.coinShake = 0.35;
     if (card.kind === "daily") persist({ streak: { day: card.day, count: card.count } });
     addFloat(W / 2, 150, "+" + card.coins, C.gold);
-    for (let k = 0; k < 3; k++) addPuff(W / 2 - 30 + k * 30, 140, C.gold);
+    for (let k = 0; k < 5; k++) coinBurst(W / 2 - 40 + k * 20, 150 - (k % 2) * 8);
+    flash(C.yellow, 0.25);
     sfx.coin();
     later(120, () => sfx.heartUp());
     haptic("success");
@@ -1059,6 +1195,10 @@ function createGame(mode) {
   }
 
   function onHidden() {
+    try {
+      if (audio && document.visibilityState === "hidden") audio.suspend().catch(() => {});
+      else if (audio) audio.resume().catch(() => {});
+    } catch (error) { /* optional */ }
     if (document.visibilityState === "hidden") {
       hiddenAt = Date.now();
       saveGame();
@@ -1107,10 +1247,12 @@ function createGame(mode) {
   const MENU_BOARD = { x: 524, y: 896, w: 104, h: 104 };
   const CARD_PANEL = { x: 70, y: 340, w: 580, h: 600 };
   const CARD_BTN = { x: 200, y: 810, w: 320, h: 104 };
-  const SET_PANEL = { x: 80, y: 330, w: 560, h: 520 };
-  const SET_LANG = { x: 130, y: 440, w: 460, h: 110 };
-  const SET_SOUND = { x: 130, y: 580, w: 460, h: 110 };
-  const SET_CLOSE = { x: 230, y: 730, w: 260, h: 96 };
+  const SET_PANEL = { x: 80, y: 250, w: 560, h: 790 };
+  const SET_LANG = { x: 130, y: 350, w: 460, h: 106 };
+  const SET_SOUND = { x: 130, y: 476, w: 460, h: 106 };
+  const SET_MUSIC = { x: 130, y: 602, w: 460, h: 106 };
+  const SET_QUALITY = { x: 130, y: 728, w: 460, h: 106 };
+  const SET_CLOSE = { x: 230, y: 880, w: 260, h: 96 };
   const LANG_PANEL = { x: 80, y: 270, w: 560, h: 680 };
   const langRow = (k) => ({ x: 130, y: 380 + k * 104, w: 460, h: 88 });
   const STAR_SHARE = { x: 96, y: 0, w: 248, h: 100 };
@@ -1166,6 +1308,8 @@ function createGame(mode) {
     if (isEdit) return;
     event.preventDefault();
     const p = toCanvas(event);
+    state.press = { x: p.x, y: p.y, t: state.time };
+    ensureAudio();
     if (state.settings) { settingsTap(p); return; }
     if (state.screen === "menu") {
       if (state.albumOpen) closeAlbum();
@@ -1273,7 +1417,33 @@ function createGame(mode) {
     else openZoom(roomIndex);
   }
 
+  // Mouse cursor hints on PC: grab over a waiting tenant, pointer over anything tappable.
+  let cursor = "";
+  function cursorFor(p) {
+    if (state.drag) return "grabbing";
+    if (state.screen === "menu") {
+      if (state.albumOpen || state.board || state.settings) return "pointer";
+      return [PLAY_BTN, MENU_SETTINGS, MENU_SOUND, MENU_ALBUM, MENU_BOARD].some((b) => inRect(p.x, p.y, b, 6)) ? "pointer" : "default";
+    }
+    if (state.screen !== "play") return "default";
+    if (state.settings || state.cards.length || state.results || state.starUp || state.albumOpen) return "pointer";
+    if (state.rush) return "crosshair";
+    if (state.zoom >= 0) return "pointer";
+    const bx = p.x / SCALE;
+    const by = p.y / SCALE;
+    if (queueTenantAt(bx, by)) return "grab";
+    if (roomAt(bx, by) >= 0 || tabAt(p) >= 0 || (onSite() && inRect(p.x, p.y, BUILD_BTN, 10))) return "pointer";
+    if (p.y >= PANEL_TOP && (inRect(p.x, p.y, ALBUM_BTN, 8) || inRect(p.x, p.y, SETTINGS_BTN, 8))) return "pointer";
+    return "default";
+  }
+  function updateCursor(event) {
+    if (event.pointerType && event.pointerType !== "mouse") return;
+    const next = cursorFor(toCanvas(event));
+    if (next !== cursor) { cursor = next; canvas.style.cursor = next; }
+  }
+
   function onPointerMove(event) {
+    updateCursor(event);
     if (state.swipe && event.pointerId === state.swipe.pointerId) {
       const p = toCanvas(event);
       const bx = p.x / SCALE;
@@ -1314,6 +1484,7 @@ function createGame(mode) {
 
   function onKeyDown(event) {
     if (isEdit || event.ctrlKey || event.metaKey || event.altKey) return;
+    ensureAudio();
     if (state.settings) {
       if (event.key === "Escape") { state.settings = state.settings === "lang" ? "main" : null; sfx.swoosh(); }
       const d = state.settings === "lang" ? "12345".indexOf(event.key) : -1;
@@ -1404,6 +1575,7 @@ function createGame(mode) {
       } else if (d < SLOTS) selectSlot(d);
       return;
     }
+    if (event.key === "Escape") { openSettings(); return; } // Esc with nothing open: settings (pauses)
     if (event.key === "ArrowUp" || event.key === "PageUp") { event.preventDefault(); setFloor(state.floor + 1); return; }
     if (event.key === "ArrowDown" || event.key === "PageDown") { event.preventDefault(); setFloor(state.floor - 1); return; }
     if ((event.key === "a" || event.key === "A") && state.ftue === "done") { openAlbum(); return; }
@@ -1428,7 +1600,8 @@ function createGame(mode) {
     listen(window, "blur", () => endDrag(null, true));
     listen(canvas, "wheel", (event) => {
       event.preventDefault();
-      if (state.screen !== "play" || state.zoom >= 0 || state.results || state.starUp || state.albumOpen) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return; // pinch-zoom / browser shortcuts
+      if (state.screen !== "play" || state.zoom >= 0 || state.results || state.starUp || state.albumOpen || state.settings || state.cards.length || state.board) return;
       if (Math.abs(event.deltaY) < 4 || state.time - state.floorSwitchAt < 0.3) return;
       setFloor(state.floor + (event.deltaY < 0 ? 1 : -1));
     }, { passive: false });
@@ -1467,7 +1640,16 @@ function createGame(mode) {
     state.floats = state.floats.filter((f) => (f.life -= dt) > 0);
     for (const f of state.floats) f.y -= dt * 14;
     state.puffs = state.puffs.filter((p) => (p.life -= dt) > 0);
-    for (const p of state.puffs) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; }
+    for (const p of state.puffs) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g === undefined ? 60 : p.g) * dt; if (p.g !== undefined && p.g < 10) p.vx *= 1 - 3 * dt; }
+    for (const f of state.flyers) f.t += dt / f.dur;
+    if (state.flyers.length && state.flyers[0].t >= 1) {
+      state.flyers = state.flyers.filter((f) => f.t < 1);
+      state.coinShake = Math.max(state.coinShake, 0.15);
+      sfx.tick();
+    }
+    if (state.squash && (state.squash.t += dt) > 0.22) state.squash = null;
+    if (state.flash && (state.flash.life -= dt) <= 0) state.flash = null;
+    updateMusic();
     state.coinShake = Math.max(0, state.coinShake - dt);
     if (state.shopShake && (state.shopShake.life -= dt) <= 0) state.shopShake = null;
     if (state.slotFx && (state.slotFx.life -= dt) <= 0) state.slotFx = null;
@@ -1559,7 +1741,7 @@ function createGame(mode) {
         state.coins += event.value;
         if (event.value > 0 && shown) addFloat(coinWorld(i).x, coinWorld(i).y, "+" + event.value, C.creamDark);
       }
-      if (room.tenant) walkTenant(room.tenant, dt);
+      if (room.tenant && floorOf(i) === state.floor) walkTenant(room.tenant, dt); // off-screen tenants stand still
     });
   }
 
@@ -1609,6 +1791,7 @@ function createGame(mode) {
         if (col) { g.fillStyle = col; g.fillRect(cx - 3 + c, top - 3 + r, 1, 1); }
       }
     });
+    if (!Q().sparkles) return;
     const a = state.time * 3;
     g.fillStyle = Math.floor(state.time * 6) % 2 ? C.white : C.yellow;
     g.fillRect(Math.round(cx + Math.cos(a) * 9), Math.round(top + 6 + Math.sin(a) * 5), 1, 1);
@@ -1626,12 +1809,22 @@ function createGame(mode) {
   }
 
   function plate(g, x, y, icon, text, textColor = C.woodDark) {
-    const w = (icon ? 9 : 2) + digitsWidth(text) + 2;
+    const iw = icon ? icon.width : 0;
+    const w = (icon ? iw + 4 : 2) + digitsWidth(text) + 2;
     g.fillStyle = C.ink; g.fillRect(x, y, w + 2, 10);
     g.fillStyle = C.cream; g.fillRect(x + 1, y + 1, w, 8);
-    if (icon) g.drawImage(icon, x + 2, y + 1);
-    drawDigits(g, text, x + (icon ? 10 : 3), y + 3, textColor);
+    if (icon) g.drawImage(icon, x + 2, y + Math.max(1, Math.floor((10 - icon.height + 1) / 2)));
+    drawDigits(g, text, x + (icon ? iw + 5 : 3), y + 3, textColor);
     return w + 2;
+  }
+
+  // Small 5x5 coin for price plates, so the icon sits inside the plate with a clear gap before the digits.
+  function buildMiniCoin() {
+    const { canvas: c, ctx: g } = makeCanvas(5, 5);
+    const rows = [".kkk.", "kwyok", "kyyok", "kyook", ".kkk."];
+    const col = { k: C.ink, y: C.yellow, w: C.white, o: C.gold };
+    rows.forEach((row, r) => { for (let x = 0; x < 5; x++) if (col[row[x]]) { g.fillStyle = col[row[x]]; g.fillRect(x, r, 1, 1); } });
+    return c;
   }
 
   // Room sign: the wish icons its furniture covers, then the rent (coin icon when there is no tag).
@@ -1665,8 +1858,9 @@ function createGame(mode) {
       g.fillStyle = C.yellow; g.fillRect(cx - 6, cy, 12, 10);
       g.fillStyle = C.ink; g.fillRect(cx - 1, cy + 3, 2, 4);
       const label = String(roomUnlockCost(room, cfg));
-      const pw = 9 + digitsWidth(label) + 4;
-      plate(g, Math.round(cx - pw / 2), cy + 14, sprites.coins[0], label);
+      if (!miniCoin) miniCoin = buildMiniCoin();
+      const pw = miniCoin.width + 4 + digitsWidth(label) + 4;
+      plate(g, Math.round(cx - pw / 2), cy + 14, miniCoin, label);
       return;
     }
     g.drawImage(sprites.rooms[room.theme], 0, 0);
@@ -1974,7 +2168,14 @@ function createGame(mode) {
   function drawFx(g) {
     for (const p of state.puffs) {
       g.fillStyle = p.color;
-      g.fillRect(Math.round(p.x), Math.round(p.y), 2, 2);
+      const size = p.shrink ? Math.max(1, Math.round((p.size || 2) * p.life / p.max)) : p.size || 2;
+      g.fillRect(Math.round(p.x - size / 2), Math.round(p.y - size / 2), size, size);
+    }
+    for (const f of state.flyers) {
+      const e = f.t * f.t * (3 - 2 * f.t);
+      const x = f.sx + (10 - f.sx) * e;
+      const y = f.sy + (10 - f.sy) * e - Math.sin(Math.PI * f.t) * 18;
+      g.drawImage(sprites.coins[(f.frame + Math.floor(f.t * 10)) % 4], Math.round(x) - 4, Math.round(y) - 4);
     }
     for (const f of state.floats) {
       const w = digitsWidth(f.text);
@@ -2050,17 +2251,35 @@ function createGame(mode) {
 
   function drawWorld() {
     const g = wctx;
-    g.fillStyle = C.grass;
-    g.fillRect(0, 0, W, H);
-    if (!sprites) return;
-    drawBuilding(g);
-    drawOutside(g);
+    if (!sprites) {
+      g.fillStyle = C.grass;
+      g.fillRect(0, 0, W, H);
+      return;
+    }
+    // the walls, corridor, street and lawn never change: drawn once into a cached layer
+    if (!backdrop) {
+      backdrop = makeCanvas(W, H);
+      backdrop.ctx.fillStyle = C.grass;
+      backdrop.ctx.fillRect(0, 0, W, H);
+      drawBuilding(backdrop.ctx);
+      drawOutside(backdrop.ctx);
+    }
+    g.drawImage(backdrop.canvas, 0, 0);
     for (let slot = 0; slot < ROOMS_PER_FLOOR; slot++) {
       const i = state.floor * ROOMS_PER_FLOOR + slot;
       const r = { x: SLOT_X[slot % 2], y: SLOT_Y[slot >> 1], w: ROOM_W, h: ROOM_H };
       if (i >= state.rooms.length) { drawConstruction(g, r); continue; }
       renderRoom(i);
-      g.drawImage(roomCanvas(i).canvas, r.x, r.y);
+      const sq = state.squash && state.squash.i === i ? state.squash : null;
+      if (sq) {
+        // squash and stretch: wider and flatter, then springs back (anchored at the floor line)
+        const k = Math.sin(Math.PI * Math.min(1, sq.t / 0.22)) * sq.k;
+        const w = Math.round(ROOM_W * (1 + k));
+        const h = Math.round(ROOM_H * (1 - k));
+        g.drawImage(roomCanvas(i).canvas, r.x - Math.round((w - ROOM_W) / 2), r.y + (ROOM_H - h), w, h);
+      } else {
+        g.drawImage(roomCanvas(i).canvas, r.x, r.y);
+      }
       roomHighlight(g, i, r);
     }
     drawNeighbourLinks(g);
@@ -2433,8 +2652,8 @@ function createGame(mode) {
       ctx.fillStyle = C.creamDark; ctx.fillRect(sx, PANEL_TOP + 100, sw, 14);
       ctx.fillStyle = state.stars >= 5 ? C.yellow : C.green;
       ctx.fillRect(sx, PANEL_TOP + 100, Math.round(sw * starProgress(state.score, state.stars, cfg) / 4) * 4, 14);
-      drawAlbumButton();
-      drawSettingsButton(SETTINGS_BTN);
+      withPress(ALBUM_BTN, drawAlbumButton);
+      withPress(SETTINGS_BTN, () => drawSettingsButton(SETTINGS_BTN));
       top = PANEL_TOP + 60;
     }
     // queue status: next arrival countdown
@@ -2842,8 +3061,8 @@ function createGame(mode) {
       // the live demo building shows through; a dusk band behind the logo, a ground band behind the buttons
       ctx.fillStyle = "rgba(43,29,46,0.25)";
       ctx.fillRect(0, 0, CW, CH);
+      drawMenuSky();
       ctx.fillStyle = "rgba(43,29,46,0.8)";
-      ctx.fillRect(0, 0, CW, 236);
       ctx.fillRect(0, 860, CW, CH - 860);
       ctx.fillStyle = C.ink;
       ctx.fillRect(0, 236, CW, 4); ctx.fillRect(0, 856, CW, 4);
@@ -2854,21 +3073,23 @@ function createGame(mode) {
         ctx.drawImage(big, (CW - big.width * k) / 2, 22 + bob, big.width * k, big.height * k);
         ctx.drawImage(logo.sub, (CW - logo.sub.width * 4) / 2, 22 + big.height * k + 18 + bob, logo.sub.width * 4, logo.sub.height * 4);
       }
-      drawSettingsButton(MENU_SETTINGS);
-      drawSoundButton(MENU_SOUND);
-      drawMenuAlbumButton(MENU_ALBUM);
-      drawMenuBoardButton(MENU_BOARD);
+      withPress(MENU_SETTINGS, () => drawSettingsButton(MENU_SETTINGS));
+      withPress(MENU_SOUND, () => drawSoundButton(MENU_SOUND));
+      withPress(MENU_ALBUM, () => drawMenuAlbumButton(MENU_ALBUM));
+      withPress(MENU_BOARD, () => drawMenuBoardButton(MENU_BOARD));
       const pulse = 1 + Math.sin(state.time * 4) * 0.03;
       const b = PLAY_BTN;
-      ctx.save();
-      ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
-      ctx.scale(pulse, pulse);
-      pixelPanel(-b.w / 2, -b.h / 2 + 10, b.w, b.h, C.brickDark);
-      pixelPanel(-b.w / 2, -b.h / 2, b.w, b.h, C.yellow);
-      ctx.fillStyle = C.ink;
-      ctx.font = uiFont(56, "900");
-      ctx.fillText(t("play"), 0, 4);
-      ctx.restore();
+      withPress(b, () => {
+        ctx.save();
+        ctx.translate(b.x + b.w / 2, b.y + b.h / 2);
+        ctx.scale(pulse, pulse);
+        pixelPanel(-b.w / 2, -b.h / 2 + 10, b.w, b.h, C.brickDark);
+        pixelPanel(-b.w / 2, -b.h / 2, b.w, b.h, C.yellow);
+        ctx.fillStyle = C.ink;
+        ctx.font = uiFont(56, "900");
+        ctx.fillText(t("play"), 0, 4);
+        ctx.restore();
+      });
       drawAlbum();
       drawBoard();
       drawSettings();
@@ -2902,7 +3123,54 @@ function createGame(mode) {
     drawSettings();
   }
 
+  // Menu sky: dusk bands with parallax pixel clouds (2 layers on Mid, 3 on High, none on Low) and
+  // twinkling stars when the quality allows.
+  const CLOUDS = [
+    { speed: 6, color: "rgba(143,107,193,0.45)", u: 6, list: [[40, 40, 22], [330, 70, 16], [560, 30, 20]] },
+    { speed: 14, color: "rgba(247,197,159,0.45)", u: 7, list: [[120, 120, 18], [470, 150, 14]] },
+    { speed: 26, color: "rgba(244,185,138,0.75)", u: 8, list: [[0, 196, 20], [400, 206, 16]] }
+  ];
+  function drawMenuSky() {
+    const bands = [C.ink, "#3a2840", C.plum, "#5e4060"];
+    bands.forEach((color, k) => { ctx.fillStyle = color; ctx.fillRect(0, k * 59, CW, 60); });
+    if (Q().sparkles) {
+      for (let k = 0; k < 14; k++) {
+        const on = (Math.floor(state.time * 2 + k * 1.7) % 5) !== 0;
+        if (!on) continue;
+        ctx.fillStyle = k % 3 ? C.cream : C.yellow;
+        ctx.fillRect((k * 167 + 31) % CW, (k * 53 + 11) % 150, 4, 4);
+      }
+    }
+    for (let layer = 0; layer < Q().clouds; layer++) {
+      const L = CLOUDS[layer];
+      ctx.fillStyle = L.color;
+      for (const [x0, y, cells] of L.list) {
+        const w = cells * L.u;
+        const span = CW + w + 40;
+        const x = Math.round(((x0 + state.time * L.speed) % span) - w - 20);
+        const u = L.u;
+        ctx.fillRect(x, y, w, u * 3);
+        ctx.fillRect(x + u * 2, y - u * 2, w - u * 6, u * 2);
+        ctx.fillRect(x + u * 5, y - u * 3, Math.max(u * 3, w / 3), u);
+      }
+    }
+  }
+
   // ---- settings, icons ----
+  // Pressed buttons shrink for a moment (the last press point is inside them).
+  function withPress(b, draw) {
+    const p = state.press;
+    const age = p ? state.time - p.t : 9;
+    if (age >= 0.2 || !inRect(p.x, p.y, b, 6)) { draw(); return; }
+    const k = 1 - 0.08 * Math.sin(Math.PI * age / 0.2);
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    ctx.save();
+    ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy);
+    draw();
+    ctx.restore();
+  }
+
   function iconButton(b, fill = C.cream) {
     pixelPanel(b.x, b.y + 6, b.w, b.h, C.brickDark);
     pixelPanel(b.x, b.y, b.w, b.h, fill);
@@ -2914,6 +3182,7 @@ function createGame(mode) {
   }
   const GEAR = ["....kk....", "..k.kk.k..", ".kkkggkkk.", "..kggggk..", "kkgg..ggkk", "kkgg..ggkk", "..kggggk..", ".kkkggkkk.", "..k.kk.k..", "....kk...."];
   const GLOBE = ["...kkkk...", ".kkbgbbkk.", ".kggbbgbk.", "kbggbbbgbk", "kbbgbbbbbk", "kbbbbggbbk", "kbbbbgggbk", ".kbbbbggk.", ".kkbbbbkk.", "...kkkk..."];
+  const NOTE = ["....kkkkk.", "....kppkk.", "....kkkpk.", "....k..kk.", "....k...k.", "....k...k.", ".kkkk.kkkk", "kppkkkpppk", "kppk.kpppk", ".kkk..kkk."];
   const SPEAKER = [".....k....", "....kk....", "...kyk....", "kkkyyk....", "kyyyyk....", "kyyyyk....", "kkkyyk....", "...kyk....", "....kk....", ".....k...."];
 
   function drawSettingsButton(b) {
@@ -2975,6 +3244,10 @@ function createGame(mode) {
 
   function cardButton(dy, coins, age) {
     if (age < 0.45) return;
+    withPress(CARD_BTN, () => cardButtonInner(dy, coins));
+  }
+
+  function cardButtonInner(dy, coins) {
     const b = CARD_BTN;
     const pulse = 1 + Math.sin(state.time * 5) * 0.03;
     ctx.save();
@@ -3172,23 +3445,23 @@ function createGame(mode) {
     fitFont(title, panel.w - 100, 44, "900");
     ctx.fillText(title, CW / 2, panel.y + 15);
     // a row: icon on the reading side, label, value on the other side
-    const row = (b, icon, label, value, fill) => {
+    const row = (b, icon, label, value, fill) => withPress(b, () => {
       iconButton(b, fill);
       const iconX = rtl ? b.x + b.w - 84 : b.x + 24;
       if (icon) icon(iconX, b.y + b.h / 2 - 30);
       ctx.fillStyle = C.ink;
       ctx.direction = rtl ? "rtl" : "ltr";
       ctx.textAlign = rtl ? "right" : "left";
-      fitFont(label, 190, 34, "900");
+      fitFont(label, value ? 150 : 190, 34, "900");
       ctx.fillText(label, rtl ? iconX - 20 : iconX + 84, b.y + b.h / 2 + 2);
       if (value) {
         ctx.textAlign = rtl ? "left" : "right";
         ctx.fillStyle = C.woodDark;
-        fitFont(value, 180, 32, "800");
+        fitFont(value, 160, 32, "800");
         ctx.fillText(value, rtl ? b.x + 24 : b.x + b.w - 24, b.y + b.h / 2 + 2);
       }
       ctx.textAlign = "center";
-    };
+    });
     if (state.settings === "lang") {
       LANGS.forEach((code, k) => {
         const b = langRow(k);
@@ -3205,11 +3478,26 @@ function createGame(mode) {
     }
     row(SET_LANG, (x, y) => drawMask(GLOBE, x, y + 5, 5, { k: C.ink, b: C.blue, g: C.green }), t("language"), LANG_NAMES[lang], C.white);
     row(SET_SOUND, (x, y) => drawMask(SPEAKER, x, y + 5, 5, { k: C.ink, y: C.yellow }), t("sound"), state.muted ? t("off") : t("on"), state.muted ? C.creamDark : C.white);
-    iconButton(SET_CLOSE, C.yellow);
-    ctx.fillStyle = C.ink;
-    ctx.direction = rtl ? "rtl" : "ltr";
-    fitFont(t("close"), SET_CLOSE.w - 40, 38, "900");
-    ctx.fillText(t("close"), CW / 2, SET_CLOSE.y + SET_CLOSE.h / 2 + 2);
+    const musicOn = state.musicOn && !state.muted;
+    row(SET_MUSIC, (x, y) => drawMask(NOTE, x, y + 5, 5, { k: C.ink, p: C.purple }), t("music"), musicOn ? t("on") : t("off"), musicOn ? C.white : C.creamDark);
+    const levelName = t("q" + qualityLevel[0].toUpperCase() + qualityLevel.slice(1));
+    const qValue = qualitySetting === "auto" ? t("qAuto") + " · " + levelName : levelName;
+    row(SET_QUALITY, (x, y) => {
+      // three rising bars, filled up to the level in use
+      const level = ["low", "mid", "high"].indexOf(qualityLevel);
+      for (let k = 0; k < 3; k++) {
+        const bh = 20 + k * 14;
+        ctx.fillStyle = C.ink; ctx.fillRect(x + 4 + k * 18, y + 54 - bh, 16, bh + 4);
+        ctx.fillStyle = k <= level ? C.green : C.creamDark; ctx.fillRect(x + 8 + k * 18, y + 58 - bh, 8, bh - 4);
+      }
+    }, t("graphics"), qValue, C.white);
+    withPress(SET_CLOSE, () => {
+      iconButton(SET_CLOSE, C.yellow);
+      ctx.fillStyle = C.ink;
+      ctx.direction = rtl ? "rtl" : "ltr";
+      fitFont(t("close"), SET_CLOSE.w - 40, 38, "900");
+      ctx.fillText(t("close"), CW / 2, SET_CLOSE.y + SET_CLOSE.h / 2 + 2);
+    });
   }
 
   // Loading: the logo, a floor plan filling room by room, the real sprite-cache progress and a rotating tip.
@@ -3254,6 +3542,8 @@ function createGame(mode) {
   }
 
   function render() {
+    const scale = Q().scale;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.imageSmoothingEnabled = false;
     if (state.screen === "loading") {
       drawLoading();
@@ -3262,14 +3552,22 @@ function createGame(mode) {
     drawWorld();
     ctx.drawImage(world.canvas, 0, 0, W * SCALE, H * SCALE);
     drawUi();
+    if (state.flash) {
+      ctx.globalAlpha = state.flash.a * (state.flash.life / state.flash.max);
+      ctx.fillStyle = state.flash.color;
+      ctx.fillRect(0, 0, CW, CH);
+      ctx.globalAlpha = 1;
+    }
   }
 
   // ---- loop ----
   let last = performance.now();
   function frame(now) {
     if (destroyed) return;
-    const dt = Math.min(0.11, Math.max(0, (now - last) / 1000));
+    const raw = now - last;
+    const dt = Math.min(0.11, Math.max(0, raw / 1000));
     last = now;
+    sampleFrame(raw);
     update(dt);
     render();
     frameId = requestAnimationFrame(frame);
@@ -3283,6 +3581,10 @@ function createGame(mode) {
     saved = await loadSaved();
     lang = LANGS.includes(saved.language) ? saved.language : deviceLanguage();
     state.muted = !!saved.muted;
+    state.musicOn = saved.music !== false;
+    qualitySetting = validSetting(saved.quality);
+    if (qualitySetting !== "auto") { probe.done = true; qualityLevel = qualitySetting; }
+    applyQuality();
     t = makeT(strings(), lang);
     sprites = await buildSprites((p) => { state.loadProgress = p; });
     if (destroyed) return;
@@ -3405,6 +3707,18 @@ function createGame(mode) {
     endRush,
     sell: trySell,
     save: saveGame,
+    quality: () => ({ setting: qualitySetting, level: qualityLevel, canvas: [canvas.width, canvas.height], probe: probe.done, particles: state.puffs.length }),
+    cycleQuality,
+    toggleMusic,
+    music: () => (music ? { playing: music.playing, step: music.step, audio: audio.state } : null),
+    flashAt: () => lastFlashAt,
+    // ms per frame of update + render (the 1-pixel read forces the canvas to finish drawing)
+    bench: (frames = 60) => {
+      const t0 = performance.now();
+      for (let k = 0; k < frames; k++) { update(1 / 60); render(); ctx.getImageData(0, 0, 1, 1); }
+      return (performance.now() - t0) / frames;
+    },
+    flash,
     snapshot,
     saved: () => saved,
     collectCard,
