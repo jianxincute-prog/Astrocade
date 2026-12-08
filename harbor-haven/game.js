@@ -19,7 +19,7 @@ import { Particles, floatText } from './src/fx.js';
 import * as Audio from './src/audio.js';
 import { runEditor } from './src/editor.js';
 import { Cutscene } from './src/cutscene.js';
-import { t as tr, setLang, detectLang, money } from './src/i18n.js';
+import { t as tr, setLang, getLang, detectLang, money, STR } from './src/i18n.js';
 
 const EYE = 1.62;
 const REACH = 5;
@@ -79,15 +79,32 @@ function run(mode) {
   document.body.appendChild(root);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  const MAX_PR = Math.min(window.devicePixelRatio || 1, 1.25);
-  const MIN_PR = 0.6;
+  // Graphics presets. Low: no shadows, low resolution (old phones). Mid: small shadows (most phones).
+  // High: sharp shadows and up to 1.5x resolution (PC). The adaptive resolution loop stays inside the preset's range.
+  const DPR = window.devicePixelRatio || 1;
+  const GFX = {
+    low: { pr: Math.min(DPR, 0.85), min: 0.5, shadows: false, map: 512 },
+    mid: { pr: Math.min(DPR, 1.1), min: 0.6, shadows: true, map: 1024 },
+    high: { pr: Math.min(DPR, 1.5), min: 0.75, shadows: true, map: 2048 },
+  };
+  /** First-run guess: phones and weak machines start lighter; the player can change it in the menu. */
+  function autoQuality() {
+    const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const mem = navigator.deviceMemory || 4;
+    const cores = navigator.hardwareConcurrency || 4;
+    if (touch) return mem <= 3 || cores <= 4 ? 'low' : 'mid';
+    return mem <= 2 || cores <= 2 ? 'mid' : 'high';
+  }
+  let gfx = autoQuality();
+  let MAX_PR = GFX[gfx].pr;
+  let MIN_PR = GFX[gfx].min;
   let pixelRatio = MAX_PR;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = GFX[gfx].shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // the scene is mostly static: re-render the shadow map only after something changed
   renderer.shadowMap.autoUpdate = false;
@@ -126,7 +143,30 @@ function run(mode) {
       colliders: [...buildColliders(), world.shedBox, ...world.treeBoxes],
       crateBoxes: world.crateBoxes(),
     };
+    applyQuality(gfx);
     return H;
+  }
+
+  /** Apply a graphics preset live: resolution range, shadows on/off and shadow map size. */
+  function applyQuality(q) {
+    if (!GFX[q]) q = 'mid';
+    gfx = q;
+    const g = GFX[q];
+    MAX_PR = g.pr;
+    MIN_PR = g.min;
+    pixelRatio = g.pr;
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    const shadowChanged = renderer.shadowMap.enabled !== g.shadows;
+    renderer.shadowMap.enabled = g.shadows;
+    const sun = H && H.world.sun;
+    if (sun && sun.shadow.mapSize.x !== g.map) {
+      sun.shadow.mapSize.set(g.map, g.map);
+      if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    }
+    if (H && shadowChanged) H.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; });
+    if (H) H.world.shadowDirty = true;
+    renderer.shadowMap.needsUpdate = true;
   }
   buildHouse(1);
   THREE.DefaultLoadingManager.onProgress = () => { H.world.shadowDirty = true; };
@@ -231,17 +271,34 @@ function run(mode) {
       if (need) selectTool(TOOLS.indexOf(need));
     },
     onMenu: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('pause'); },
-    onFind: () => findNearest(),
+    onFind: () => { ftue.found = ftue.step === 3; findNearest(); },
     onPlay: () => {
       Audio.initAudio(cfg.audio);
       Audio.resume();
       Audio.startMusic();
       setScreen('play');
-      if (!state.tips.markers) {
+      if (!ftue.done) startFtue();
+      else if (!state.tips.markers) {
         state.tips.markers = true;
         setTimeout(() => ui.showToast(tr('tip.markers')), 600);
       }
     },
+    onGfx: () => {
+      Audio.play('sfx_click', { vol: 0.5 });
+      const order = ['low', 'mid', 'high'];
+      applyQuality(order[(order.indexOf(gfx) + 1) % 3]);
+      ui.setGfx(gfx);
+      save();
+    },
+    onLang: (code) => {
+      Audio.play('sfx_click', { vol: 0.5 });
+      if (!STR[code]) return;
+      state.lang = code;
+      setLang(code);
+      relabelAll();
+      save();
+    },
+    onSkipTutorial: () => endFtue(),
     onResume: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('play'); },
     onSound: () => {
       Audio.setVolumes({ muted: !Audio.isMuted() });
@@ -261,6 +318,58 @@ function run(mode) {
   });
   const input = new Input(ui.touch, ui.joyBase, ui.joyKnob);
   input.onKeyTool = (i) => selectTool(i);
+  ui.relabel();
+  ui.setGfx(gfx);
+
+  /** Re-translate everything on screen in place (the UI is never rebuilt: input is bound to its elements). */
+  function relabelAll() {
+    ui.relabel();
+    ui.soundBtn.textContent = Audio.isMuted() ? tr('ui.soundOff') : tr('ui.sound');
+    ui.markerBtn.textContent = state.markersOn ? tr('ui.markersOn') : tr('ui.markersOff');
+    ui.setGfx(gfx);
+    ui.setTool(state.tool, TOOLS[state.tool]);
+    H.world.setSold(state.won);
+    refreshHud();
+    if (ftue.step >= 0 && !ftue.done) ui.coach(tr(FTUE_STEPS[ftue.step].key), FTUE_STEPS[ftue.step].el());
+  }
+
+  // ---- first-time tutorial: one short coach bubble per step, each cleared by doing it ----
+  const ftue = { done: false, step: -1, t: 0, moved: 0, yaw0: 0, start: null };
+  const FTUE_STEPS = [
+    { key: 'ftue.move', el: () => ui.joyBase },
+    { key: 'ftue.look', el: () => null },
+    { key: 'ftue.act', el: () => ui.actionBtn },
+    { key: 'ftue.find', el: () => ui.findBtn },
+    { key: 'ftue.boat', el: () => null },
+  ];
+  function ftueGo(i) {
+    ftue.step = i;
+    ftue.t = 0;
+    if (i >= FTUE_STEPS.length) { endFtue(); return; }
+    ftue.start = { x: state.pos.x, z: state.pos.z };
+    ftue.yaw0 = state.yaw;
+    ui.coach(tr(FTUE_STEPS[i].key), FTUE_STEPS[i].el());
+    if (i > 0) Audio.play('sfx_sparkle', { vol: 0.5, rate: 1.4 });
+  }
+  function startFtue() { ftueGo(0); }
+  function endFtue() {
+    ftue.done = true;
+    ftue.step = -1;
+    ui.coach(null);
+    state.tips.markers = true;
+    save();
+  }
+  /** Advance the tutorial from what the player actually did this frame. */
+  function ftueTick(dt, working) {
+    if (ftue.done || ftue.step < 0 || state.screen !== 'play') return;
+    ftue.t += dt;
+    const s = ftue.step;
+    if (s === 0 && Math.hypot(state.pos.x - ftue.start.x, state.pos.z - ftue.start.z) > 1.5) ftueGo(1);
+    else if (s === 1 && Math.abs(state.yaw - ftue.yaw0) > 0.6) ftueGo(2);
+    else if (s === 2 && working) ftueGo(3);
+    else if (s === 3 && (ftue.t > 6 || ftue.found)) ftueGo(4);
+    else if (s === 4 && ftue.t > 6) ftueGo(5);
+  }
 
   const paintColor = () => cfg.paintColors[state.color] || '#e8f1f2';
   ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
@@ -342,7 +451,7 @@ function run(mode) {
   function save() {
     clearTimeout(saveT);
     saveT = setTimeout(() => {
-      lib.saveUserGameState({ v: 2, house: state.house, tasks: serialize(H.tasks), coins: state.coins, won: state.won, colorIdx: state.color }).catch(() => {});
+      lib.saveUserGameState({ v: 2, house: state.house, tasks: serialize(H.tasks), coins: state.coins, won: state.won, colorIdx: state.color, gfx, lang: state.lang || null, ftue: ftue.done }).catch(() => {});
     }, 1200);
   }
 
@@ -396,6 +505,11 @@ function run(mode) {
   lib.getUserGameState().then((r) => {
     const s = r && r.state;
     if (!s || (s.v !== 1 && s.v !== 2)) return;
+    // settings first: they apply even when the progress below starts a new harbor
+    if (s.lang && STR[s.lang] && s.lang !== getLang()) { state.lang = s.lang; setLang(s.lang); relabelAll(); }
+    if (s.gfx && GFX[s.gfx] && s.gfx !== gfx) { applyQuality(s.gfx); ui.setGfx(gfx); }
+    // older saves with progress skip the tutorial
+    if (s.ftue || (s.ftue == null && (s.coins > 0 || s.house > 1))) { ftue.done = true; if (ftue.step >= 0) endFtue(); }
     state.coins = s.coins || 0;
     lastSubmitted = state.coins;
     if (s.colorIdx != null) state.color = s.colorIdx;
@@ -693,6 +807,7 @@ function run(mode) {
     H.world.flushSurfaces();
     input.endFrame();
     ui.setWorking(working || (action && !t && !crateKey && !['crowbar', 'hammer'].includes(tool)));
+    ftueTick(dt, working && t && t.progress > 0);
     // continuous work sounds follow the tool actually biting into a surface
     Audio.mower(working && tool === 'mower');
     Audio.loop('loop_scrape', working && tool === 'scraper', 0.55);

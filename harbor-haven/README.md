@@ -170,3 +170,8 @@ hold click / Space / E to work, keys 1–7 for tools.
   hammering without the replacement part shows a beacon over the nearest crate that has it. Hand pickup 0.2 s,
   2–3 blows per part, a blow every 0.4 s, reach 5 m.
 - The target chip shows step dots + a progress bar; toasts give the next step and 25/50/75% milestones.
+
+### Steps 7–8: graphics presets, first-time tutorial, globe language picker
+- **Graphics Low / Mid / High** (pause menu): Low turns shadows off and lowers resolution (old phones), Mid uses 1024 shadows (most phones), High uses 2048 shadows and up to 1.5× resolution (PC). The first run picks one from the device (touch, memory, cores); the choice is saved.
+- **Tutorial (FTUE)**: one short bubble per step, each cleared by doing it: move → look around → work on a floating icon → 🔍 find → the boat bonus. The highlighted button pulses, there is a *Skip* button, and it runs only once (older saves with progress skip it).
+- **🌐 Language**: auto-detected from the device (13 languages, now including Arabic, English fallback). The globe in the pause menu opens a picker with each language written in its own script; it switches in place without a reload and is saved with `saveUserGameState`.

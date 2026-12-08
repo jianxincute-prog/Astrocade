@@ -1,14 +1,17 @@
 // DOM overlay: HUD, toolbar, palette, menus and screens.
 import { TOOLS, ZONES } from './logic/tasks.js';
-import { t, money } from './i18n.js';
+import { getLang, t, money, LANG_NAMES } from './i18n.js';
 import { TOOL_COLORS } from './world/markers.js';
 
 const icon = (tool) => lib.getAsset(`icon_${tool}`)?.url || '';
 
+// T('key') marks static text so relabel() can swap it when the language changes
+const T = (k) => ({ k });
 const h = (tag, cls, parent, html) => {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
-  if (html != null) el.innerHTML = html;
+  if (html && typeof html === 'object') { el.dataset.i18n = html.k; el.innerHTML = t(html.k); }
+  else if (html != null) el.innerHTML = html;
   if (parent) parent.appendChild(el);
   return el;
 };
@@ -113,7 +116,7 @@ export class UI {
     const tools = h('div', 'title-tools', s);
     for (const tool of TOOLS) h('img', '', tools).src = icon(tool);
     const row = h('div', 'title-row', s);
-    this.playBtn = h('button', 'big-btn play-btn', row, t('ui.play'));
+    this.playBtn = h('button', 'big-btn play-btn', row, T('ui.play'));
     this.playBtn.addEventListener('click', () => this.handlers.onPlay());
     const lb = h('button', 'round-btn big-round', row, '🏆');
     lb.addEventListener('click', () => this.handlers.onBoard());
@@ -122,28 +125,43 @@ export class UI {
   buildPause() {
     const s = (this.pause = h('div', 'screen modal hidden', this.root));
     const card = h('div', 'card', s);
-    h('h2', '', card, t('ui.pause'));
+    h('h2', '', card, T('ui.pause'));
     this.pauseMain = h('div', 'menu-col', card);
-    const resume = h('button', 'big-btn', this.pauseMain, t('ui.resume'));
-    const tasks = h('button', 'menu-btn', this.pauseMain, t('ui.tasks'));
-    const board = h('button', 'menu-btn', this.pauseMain, t('ui.board'));
+    const resume = h('button', 'big-btn', this.pauseMain, T('ui.resume'));
+    const tasks = h('button', 'menu-btn', this.pauseMain, T('ui.tasks'));
+    const board = h('button', 'menu-btn', this.pauseMain, T('ui.board'));
     board.addEventListener('click', () => this.handlers.onBoard());
     this.soundBtn = h('button', 'menu-btn', this.pauseMain, t('ui.sound'));
     this.markerBtn = h('button', 'menu-btn', this.pauseMain, t('ui.markersOn'));
     this.markerBtn.addEventListener('click', () => this.handlers.onMarkers());
-    this.resetBtn = h('button', 'menu-btn danger', this.pauseMain, t('ui.reset'));
+    this.gfxBtn = h('button', 'menu-btn', this.pauseMain, '');
+    this.gfxBtn.addEventListener('click', () => this.handlers.onGfx());
+    this.langBtn = h('button', 'menu-btn lang-btn', this.pauseMain, '');
+    this.langBtn.addEventListener('click', () => { this.pauseMain.classList.add('hidden'); this.langPanel.classList.remove('hidden'); });
+    this.resetBtn = h('button', 'menu-btn danger', this.pauseMain, T('ui.reset'));
+    // language picker: the globe opens a grid of languages, each written in its own script
+    this.langPanel = h('div', 'menu-col hidden', card);
+    h('div', 'lang-title', this.langPanel, '🌐');
+    const grid = h('div', 'lang-grid', this.langPanel);
+    for (const [code, name] of LANG_NAMES) {
+      const b = h('button', 'lang-opt', grid, name);
+      b.dataset.lang = code;
+      b.addEventListener('click', () => { this.handlers.onLang(code); this.langPanel.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); });
+    }
+    const langBack = h('button', 'menu-btn', this.langPanel, T('ui.back'));
+    langBack.addEventListener('click', () => { this.langPanel.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); });
     this.taskList = h('div', 'menu-col hidden', card);
     this.taskRows = h('div', 'task-rows', this.taskList);
-    const back = h('button', 'menu-btn', this.taskList, t('ui.back'));
+    const back = h('button', 'menu-btn', this.taskList, T('ui.back'));
     resume.addEventListener('click', () => this.handlers.onResume());
     tasks.addEventListener('click', () => { this.pauseMain.classList.add('hidden'); this.taskList.classList.remove('hidden'); });
     back.addEventListener('click', () => { this.taskList.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); });
     this.soundBtn.addEventListener('click', () => this.handlers.onSound());
     // restart asks once, in plain view, with two big buttons
     this.resetConfirm = h('div', 'menu-col hidden', card);
-    h('div', 'reset-warning', this.resetConfirm, t('ui.resetSure'));
-    const yes = h('button', 'menu-btn danger', this.resetConfirm, t('ui.reset'));
-    const no = h('button', 'menu-btn', this.resetConfirm, t('ui.back'));
+    h('div', 'reset-warning', this.resetConfirm, T('ui.resetSure'));
+    const yes = h('button', 'menu-btn danger', this.resetConfirm, T('ui.reset'));
+    const no = h('button', 'menu-btn', this.resetConfirm, T('ui.back'));
     this.resetBtn.addEventListener('click', () => {
       this.pauseMain.classList.add('hidden');
       this.resetConfirm.classList.remove('hidden');
@@ -162,10 +180,10 @@ export class UI {
   buildWin() {
     const s = (this.win = h('div', 'screen modal hidden', this.root));
     const card = h('div', 'card win-card', s);
-    h('div', 'sold-stamp', card, t('win.stamp'));
-    h('h2', '', card, t('win.title'));
+    h('div', 'sold-stamp', card, T('win.stamp'));
+    h('h2', '', card, T('win.title'));
     this.winValue = h('div', 'win-value', card, '');
-    const go = h('button', 'big-btn', card, t('win.next'));
+    const go = h('button', 'big-btn', card, T('win.next'));
     go.addEventListener('click', () => this.handlers.onWinClose());
     this.confetti = h('div', 'confetti', s);
   }
@@ -173,10 +191,10 @@ export class UI {
   buildBoard() {
     const s = (this.board = h('div', 'screen modal hidden board-screen', this.root));
     const card = h('div', 'card', s);
-    h('h2', '', card, t('ui.boardTitle'));
+    h('h2', '', card, T('ui.boardTitle'));
     this.boardList = h('div', 'board-list', card);
     this.boardYou = h('div', 'board-you', card);
-    const back = h('button', 'menu-btn', card, t('ui.back'));
+    const back = h('button', 'menu-btn', card, T('ui.back'));
     back.addEventListener('click', () => this.handlers.onBoardClose());
   }
 
@@ -206,8 +224,8 @@ export class UI {
     h('div', 'cut-bar top', s);
     h('div', 'cut-bar bottom', s);
     this.cutLine = h('div', 'cut-line', s);
-    h('div', 'cut-label before', s, t('cut.before'));
-    h('div', 'cut-label after', s, t('cut.after'));
+    h('div', 'cut-label before', s, T('cut.before'));
+    h('div', 'cut-label after', s, T('cut.after'));
     const skip = h('button', 'round-btn cut-skip', s, '⏭');
     skip.addEventListener('click', () => this.handlers.onSkipCut());
   }
@@ -222,13 +240,48 @@ export class UI {
     this.fader.classList.toggle('on', on);
   }
 
+  /** Re-translate every static label after a language switch (dynamic text refreshes itself). */
+  relabel() {
+    for (const el of this.root.querySelectorAll('[data-i18n]')) el.innerHTML = t(el.dataset.i18n);
+    this.toolBtns.forEach((b, i) => { b.querySelector('img').alt = t(`tool.${TOOLS[i]}`); });
+    const cur = LANG_NAMES.find(([c]) => c === getLang());
+    this.langBtn.textContent = `🌐 ${cur ? cur[1] : 'English'}`;
+    for (const b of this.root.querySelectorAll('.lang-opt')) b.classList.toggle('selected', b.dataset.lang === getLang());
+    document.documentElement.lang = getLang();
+    this.root.classList.toggle('rtl', getLang() === 'ar'); // Arabic reads right to left in menus and tips
+  }
+
+  setGfx(level) {
+    this.gfxBtn.textContent = `${t('ui.gfx')}: ${t(`gfx.${level}`)}`;
+  }
+
+  /** First-time coach bubble: text + optional highlighted element; null hides it. */
+  coach(text, target = null) {
+    if (!this.coachEl) {
+      this.coachEl = h('div', 'coach hidden', this.root);
+      this.coachText = h('div', 'coach-text', this.coachEl);
+      const skip = h('button', 'coach-skip', this.coachEl, T('ftue.skip'));
+      skip.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.handlers.onSkipTutorial(); });
+    }
+    if (this.coachTarget) this.coachTarget.classList.remove('coach-glow');
+    this.coachTarget = target;
+    if (!text) { this.coachEl.classList.add('hidden'); return; }
+    this.coachText.textContent = text;
+    this.coachEl.classList.remove('hidden');
+    this.coachEl.classList.remove('pop');
+    void this.coachEl.offsetWidth;
+    this.coachEl.classList.add('pop');
+    if (target) target.classList.add('coach-glow');
+  }
+
   showScreen(name) {
     this.title.classList.toggle('hidden', name !== 'title');
+    if (this.coachEl) this.coachEl.style.visibility = name === 'play' ? '' : 'hidden';
     this.hud.classList.toggle('hidden', name !== 'play' && name !== 'pause' && name !== 'win');
     this.pause.classList.toggle('hidden', name !== 'pause');
     this.win.classList.toggle('hidden', name !== 'win');
     this.cut.classList.toggle('hidden', name !== 'cutscene');
-    if (name === 'pause') { this.taskList.classList.add('hidden'); this.resetConfirm.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); }
+    if (name === 'pause') { this.taskList.classList.add('hidden'); this.resetConfirm.classList.add('hidden'); this.langPanel.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); }
     if (name === 'win') this.burstConfetti();
   }
 

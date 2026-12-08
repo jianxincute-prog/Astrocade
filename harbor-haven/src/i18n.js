@@ -1,7 +1,8 @@
-// Localisation: 12 languages, picked from the device language, English by default.
+// Localisation: 13 languages (incl. Arabic), picked from the device language, English by default; a manual pick is saved.
 
 const STR = {
   en: {
+    'ui.gfx': '🖥 Graphics', 'gfx.low': 'Low', 'gfx.mid': 'Mid', 'gfx.high': 'High', 'ftue.move': 'Move with the joystick (WASD on PC)', 'ftue.look': 'Drag on the screen to look around', 'ftue.act': 'Aim at a floating icon and hold the action button', 'ftue.find': 'Lost? Tap 🔍 to find the next job', 'ftue.boat': 'The old boat on the Outer Pier pays a big bonus ⛵', 'ftue.skip': 'Skip',
     'tool.hand': 'Hand', 'tool.mower': 'Sea-grass trimmer', 'tool.sponge': 'Sponge', 'tool.scraper': 'Scraper', 'tool.roller': 'Paint Roller', 'tool.crowbar': 'Crowbar', 'tool.hammer': 'Hammer',
     'part.fence': 'Pier railing', 'part.post': 'Mooring post', 'part.window': 'Porthole', 'part.door': 'Cabin hatch', 'part.decor': 'Buoy & fittings', 'part.floor': 'Deck boards', 'part.ceiling': 'Canopy', 'part.furniture': 'Boat fittings',
     'zone.depan': 'Main Pier', 'zone.belakang': 'Outer Pier', 'zone.dalam': 'Boat Cabin',
@@ -17,6 +18,7 @@ const STR = {
     'cut.before': 'BEFORE', 'cut.after': 'AFTER',
   },
   id: {
+    'ui.gfx': '🖥 Grafis', 'gfx.low': 'Rendah', 'gfx.mid': 'Sedang', 'gfx.high': 'Tinggi', 'ftue.move': 'Jalan pakai joystick (WASD di PC)', 'ftue.look': 'Geser layar untuk melihat sekeliling', 'ftue.act': 'Bidik ikon melayang lalu tahan tombol aksi', 'ftue.find': 'Bingung? Ketuk 🔍 untuk cari tugas berikutnya', 'ftue.boat': 'Perahu tua di Dermaga Luar memberi bonus besar ⛵', 'ftue.skip': 'Lewati',
     'tool.hand': 'Tangan', 'tool.mower': 'Pemangkas Rumput Laut', 'tool.sponge': 'Spons', 'tool.scraper': 'Kerok', 'tool.roller': 'Rol Cat', 'tool.crowbar': 'Linggis', 'tool.hammer': 'Palu',
     'part.fence': 'Pagar dermaga', 'part.post': 'Tiang tambat', 'part.window': 'Jendela kapal', 'part.door': 'Pintu kabin', 'part.decor': 'Pelampung & perlengkapan', 'part.floor': 'Papan geladak', 'part.ceiling': 'Kanopi', 'part.furniture': 'Perlengkapan kapal',
     'zone.depan': 'Dermaga utama', 'zone.belakang': 'Dermaga luar', 'zone.dalam': 'Kabin kapal',
@@ -31,7 +33,24 @@ const STR = {
     'sign.house': 'DERMAGA', 'sign.forSale': 'SELAMAT DATANG', 'sign.sold': 'DIPULIHKAN', 'edit.drag': '📦 Seret kotak suplai',
     'cut.before': 'SEBELUM', 'cut.after': 'SESUDAH',
   },
+  ar: {
+    'ui.gfx': '🖥 الرسومات', 'gfx.low': 'منخفضة', 'gfx.mid': 'متوسطة', 'gfx.high': 'عالية', 'ftue.move': 'تحرك بعصا التحكم (WASD على الحاسوب)', 'ftue.look': 'اسحب على الشاشة للنظر حولك', 'ftue.act': 'صوّب نحو أيقونة عائمة واضغط مطولًا على زر العمل', 'ftue.find': 'تائه؟ اضغط 🔍 لإيجاد المهمة التالية', 'ftue.boat': 'القارب القديم على الرصيف الخارجي يمنح مكافأة كبيرة ⛵', 'ftue.skip': 'تخطي',
+    'tool.hand': 'اليد', 'tool.mower': 'مقص الأعشاب البحرية', 'tool.sponge': 'إسفنجة', 'tool.scraper': 'مكشطة', 'tool.roller': 'بكرة الطلاء', 'tool.crowbar': 'عتلة', 'tool.hammer': 'مطرقة',
+    'part.fence': 'سياج الرصيف', 'part.post': 'عمود الرسو', 'part.window': 'نافذة دائرية', 'part.door': 'باب المقصورة', 'part.decor': 'عوامة وتجهيزات', 'part.floor': 'ألواح السطح', 'part.ceiling': 'مظلة', 'part.furniture': 'تجهيزات القارب',
+    'zone.depan': 'الرصيف الرئيسي', 'zone.belakang': 'الرصيف الخارجي', 'zone.dalam': 'مقصورة القارب',
+    'target.trash': 'نفايات الميناء', 'target.leaves': 'أعشاب بحرية جافة', 'target.grass': 'أعشاب بحرية', 'target.stain': 'بقعة ملح وطحالب', 'target.wall': 'جدار حظيرة القوارب', 'target.hull': 'هيكل القارب',
+    'done.grass': '✓ الأعشاب مرتبة', 'done.wall': '✓ الجدار جاهز', 'done.hull': '✓ القارب يبدو جديدًا', 'done.part': '✓ تم تركيب {x}', 'repaint': '🎨 إعادة الطلاء؟',
+    'tip.markers': 'الأيقونات العائمة = مهام', 'tip.sweep': '👆 اضغط واسحب للتنظيف', 'toast.zone': '✨ اكتمل {x}!', 'toast.milestone': '🏠 اكتمل {x}%!',
+    'toast.fetch': '📦 خذ {x} من صندوق المؤن', 'toast.next': 'التالي: {x}',
+    'ui.play': '▶ العب', 'ui.pause': 'إيقاف مؤقت', 'ui.resume': '▶ متابعة', 'ui.tasks': '📋 قائمة المهام', 'ui.sound': '🔊 الصوت', 'ui.soundOff': '🔇 الصوت',
+    'ui.markersOn': '📍 العلامات: تشغيل', 'ui.markersOff': '📍 العلامات: إيقاف', 'ui.reset': '↺ البدء من جديد', 'ui.resetSure': '⚠ متأكد؟ سيضيع كل التقدم', 'ui.back': '← رجوع',
+    'ui.board': '🏆 لوحة الصدارة', 'ui.boardTitle': 'حراس الميناء', 'ui.loading': 'جارٍ التحميل…', 'ui.empty': 'لا توجد نتائج بعد', 'ui.you': 'ترتيبك',
+    'win.stamp': 'تم الترميم!', 'win.title': 'تم ترميم الميناء!', 'win.sale': '⚓ مكافأة الترميم', 'win.total': '💰 مجموع الأرباح', 'win.next': '⛵ الميناء التالي',
+    'sign.house': 'الميناء', 'sign.forSale': 'أهلًا', 'sign.sold': 'تم الترميم', 'edit.drag': '📦 اسحب صناديق المؤن',
+    'cut.before': 'قبل', 'cut.after': 'بعد',
+  },
   es: {
+    'ui.gfx': '🖥 Gráficos', 'gfx.low': 'Bajos', 'gfx.mid': 'Medios', 'gfx.high': 'Altos', 'ftue.move': 'Muévete con el joystick (WASD en PC)', 'ftue.look': 'Arrastra la pantalla para mirar', 'ftue.act': 'Apunta a un icono flotante y mantén el botón de acción', 'ftue.find': '¿Perdido? Toca 🔍 para encontrar la siguiente tarea', 'ftue.boat': 'El viejo barco del Muelle Exterior da un gran bono ⛵', 'ftue.skip': 'Saltar',
     'tool.hand': 'Mano', 'tool.mower': 'Cortacésped', 'tool.sponge': 'Esponja', 'tool.scraper': 'Rasqueta', 'tool.roller': 'Rodillo', 'tool.crowbar': 'Palanca', 'tool.hammer': 'Martillo',
     'part.fence': 'Valla', 'part.post': 'Poste', 'part.window': 'Ventana', 'part.door': 'Puerta', 'part.decor': 'Decoración', 'part.floor': 'Suelo', 'part.ceiling': 'Techo', 'part.furniture': 'Mueble',
     'zone.depan': 'Jardín delantero', 'zone.belakang': 'Patio trasero', 'zone.dalam': 'Interior',
@@ -47,6 +66,7 @@ const STR = {
     'cut.before': 'ANTES', 'cut.after': 'DESPUÉS',
   },
   pt: {
+    'ui.gfx': '🖥 Gráficos', 'gfx.low': 'Baixo', 'gfx.mid': 'Médio', 'gfx.high': 'Alto', 'ftue.move': 'Ande com o joystick (WASD no PC)', 'ftue.look': 'Arraste a tela para olhar em volta', 'ftue.act': 'Mire num ícone flutuante e segure o botão de ação', 'ftue.find': 'Perdido? Toque 🔍 para achar a próxima tarefa', 'ftue.boat': 'O barco velho no Píer Externo dá um grande bônus ⛵', 'ftue.skip': 'Pular',
     'tool.hand': 'Mão', 'tool.mower': 'Cortador', 'tool.sponge': 'Esponja', 'tool.scraper': 'Espátula', 'tool.roller': 'Rolo', 'tool.crowbar': 'Pé de cabra', 'tool.hammer': 'Martelo',
     'part.fence': 'Cerca', 'part.post': 'Pilar', 'part.window': 'Janela', 'part.door': 'Porta', 'part.decor': 'Decoração', 'part.floor': 'Piso', 'part.ceiling': 'Forro', 'part.furniture': 'Móvel',
     'zone.depan': 'Quintal da frente', 'zone.belakang': 'Quintal dos fundos', 'zone.dalam': 'Interior',
@@ -62,6 +82,7 @@ const STR = {
     'cut.before': 'ANTES', 'cut.after': 'DEPOIS',
   },
   fr: {
+    'ui.gfx': '🖥 Graphismes', 'gfx.low': 'Bas', 'gfx.mid': 'Moyen', 'gfx.high': 'Élevé', 'ftue.move': 'Déplace-toi avec le joystick (ZQSD/WASD sur PC)', 'ftue.look': 'Fais glisser l\'écran pour regarder autour', 'ftue.act': 'Vise une icône flottante et maintiens le bouton d\'action', 'ftue.find': 'Perdu ? Touche 🔍 pour trouver la tâche suivante', 'ftue.boat': 'Le vieux bateau du Quai Extérieur rapporte un gros bonus ⛵', 'ftue.skip': 'Passer',
     'tool.hand': 'Main', 'tool.mower': 'Tondeuse', 'tool.sponge': 'Éponge', 'tool.scraper': 'Grattoir', 'tool.roller': 'Rouleau', 'tool.crowbar': 'Pied-de-biche', 'tool.hammer': 'Marteau',
     'part.fence': 'Clôture', 'part.post': 'Poteau', 'part.window': 'Fenêtre', 'part.door': 'Porte', 'part.decor': 'Déco', 'part.floor': 'Parquet', 'part.ceiling': 'Plafond', 'part.furniture': 'Meuble',
     'zone.depan': 'Jardin avant', 'zone.belakang': 'Jardin arrière', 'zone.dalam': 'Intérieur',
@@ -77,6 +98,7 @@ const STR = {
     'cut.before': 'AVANT', 'cut.after': 'APRÈS',
   },
   de: {
+    'ui.gfx': '🖥 Grafik', 'gfx.low': 'Niedrig', 'gfx.mid': 'Mittel', 'gfx.high': 'Hoch', 'ftue.move': 'Bewege dich mit dem Joystick (WASD am PC)', 'ftue.look': 'Wische über den Bildschirm, um dich umzusehen', 'ftue.act': 'Ziele auf ein schwebendes Symbol und halte die Aktionstaste', 'ftue.find': 'Verirrt? Tippe auf 🔍 für die nächste Aufgabe', 'ftue.boat': 'Das alte Boot am Außensteg bringt einen großen Bonus ⛵', 'ftue.skip': 'Überspringen',
     'tool.hand': 'Hand', 'tool.mower': 'Rasenmäher', 'tool.sponge': 'Schwamm', 'tool.scraper': 'Spachtel', 'tool.roller': 'Farbroller', 'tool.crowbar': 'Brechstange', 'tool.hammer': 'Hammer',
     'part.fence': 'Zaun', 'part.post': 'Pfosten', 'part.window': 'Fenster', 'part.door': 'Tür', 'part.decor': 'Deko', 'part.floor': 'Boden', 'part.ceiling': 'Decke', 'part.furniture': 'Möbel',
     'zone.depan': 'Vorgarten', 'zone.belakang': 'Garten', 'zone.dalam': 'Innenraum',
@@ -92,6 +114,7 @@ const STR = {
     'cut.before': 'VORHER', 'cut.after': 'NACHHER',
   },
   it: {
+    'ui.gfx': '🖥 Grafica', 'gfx.low': 'Bassa', 'gfx.mid': 'Media', 'gfx.high': 'Alta', 'ftue.move': 'Muoviti con il joystick (WASD su PC)', 'ftue.look': 'Trascina lo schermo per guardarti intorno', 'ftue.act': 'Mira un\'icona fluttuante e tieni premuto il tasto azione', 'ftue.find': 'Perso? Tocca 🔍 per trovare il prossimo lavoro', 'ftue.boat': 'La vecchia barca sul Molo Esterno dà un grande bonus ⛵', 'ftue.skip': 'Salta',
     'tool.hand': 'Mano', 'tool.mower': 'Tosaerba', 'tool.sponge': 'Spugna', 'tool.scraper': 'Raschietto', 'tool.roller': 'Rullo', 'tool.crowbar': 'Piede di porco', 'tool.hammer': 'Martello',
     'part.fence': 'Recinto', 'part.post': 'Pilastro', 'part.window': 'Finestra', 'part.door': 'Porta', 'part.decor': 'Decoro', 'part.floor': 'Pavimento', 'part.ceiling': 'Soffitto', 'part.furniture': 'Mobile',
     'zone.depan': 'Giardino davanti', 'zone.belakang': 'Cortile', 'zone.dalam': 'Interni',
@@ -107,6 +130,7 @@ const STR = {
     'cut.before': 'PRIMA', 'cut.after': 'DOPO',
   },
   ru: {
+    'ui.gfx': '🖥 Графика', 'gfx.low': 'Низкая', 'gfx.mid': 'Средняя', 'gfx.high': 'Высокая', 'ftue.move': 'Двигайся джойстиком (WASD на ПК)', 'ftue.look': 'Проведи по экрану, чтобы осмотреться', 'ftue.act': 'Наведи на парящий значок и удерживай кнопку действия', 'ftue.find': 'Потерялся? Нажми 🔍, чтобы найти следующую задачу', 'ftue.boat': 'Старая лодка на внешнем причале даёт большой бонус ⛵', 'ftue.skip': 'Пропустить',
     'tool.hand': 'Рука', 'tool.mower': 'Газонокосилка', 'tool.sponge': 'Губка', 'tool.scraper': 'Скребок', 'tool.roller': 'Валик', 'tool.crowbar': 'Лом', 'tool.hammer': 'Молоток',
     'part.fence': 'Забор', 'part.post': 'Столб', 'part.window': 'Окно', 'part.door': 'Дверь', 'part.decor': 'Декор', 'part.floor': 'Пол', 'part.ceiling': 'Потолок', 'part.furniture': 'Мебель',
     'zone.depan': 'Передний двор', 'zone.belakang': 'Задний двор', 'zone.dalam': 'Дом',
@@ -122,6 +146,7 @@ const STR = {
     'cut.before': 'ДО', 'cut.after': 'ПОСЛЕ',
   },
   ja: {
+    'ui.gfx': '🖥 グラフィック', 'gfx.low': '低', 'gfx.mid': '中', 'gfx.high': '高', 'ftue.move': 'ジョイスティックで移動（PCはWASD）', 'ftue.look': '画面をドラッグして見回そう', 'ftue.act': '浮かぶアイコンを狙ってアクションボタンを長押し', 'ftue.find': '迷ったら🔍で次の作業を探そう', 'ftue.boat': '外側の桟橋の古いボートは大きなボーナス ⛵', 'ftue.skip': 'スキップ',
     'tool.hand': '手', 'tool.mower': '芝刈り機', 'tool.sponge': 'スポンジ', 'tool.scraper': 'スクレーパー', 'tool.roller': 'ローラー', 'tool.crowbar': 'バール', 'tool.hammer': 'ハンマー',
     'part.fence': 'フェンス', 'part.post': '柱', 'part.window': '窓', 'part.door': 'ドア', 'part.decor': '飾り', 'part.floor': '床', 'part.ceiling': '天井', 'part.furniture': '家具',
     'zone.depan': '前庭', 'zone.belakang': '裏庭', 'zone.dalam': '室内',
@@ -137,6 +162,7 @@ const STR = {
     'cut.before': 'ビフォー', 'cut.after': 'アフター',
   },
   ko: {
+    'ui.gfx': '🖥 그래픽', 'gfx.low': '낮음', 'gfx.mid': '중간', 'gfx.high': '높음', 'ftue.move': '조이스틱으로 이동 (PC는 WASD)', 'ftue.look': '화면을 드래그해 둘러보세요', 'ftue.act': '떠 있는 아이콘을 조준하고 액션 버튼을 누르고 있으세요', 'ftue.find': '길을 잃었나요? 🔍를 눌러 다음 작업을 찾으세요', 'ftue.boat': '바깥 부두의 낡은 보트는 큰 보너스 ⛵', 'ftue.skip': '건너뛰기',
     'tool.hand': '손', 'tool.mower': '잔디깎이', 'tool.sponge': '스펀지', 'tool.scraper': '스크레이퍼', 'tool.roller': '페인트 롤러', 'tool.crowbar': '쇠지렛대', 'tool.hammer': '망치',
     'part.fence': '울타리', 'part.post': '기둥', 'part.window': '창문', 'part.door': '문', 'part.decor': '장식', 'part.floor': '바닥', 'part.ceiling': '천장', 'part.furniture': '가구',
     'zone.depan': '앞마당', 'zone.belakang': '뒷마당', 'zone.dalam': '실내',
@@ -152,6 +178,7 @@ const STR = {
     'cut.before': '전', 'cut.after': '후',
   },
   zh: {
+    'ui.gfx': '🖥 画质', 'gfx.low': '低', 'gfx.mid': '中', 'gfx.high': '高', 'ftue.move': '用摇杆移动（电脑用 WASD）', 'ftue.look': '拖动屏幕环顾四周', 'ftue.act': '瞄准漂浮图标并按住操作键', 'ftue.find': '迷路了？点 🔍 找下一个任务', 'ftue.boat': '外码头的旧船有大奖励 ⛵', 'ftue.skip': '跳过',
     'tool.hand': '手', 'tool.mower': '割草机', 'tool.sponge': '海绵', 'tool.scraper': '刮刀', 'tool.roller': '滚筒刷', 'tool.crowbar': '撬棍', 'tool.hammer': '锤子',
     'part.fence': '围栏', 'part.post': '立柱', 'part.window': '窗户', 'part.door': '门', 'part.decor': '装饰', 'part.floor': '地板', 'part.ceiling': '天花板', 'part.furniture': '家具',
     'zone.depan': '前院', 'zone.belakang': '后院', 'zone.dalam': '室内',
@@ -167,6 +194,7 @@ const STR = {
     'cut.before': '之前', 'cut.after': '之后',
   },
   tr: {
+    'ui.gfx': '🖥 Grafik', 'gfx.low': 'Düşük', 'gfx.mid': 'Orta', 'gfx.high': 'Yüksek', 'ftue.move': 'Joystick ile yürü (PC\'de WASD)', 'ftue.look': 'Etrafa bakmak için ekranı sürükle', 'ftue.act': 'Yüzen bir simgeye nişan al ve eylem tuşunu basılı tut', 'ftue.find': 'Kayboldun mu? Sonraki işi bulmak için 🔍\'ye dokun', 'ftue.boat': 'Dış İskele\'deki eski tekne büyük bonus verir ⛵', 'ftue.skip': 'Geç',
     'tool.hand': 'El', 'tool.mower': 'Çim Biçici', 'tool.sponge': 'Sünger', 'tool.scraper': 'Spatula', 'tool.roller': 'Boya Rulosu', 'tool.crowbar': 'Levye', 'tool.hammer': 'Çekiç',
     'part.fence': 'Çit', 'part.post': 'Direk', 'part.window': 'Pencere', 'part.door': 'Kapı', 'part.decor': 'Dekor', 'part.floor': 'Zemin', 'part.ceiling': 'Tavan', 'part.furniture': 'Mobilya',
     'zone.depan': 'Ön Bahçe', 'zone.belakang': 'Arka Bahçe', 'zone.dalam': 'İç Mekân',
@@ -184,6 +212,9 @@ const STR = {
 };
 
 export const LANGS = Object.keys(STR);
+/** Language picker order: the five core languages first, each named in its own script. */
+export const LANG_NAMES = [['en', 'English'], ['id', 'Bahasa Indonesia'], ['ar', 'العربية'], ['es', 'Español'], ['fr', 'Français'],
+  ['pt', 'Português'], ['de', 'Deutsch'], ['it', 'Italiano'], ['ru', 'Русский'], ['ja', '日本語'], ['ko', '한국어'], ['zh', '中文'], ['tr', 'Türkçe']];
 
 /** Pick the first supported device language; English otherwise. */
 export function detectLang(list = (typeof navigator !== 'undefined' && (navigator.languages || [navigator.language])) || []) {

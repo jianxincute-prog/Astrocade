@@ -128,8 +128,9 @@ test('endless houses: house 1 is the original, later houses differ but stay dete
   }
 });
 
-test('language detection: 12 languages, English default, every key translated', () => {
-  assert.equal(LANGS.length, 12);
+test('language detection: 13 languages incl. Arabic, English default, every key translated', () => {
+  assert.equal(LANGS.length, 13);
+  assert.equal(detectLang(['ar-SA']), 'ar');
   assert.equal(detectLang(['de-AT', 'en']), 'de');
   assert.equal(detectLang(['in-ID']), 'id');
   assert.equal(detectLang(['xx', 'pt-BR']), 'pt');
