@@ -186,6 +186,8 @@ export class UI {
     this.winValue = h('div', 'win-value', card, '');
     const go = h('button', 'big-btn', card, T('win.next'));
     go.addEventListener('click', () => this.handlers.onWinClose());
+    const sh = h('button', 'share-btn', card, T('ui.share'));
+    sh.addEventListener('click', () => this.handlers.onShare('win'));
     this.confetti = h('div', 'confetti', s);
   }
 
@@ -195,6 +197,8 @@ export class UI {
     h('h2', '', card, T('ui.boardTitle'));
     this.boardList = h('div', 'board-list', card);
     this.boardYou = h('div', 'board-you', card);
+    const sh = h('button', 'share-btn', card, T('ui.share'));
+    sh.addEventListener('click', () => this.handlers.onShare('board'));
     const back = h('button', 'menu-btn', card, T('ui.back'));
     back.addEventListener('click', () => this.handlers.onBoardClose());
   }
@@ -277,6 +281,7 @@ export class UI {
 
   showScreen(name) {
     this.title.classList.toggle('hidden', name !== 'title');
+    if (name !== 'play' && this.momentBtn) this.momentBtn.classList.add('hidden');
     if (this.coachEl) this.coachEl.style.visibility = name === 'play' ? '' : 'hidden';
     this.hud.classList.toggle('hidden', name !== 'play' && name !== 'pause' && name !== 'win');
     this.pause.classList.toggle('hidden', name !== 'pause');
@@ -403,6 +408,27 @@ export class UI {
     if (this.ui.walking === on) return;
     this.ui.walking = on;
     this.viewmodel.classList.toggle('walking', on);
+  }
+
+  /** A share chip that pops in under the toast for a few seconds after an epic moment. */
+  offerShare(moment) {
+    if (!window.lib || !lib.share) return;
+    if (!this.momentBtn) {
+      this.momentBtn = h('button', 'moment-share hidden', this.root);
+      this.momentBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+      this.momentBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.momentBtn.classList.add('hidden');
+        if (this.moment) this.handlers.onShare(this.moment);
+      });
+    }
+    this.moment = moment;
+    this.momentBtn.textContent = t('ui.share');
+    this.momentBtn.classList.remove('hidden', 'show');
+    void this.momentBtn.offsetWidth;
+    this.momentBtn.classList.add('show');
+    clearTimeout(this.momentT);
+    this.momentT = setTimeout(() => this.momentBtn.classList.add('hidden'), 6000);
   }
 
   showToast(text) {

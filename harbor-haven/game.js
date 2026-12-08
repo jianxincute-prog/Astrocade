@@ -20,6 +20,7 @@ import { Particles, floatText } from './src/fx.js';
 import * as Audio from './src/audio.js';
 import { runEditor } from './src/editor.js';
 import { Cutscene } from './src/cutscene.js';
+import { grabFrame, makeCard } from './src/share.js';
 import { t as tr, setLang, getLang, detectLang, money, STR } from './src/i18n.js';
 
 const EYE = 1.62;
@@ -200,6 +201,9 @@ function run(mode) {
   let frameN = 0;
   let state = null;
   let cut = null;
+  let winShot = null;
+  let winSplit = 0.5;
+  let lastRank = null;
   let cutDone = null;
   let ui = null;
   let shadowT = 0;
@@ -235,6 +239,8 @@ function run(mode) {
         if (cut.shot !== shot) Audio.play('sfx_whoosh', { vol: 0.7 });
         ui.setCutSplit(cut.split);
         cut.render(renderer);
+        // keep one before/after frame of the first shot for the share card (same task as the render)
+        if (!winShot && cut.shot === 0 && cut.split <= 0.5) { winShot = grabFrame(renderer.domElement); winSplit = cut.split; }
       } else endCutscene();
       requestAnimationFrame(loop);
       return;
@@ -336,6 +342,7 @@ function run(mode) {
     onWinClose: () => nextHouse(),
     onBoard: () => openBoard(),
     onBoardClose: () => ui.hideBoard(),
+    onShare: (kind) => shareMoment(kind),
     onSkipCut: () => cut && cut.skip(),
     onMarkers: () => {
       state.markersOn = !state.markersOn;
@@ -489,7 +496,15 @@ function run(mode) {
       if (d && d.done === d.total && !state.zonesDone.has(z)) {
         state.zonesDone.add(z);
         ui.showToast(tr('toast.zone', zoneName(z)));
+        if (summary.pct < 100) ui.offerShare({ kind: 'zone', zone: z });
       }
+    }
+    const hulls = H.tasks.filter((t) => t.kind === 'hull');
+    if (hulls.length && !state.boatDone && hulls.every(isDone)) {
+      state.boatDone = true;
+      ui.showToast(tr('done.hull'));
+      Audio.play('sfx_fanfare', { vol: 0.6 });
+      if (summary.pct < 100) ui.offerShare({ kind: 'boat' });
     }
     const m = Math.floor(summary.pct / 25) * 25;
     if (m > state.milestone && summary.pct < 100) {
@@ -555,6 +570,7 @@ function run(mode) {
     initialHud = true;
     refreshHud();
     for (const [z] of Object.entries(ZONES)) if (summary.byZone[z]?.done === summary.byZone[z]?.total) state.zonesDone.add(z);
+    { const hs = H.tasks.filter((t) => t.kind === 'hull'); state.boatDone = hs.length > 0 && hs.every(isDone); }
     state.milestone = Math.floor(summary.pct / 25) * 25;
   }).catch(() => {});
 
@@ -565,6 +581,7 @@ function run(mode) {
     H.markers.enabled = state.markersOn;
     state.won = false;
     state.zonesDone = new Set();
+    state.boatDone = false;
     state.milestone = 0;
     state.carrying = null;
     state.target = null;
@@ -617,6 +634,8 @@ function run(mode) {
     world.setDayPhase(dayPhase);
     H.world.update(1); // settle any running pop / fly-off animations in the finished house
     cut = new Cutscene(camera, scene, H.scene);
+    winShot = null;
+    setMarkersVisible(false);
     cutDone = () => {
       scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       renderer.renderLists.dispose();
@@ -629,6 +648,7 @@ function run(mode) {
 
   function endCutscene() {
     cut = null;
+    setMarkersVisible(true);
     renderer.shadowMap.autoUpdate = false;
     H.world.shadowDirty = true;
     const d = cutDone;
@@ -643,11 +663,73 @@ function run(mode) {
     lastSubmitted = score;
     try { await lib.addPlayerScoreToLeaderboard(score, 10); } catch (e) { /* not saved / offline */ }
   }
+  // Share-card camera angles: the dry-docked boat, each work zone and a wide establishing shot.
+  const SHARE_VIEWS = {
+    boat: { pos: [5.6, 2.7, -16.6], look: [0, 1.0, -12.3] },
+    depan: { pos: [-7, 3.4, 18.5], look: [0, 1.8, 5] },
+    belakang: { pos: [5.6, 2.7, -16.6], look: [0, 1.0, -12.3] },
+    dalam: { pos: [-5.4, 1.75, 4.9], look: [2.8, 1.0, 0.8] },
+    wide: { pos: [8, 3.0, 18.5], look: [0, 1.8, 3] },
+  };
+  const shareCam = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+  const setMarkersVisible = (on) => { for (const g of Object.values(H.markers.groups)) g.pts.visible = on; };
+  /** Render one clean frame (no job markers) from a share angle and copy it before the browser clears it. */
+  function shotFrom(view) {
+    const v = SHARE_VIEWS[view] || SHARE_VIEWS.wide;
+    shareCam.fov = camera.fov;
+    shareCam.aspect = camera.aspect;
+    shareCam.position.set(...v.pos);
+    shareCam.lookAt(...v.look);
+    shareCam.updateProjectionMatrix();
+    shareCam.updateMatrixWorld();
+    const beacon = H.beacon.visible;
+    H.beacon.visible = false;
+    setMarkersVisible(false);
+    renderer.render(H.scene, shareCam);
+    const shot = grabFrame(renderer.domElement);
+    setMarkersVisible(true);
+    H.beacon.visible = beacon;
+    return shot;
+  }
+
+  /** Share an epic moment through Astrocade's share sheet. Called from the player's tap. */
+  function shareMoment(moment) {
+    if (!lib.share) return;
+    const kind = moment.kind || moment;
+    let shot = null;
+    let card;
+    if (kind === 'win' && winShot) {
+      card = makeCard({ shot: winShot, split: winSplit, labels: { before: tr('cut.before'), after: tr('cut.after') },
+        headline: tr('share.winTitle', state.house), sub: `💰 ${money(state.coins)}` });
+    } else {
+      // a fresh, clean frame of the moment: render and copy with no await in between
+      shot = shotFrom(kind === 'boat' ? 'boat' : kind === 'zone' ? moment.zone : 'wide');
+      if (kind === 'board') {
+        card = makeCard({ shot, badge: lastRank ? `🏆 #${lastRank}` : '🏆', headline: lastRank ? tr('share.boardTitle', lastRank) : tr('share.boardNoRank'), sub: `💰 ${money(state.coins)}` });
+      } else if (kind === 'boat') {
+        card = makeCard({ shot, badge: '⛵✨', headline: tr('share.boatTitle'), sub: `💰 ${money(state.coins)}` });
+      } else if (kind === 'zone') {
+        card = makeCard({ shot, badge: '⚓✨', headline: tr('share.zoneTitle', zoneName(moment.zone)), sub: `💰 ${money(state.coins)}` });
+      } else {
+        card = makeCard({ shot, headline: tr('share.winTitle', state.house), sub: `💰 ${money(state.coins)}` });
+      }
+    }
+    const title = kind === 'board' && lastRank ? tr('share.boardTitle', lastRank)
+      : kind === 'board' ? tr('share.boardNoRank')
+      : kind === 'boat' ? tr('share.boatTitle')
+      : kind === 'zone' ? tr('share.zoneTitle', zoneName(moment.zone))
+      : tr('share.winTitle', state.house);
+    Audio.play('sfx_click', { vol: 0.5 });
+    lib.haptics.play('tick');
+    Promise.resolve(lib.share({ image: card, title: title.slice(0, 48), description: tr('share.desc').slice(0, 120), text: tr('share.text').slice(0, 140) })).catch(() => {});
+  }
+
   async function openBoard() {
     ui.showBoard(null);
     try {
       await submitScore();
       const r = await lib.getTopNEntriesFromLeaderboard(10);
+      lastRank = (r && r.userRank) || null;
       ui.showBoard((r && r.entries) || [], r && r.userRank, state.coins);
     } catch (e) {
       ui.showBoard([], null, state.coins);

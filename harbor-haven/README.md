@@ -204,3 +204,14 @@ hold click / Space / E to work, keys 1–7 for tools.
   - bench → rope-lashed dock bench, moved behind the dry-docked boat (it used to sit inside the boat's footprint)
 - **Supply crates**: wooden crates with a stencilled anchor, rope handles and an open lid.
 - **Junk**: the cardboard box is now a broken fish crate, and the trash bag a tangled fishing net with floats (old tyres stay as dock fenders).
+
+## Sharing epic moments (`src/share.js`)
+`lib.share` is offered at the game's big moments, always from the player's own tap:
+- **Boat restored** (every hull side done) and **zone restored**: a blue 📤 chip pops under the toast for 6 s.
+- **Harbor restored**: a 📤 button on the win card. The card uses a before/after frame grabbed mid-wipe in the first cutscene shot.
+- **Leaderboard**: a 📤 button in the Harbor Keepers panel; the card shows the player's rank (#N) and earnings.
+
+`makeCard()` draws a 720 x 1080 picture: a clean frame (job markers and beacon hidden) from a fixed share camera
+(`SHARE_VIEWS` in game.js: boat, each zone, wide), the HARBOR HAVEN / BOAT RESTORER 3D logo, a badge, the headline and
+earnings. The band y 940-1041 stays clear for the preview's PLAY button. `grabFrame()` copies the WebGL canvas in the
+same task as the render. Titles, descriptions and messages are translated (`share.*` keys, all 13 languages).

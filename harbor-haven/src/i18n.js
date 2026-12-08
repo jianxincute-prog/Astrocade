@@ -16,6 +16,7 @@ const STR = {
     'win.stamp': 'RESTORED!', 'win.title': 'Harbor restored!', 'win.sale': '⚓ Restoration reward', 'win.total': '💰 Total earnings', 'win.next': '⛵ Next harbor',
     'sign.house': 'HARBOR', 'sign.forSale': 'WELCOME', 'sign.sold': 'RESTORED', 'edit.drag': '📦 Drag the supply crates',
     'cut.before': 'BEFORE', 'cut.after': 'AFTER',
+    'ui.share': '📤 Share', 'share.winTitle': 'I restored harbor #{x}!', 'share.boatTitle': 'My old boat looks brand new!', 'share.zoneTitle': '{x} restored!', 'share.boardTitle': 'I am #{x} among the Harbor Keepers!', 'share.boardNoRank': 'I joined the Harbor Keepers!', 'share.desc': 'Scrub, scrape and paint a run-down harbor back to life. Can you beat my restoration?', 'share.text': 'Come restore a harbor with me! ⚓',
   },
   id: {
     'ui.gfx': '🖥 Grafis', 'gfx.low': 'Rendah', 'gfx.mid': 'Sedang', 'gfx.high': 'Tinggi', 'ftue.move': 'Jalan pakai joystick (WASD di PC)', 'ftue.look': 'Geser layar untuk melihat sekeliling', 'ftue.act': 'Bidik ikon melayang lalu tahan tombol aksi', 'ftue.find': 'Bingung? Ketuk 🔍 untuk cari tugas berikutnya', 'ftue.boat': 'Perahu tua di Dermaga Luar memberi bonus besar ⛵', 'ftue.skip': 'Lewati',
@@ -32,6 +33,7 @@ const STR = {
     'win.stamp': 'PULIH!', 'win.title': 'Dermaga kembali indah!', 'win.sale': '⚓ Hadiah restorasi', 'win.total': '💰 Total penghasilan', 'win.next': '⛵ Dermaga berikutnya',
     'sign.house': 'DERMAGA', 'sign.forSale': 'SELAMAT DATANG', 'sign.sold': 'DIPULIHKAN', 'edit.drag': '📦 Seret kotak suplai',
     'cut.before': 'SEBELUM', 'cut.after': 'SESUDAH',
+    'ui.share': '📤 Bagikan', 'share.winTitle': 'Aku memulihkan dermaga #{x}!', 'share.boatTitle': 'Perahu tuaku seperti baru!', 'share.zoneTitle': '{x} sudah pulih!', 'share.boardTitle': 'Aku peringkat #{x} Penjaga Dermaga!', 'share.boardNoRank': 'Aku masuk papan Penjaga Dermaga!', 'share.desc': 'Gosok, kerok, dan cat dermaga tua sampai cantik lagi. Bisa kalahkan restorasiku?', 'share.text': 'Ayo pulihkan dermaga bareng aku! ⚓',
   },
   ar: {
     'ui.gfx': '🖥 الرسومات', 'gfx.low': 'منخفضة', 'gfx.mid': 'متوسطة', 'gfx.high': 'عالية', 'ftue.move': 'تحرك بعصا التحكم (WASD على الحاسوب)', 'ftue.look': 'اسحب على الشاشة للنظر حولك', 'ftue.act': 'صوّب نحو أيقونة عائمة واضغط مطولًا على زر العمل', 'ftue.find': 'تائه؟ اضغط 🔍 لإيجاد المهمة التالية', 'ftue.boat': 'القارب القديم على الرصيف الخارجي يمنح مكافأة كبيرة ⛵', 'ftue.skip': 'تخطي',
@@ -48,6 +50,7 @@ const STR = {
     'win.stamp': 'تم الترميم!', 'win.title': 'تم ترميم الميناء!', 'win.sale': '⚓ مكافأة الترميم', 'win.total': '💰 مجموع الأرباح', 'win.next': '⛵ الميناء التالي',
     'sign.house': 'الميناء', 'sign.forSale': 'أهلًا', 'sign.sold': 'تم الترميم', 'edit.drag': '📦 اسحب صناديق المؤن',
     'cut.before': 'قبل', 'cut.after': 'بعد',
+    'ui.share': '📤 مشاركة', 'share.winTitle': 'رمّمت الميناء رقم {x}!', 'share.boatTitle': 'قاربي القديم يبدو جديدًا!', 'share.zoneTitle': 'تم ترميم {x}!', 'share.boardTitle': 'أنا في المركز {x} بين حراس الميناء!', 'share.boardNoRank': 'انضممت إلى حراس الميناء!', 'share.desc': 'نظّف واكشط وادهن ميناءً قديمًا ليعود جميلًا. هل تتفوق على ترميمي؟', 'share.text': 'تعال ورمّم ميناءً معي! ⚓',
   },
   es: {
     'ui.gfx': '🖥 Gráficos', 'gfx.low': 'Bajos', 'gfx.mid': 'Medios', 'gfx.high': 'Altos', 'ftue.move': 'Muévete con el joystick (WASD en PC)', 'ftue.look': 'Arrastra la pantalla para mirar', 'ftue.act': 'Apunta a un icono flotante y mantén el botón de acción', 'ftue.find': '¿Perdido? Toca 🔍 para encontrar la siguiente tarea', 'ftue.boat': 'El viejo barco del Muelle Exterior da un gran bono ⛵', 'ftue.skip': 'Saltar',
@@ -64,6 +67,7 @@ const STR = {
     'win.stamp': '¡RESTAURADO!', 'win.title': '¡Puerto restaurado!', 'win.sale': '⚓ Premio de restauración', 'win.total': '💰 Ganancias totales', 'win.next': '⛵ Siguiente puerto',
     'sign.house': 'PUERTO', 'sign.forSale': 'BIENVENIDO', 'sign.sold': 'RESTAURADO', 'edit.drag': '📦 Arrastra las cajas de suministros',
     'cut.before': 'ANTES', 'cut.after': 'DESPUÉS',
+    'ui.share': '📤 Compartir', 'share.winTitle': '¡Restauré el puerto #{x}!', 'share.boatTitle': '¡Mi viejo barco parece nuevo!', 'share.zoneTitle': '¡{x} restaurado!', 'share.boardTitle': '¡Soy el #{x} de los Guardianes del puerto!', 'share.boardNoRank': '¡Ya soy Guardián del puerto!', 'share.desc': 'Friega, raspa y pinta un puerto viejo hasta dejarlo precioso. ¿Superas mi restauración?', 'share.text': '¡Ven a restaurar un puerto conmigo! ⚓',
   },
   pt: {
     'ui.gfx': '🖥 Gráficos', 'gfx.low': 'Baixo', 'gfx.mid': 'Médio', 'gfx.high': 'Alto', 'ftue.move': 'Ande com o joystick (WASD no PC)', 'ftue.look': 'Arraste a tela para olhar em volta', 'ftue.act': 'Mire num ícone flutuante e segure o botão de ação', 'ftue.find': 'Perdido? Toque 🔍 para achar a próxima tarefa', 'ftue.boat': 'O barco velho no Píer Externo dá um grande bônus ⛵', 'ftue.skip': 'Pular',
@@ -80,6 +84,7 @@ const STR = {
     'win.stamp': 'RESTAURADO!', 'win.title': 'Porto restaurado!', 'win.sale': '⚓ Prêmio de restauração', 'win.total': '💰 Ganhos totais', 'win.next': '⛵ Próximo porto',
     'sign.house': 'PORTO', 'sign.forSale': 'BEM-VINDO', 'sign.sold': 'RESTAURADO', 'edit.drag': '📦 Arraste as caixas de suprimentos',
     'cut.before': 'ANTES', 'cut.after': 'DEPOIS',
+    'ui.share': '📤 Compartilhar', 'share.winTitle': 'Restaurei o porto #{x}!', 'share.boatTitle': 'Meu barco velho parece novo!', 'share.zoneTitle': '{x} restaurado!', 'share.boardTitle': 'Sou o #{x} dos Guardiões do porto!', 'share.boardNoRank': 'Entrei para os Guardiões do porto!', 'share.desc': 'Esfregue, raspe e pinte um porto velho até ficar lindo. Consegue superar minha restauração?', 'share.text': 'Venha restaurar um porto comigo! ⚓',
   },
   fr: {
     'ui.gfx': '🖥 Graphismes', 'gfx.low': 'Bas', 'gfx.mid': 'Moyen', 'gfx.high': 'Élevé', 'ftue.move': 'Déplace-toi avec le joystick (ZQSD/WASD sur PC)', 'ftue.look': 'Fais glisser l\'écran pour regarder autour', 'ftue.act': 'Vise une icône flottante et maintiens le bouton d\'action', 'ftue.find': 'Perdu ? Touche 🔍 pour trouver la tâche suivante', 'ftue.boat': 'Le vieux bateau du Quai Extérieur rapporte un gros bonus ⛵', 'ftue.skip': 'Passer',
@@ -96,6 +101,7 @@ const STR = {
     'win.stamp': 'RESTAURÉ !', 'win.title': 'Port restauré !', 'win.sale': '⚓ Prime de restauration', 'win.total': '💰 Gains totaux', 'win.next': '⛵ Port suivant',
     'sign.house': 'PORT', 'sign.forSale': 'BIENVENUE', 'sign.sold': 'RESTAURÉ', 'edit.drag': '📦 Fais glisser les caisses',
     'cut.before': 'AVANT', 'cut.after': 'APRÈS',
+    'ui.share': '📤 Partager', 'share.winTitle': 'J’ai restauré le port n°{x} !', 'share.boatTitle': 'Mon vieux bateau est comme neuf !', 'share.zoneTitle': '{x} restauré !', 'share.boardTitle': 'Je suis n°{x} des Gardiens du port !', 'share.boardNoRank': 'Je suis Gardien du port !', 'share.desc': 'Frotte, gratte et repeins un vieux port pour lui rendre vie. Feras-tu mieux que moi ?', 'share.text': 'Viens restaurer un port avec moi ! ⚓',
   },
   de: {
     'ui.gfx': '🖥 Grafik', 'gfx.low': 'Niedrig', 'gfx.mid': 'Mittel', 'gfx.high': 'Hoch', 'ftue.move': 'Bewege dich mit dem Joystick (WASD am PC)', 'ftue.look': 'Wische über den Bildschirm, um dich umzusehen', 'ftue.act': 'Ziele auf ein schwebendes Symbol und halte die Aktionstaste', 'ftue.find': 'Verirrt? Tippe auf 🔍 für die nächste Aufgabe', 'ftue.boat': 'Das alte Boot am Außensteg bringt einen großen Bonus ⛵', 'ftue.skip': 'Überspringen',
@@ -112,6 +118,7 @@ const STR = {
     'win.stamp': 'RESTAURIERT!', 'win.title': 'Hafen restauriert!', 'win.sale': '⚓ Restaurierungsprämie', 'win.total': '💰 Gesamtverdienst', 'win.next': '⛵ Nächster Hafen',
     'sign.house': 'HAFEN', 'sign.forSale': 'WILLKOMMEN', 'sign.sold': 'RESTAURIERT', 'edit.drag': '📦 Zieh die Vorratskisten',
     'cut.before': 'VORHER', 'cut.after': 'NACHHER',
+    'ui.share': '📤 Teilen', 'share.winTitle': 'Ich habe Hafen #{x} restauriert!', 'share.boatTitle': 'Mein altes Boot ist wie neu!', 'share.zoneTitle': '{x} restauriert!', 'share.boardTitle': 'Ich bin #{x} der Hafenhüter!', 'share.boardNoRank': 'Ich bin jetzt Hafenhüter!', 'share.desc': 'Schrubben, schaben und streichen, bis der alte Hafen wieder strahlt. Schaffst du mehr als ich?', 'share.text': 'Komm, restaurier mit mir einen Hafen! ⚓',
   },
   it: {
     'ui.gfx': '🖥 Grafica', 'gfx.low': 'Bassa', 'gfx.mid': 'Media', 'gfx.high': 'Alta', 'ftue.move': 'Muoviti con il joystick (WASD su PC)', 'ftue.look': 'Trascina lo schermo per guardarti intorno', 'ftue.act': 'Mira un\'icona fluttuante e tieni premuto il tasto azione', 'ftue.find': 'Perso? Tocca 🔍 per trovare il prossimo lavoro', 'ftue.boat': 'La vecchia barca sul Molo Esterno dà un grande bonus ⛵', 'ftue.skip': 'Salta',
@@ -128,6 +135,7 @@ const STR = {
     'win.stamp': 'RESTAURATO!', 'win.title': 'Porto restaurato!', 'win.sale': '⚓ Premio restauro', 'win.total': '💰 Guadagni totali', 'win.next': '⛵ Prossimo porto',
     'sign.house': 'PORTO', 'sign.forSale': 'BENVENUTO', 'sign.sold': 'RESTAURATO', 'edit.drag': '📦 Trascina le casse',
     'cut.before': 'PRIMA', 'cut.after': 'DOPO',
+    'ui.share': '📤 Condividi', 'share.winTitle': 'Ho restaurato il porto n.{x}!', 'share.boatTitle': 'La mia vecchia barca è come nuova!', 'share.zoneTitle': '{x} restaurato!', 'share.boardTitle': 'Sono il n.{x} dei Custodi del porto!', 'share.boardNoRank': 'Sono un Custode del porto!', 'share.desc': 'Strofina, raschia e dipingi un vecchio porto finché torna splendido. Mi batti?', 'share.text': 'Vieni a restaurare un porto con me! ⚓',
   },
   ru: {
     'ui.gfx': '🖥 Графика', 'gfx.low': 'Низкая', 'gfx.mid': 'Средняя', 'gfx.high': 'Высокая', 'ftue.move': 'Двигайся джойстиком (WASD на ПК)', 'ftue.look': 'Проведи по экрану, чтобы осмотреться', 'ftue.act': 'Наведи на парящий значок и удерживай кнопку действия', 'ftue.find': 'Потерялся? Нажми 🔍, чтобы найти следующую задачу', 'ftue.boat': 'Старая лодка на внешнем причале даёт большой бонус ⛵', 'ftue.skip': 'Пропустить',
@@ -144,6 +152,7 @@ const STR = {
     'win.stamp': 'ВОССТАНОВЛЕНО!', 'win.title': 'Гавань восстановлена!', 'win.sale': '⚓ Награда за ремонт', 'win.total': '💰 Всего заработано', 'win.next': '⛵ Следующая гавань',
     'sign.house': 'ГАВАНЬ', 'sign.forSale': 'ДОБРО ПОЖАЛОВАТЬ', 'sign.sold': 'ВОССТАНОВЛЕНО', 'edit.drag': '📦 Перетащи ящики',
     'cut.before': 'ДО', 'cut.after': 'ПОСЛЕ',
+    'ui.share': '📤 Поделиться', 'share.winTitle': 'Я восстановил гавань №{x}!', 'share.boatTitle': 'Моя старая лодка как новая!', 'share.zoneTitle': '{x}: восстановлено!', 'share.boardTitle': 'Я №{x} среди Хранителей гавани!', 'share.boardNoRank': 'Я в Хранителях гавани!', 'share.desc': 'Отмой, отскобли и покрась старую гавань. Сможешь лучше меня?', 'share.text': 'Давай восстановим гавань вместе! ⚓',
   },
   ja: {
     'ui.gfx': '🖥 グラフィック', 'gfx.low': '低', 'gfx.mid': '中', 'gfx.high': '高', 'ftue.move': 'ジョイスティックで移動（PCはWASD）', 'ftue.look': '画面をドラッグして見回そう', 'ftue.act': '浮かぶアイコンを狙ってアクションボタンを長押し', 'ftue.find': '迷ったら🔍で次の作業を探そう', 'ftue.boat': '外側の桟橋の古いボートは大きなボーナス ⛵', 'ftue.skip': 'スキップ',
@@ -160,6 +169,7 @@ const STR = {
     'win.stamp': '修復完了！', 'win.title': '港がよみがえった！', 'win.sale': '⚓ 修復ボーナス', 'win.total': '💰 総収入', 'win.next': '⛵ 次の港へ',
     'sign.house': '港', 'sign.forSale': 'ようこそ', 'sign.sold': '修復完了', 'edit.drag': '📦 補給箱をドラッグ',
     'cut.before': 'ビフォー', 'cut.after': 'アフター',
+    'ui.share': '📤 シェア', 'share.winTitle': '港 #{x} を修復したよ！', 'share.boatTitle': '古い船が新品みたい！', 'share.zoneTitle': '{x} 修復完了！', 'share.boardTitle': '港の守り人で #{x} 位！', 'share.boardNoRank': '港の守り人になったよ！', 'share.desc': '古い港を磨いて削って塗り直そう。私の修復を超えられる？', 'share.text': '一緒に港を修復しよう！⚓',
   },
   ko: {
     'ui.gfx': '🖥 그래픽', 'gfx.low': '낮음', 'gfx.mid': '중간', 'gfx.high': '높음', 'ftue.move': '조이스틱으로 이동 (PC는 WASD)', 'ftue.look': '화면을 드래그해 둘러보세요', 'ftue.act': '떠 있는 아이콘을 조준하고 액션 버튼을 누르고 있으세요', 'ftue.find': '길을 잃었나요? 🔍를 눌러 다음 작업을 찾으세요', 'ftue.boat': '바깥 부두의 낡은 보트는 큰 보너스 ⛵', 'ftue.skip': '건너뛰기',
@@ -176,6 +186,7 @@ const STR = {
     'win.stamp': '복원 완료!', 'win.title': '항구가 되살아났어요!', 'win.sale': '⚓ 복원 보상', 'win.total': '💰 총 수입', 'win.next': '⛵ 다음 항구',
     'sign.house': '항구', 'sign.forSale': '환영합니다', 'sign.sold': '복원 완료', 'edit.drag': '📦 보급 상자를 끌어 옮기세요',
     'cut.before': '전', 'cut.after': '후',
+    'ui.share': '📤 공유', 'share.winTitle': '항구 #{x} 복원 완료!', 'share.boatTitle': '낡은 배가 새것 같아요!', 'share.zoneTitle': '{x} 복원 완료!', 'share.boardTitle': '항구 지킴이 #{x}위 달성!', 'share.boardNoRank': '항구 지킴이가 됐어요!', 'share.desc': '낡은 항구를 닦고 긁고 칠해서 되살려요. 내 복원을 이길 수 있나요?', 'share.text': '나랑 같이 항구를 복원해요! ⚓',
   },
   zh: {
     'ui.gfx': '🖥 画质', 'gfx.low': '低', 'gfx.mid': '中', 'gfx.high': '高', 'ftue.move': '用摇杆移动（电脑用 WASD）', 'ftue.look': '拖动屏幕环顾四周', 'ftue.act': '瞄准漂浮图标并按住操作键', 'ftue.find': '迷路了？点 🔍 找下一个任务', 'ftue.boat': '外码头的旧船有大奖励 ⛵', 'ftue.skip': '跳过',
@@ -192,6 +203,7 @@ const STR = {
     'win.stamp': '修复完成！', 'win.title': '港口焕然一新！', 'win.sale': '⚓ 修复奖励', 'win.total': '💰 总收入', 'win.next': '⛵ 下一个港口',
     'sign.house': '港口', 'sign.forSale': '欢迎', 'sign.sold': '已修复', 'edit.drag': '📦 拖动补给箱',
     'cut.before': '之前', 'cut.after': '之后',
+    'ui.share': '📤 分享', 'share.winTitle': '我修复了第 {x} 个港口！', 'share.boatTitle': '我的旧船焕然一新！', 'share.zoneTitle': '{x} 修复完成！', 'share.boardTitle': '我在港口守护者中排第 {x}！', 'share.boardNoRank': '我成为港口守护者了！', 'share.desc': '擦洗、刮除、刷漆，让破旧港口重焕生机。你能超过我吗？', 'share.text': '来和我一起修复港口吧！⚓',
   },
   tr: {
     'ui.gfx': '🖥 Grafik', 'gfx.low': 'Düşük', 'gfx.mid': 'Orta', 'gfx.high': 'Yüksek', 'ftue.move': 'Joystick ile yürü (PC\'de WASD)', 'ftue.look': 'Etrafa bakmak için ekranı sürükle', 'ftue.act': 'Yüzen bir simgeye nişan al ve eylem tuşunu basılı tut', 'ftue.find': 'Kayboldun mu? Sonraki işi bulmak için 🔍\'ye dokun', 'ftue.boat': 'Dış İskele\'deki eski tekne büyük bonus verir ⛵', 'ftue.skip': 'Geç',
@@ -208,6 +220,7 @@ const STR = {
     'win.stamp': 'ONARILDI!', 'win.title': 'Liman onarıldı!', 'win.sale': '⚓ Onarım ödülü', 'win.total': '💰 Toplam kazanç', 'win.next': '⛵ Sonraki liman',
     'sign.house': 'LİMAN', 'sign.forSale': 'HOŞ GELDİN', 'sign.sold': 'ONARILDI', 'edit.drag': '📦 Erzak sandıklarını sürükle',
     'cut.before': 'ÖNCE', 'cut.after': 'SONRA',
+    'ui.share': '📤 Paylaş', 'share.winTitle': '{x}. limanı onardım!', 'share.boatTitle': 'Eski teknem yepyeni oldu!', 'share.zoneTitle': '{x} onarıldı!', 'share.boardTitle': 'Liman Bekçileri arasında #{x} sıradayım!', 'share.boardNoRank': 'Liman Bekçisi oldum!', 'share.desc': 'Eski bir limanı ov, kazı ve boya, yeniden canlansın. Beni geçebilir misin?', 'share.text': 'Gel, benimle bir liman onar! ⚓',
   },
 };
 
