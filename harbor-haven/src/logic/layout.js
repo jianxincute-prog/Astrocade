@@ -72,7 +72,7 @@ export const DECOR = [
   { v: 'lamp', pos: [-2.1, 0, 18.2], zone: 'depan' },
   { v: 'lamp', pos: [2.1, 0, 18.2], zone: 'depan' },
   { v: 'mailbox', pos: [3.4, 0, 18.4], zone: 'depan' },
-  { v: 'bench', pos: [0, 0, -12], zone: 'belakang', rot: 0 },
+  { v: 'bench', pos: [0, 0, -16.9], zone: 'belakang', rot: 0 }, // behind the dry-docked boat, facing it
 ];
 
 export const POSTS = [[-3.75, 7.65], [3.75, 7.65]];

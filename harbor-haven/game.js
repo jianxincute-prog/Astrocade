@@ -286,7 +286,7 @@ function run(mode) {
     pos: { x: PLAYER_START.x, z: PLAYER_START.z }, yaw: PLAYER_START.yaw, pitch: -0.08,
     house: 1, markersOn: true, bob: 0, target: null, targetCrate: null, wasAction: false, sfxT: 0, fxT: 0, zonesDone: new Set(), milestone: 0, swingT: 0, tips: {},
   };
-  if (window.__HH_DEBUG) { window.__HH_DEBUG.state = state; window.__HH_DEBUG.setDay = (p) => { dayPhase = p; }; window.__HH_DEBUG.finishAll = () => { for (const t of H.tasks) { t.stage = stepsOf(t).length; t.progress = 1; H.world.refresh(t, true); } refreshHud(); checkZones(); }; window.__HH_DEBUG.gfx = () => ({ gfx, shadows: renderer.shadowMap.enabled, pr: renderer.getPixelRatio() }); } // headless test hooks only
+  if (window.__HH_DEBUG) { window.__HH_DEBUG.state = state; window.__HH_DEBUG.setDay = (p) => { dayPhase = p; }; window.__HH_DEBUG.finishAll = (only) => { for (const t of H.tasks) { if (only && !only(t)) continue; t.stage = stepsOf(t).length; t.progress = 1; H.world.refresh(t, true); } refreshHud(); checkZones(); }; window.__HH_DEBUG.gfx = () => ({ gfx, shadows: renderer.shadowMap.enabled, pr: renderer.getPixelRatio() }); } // headless test hooks only
 
   ui = new UI(root, {
     onTool: (i) => selectTool(i),

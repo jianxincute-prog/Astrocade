@@ -375,69 +375,84 @@
     "animation": null
   },
   "vm_sponge": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/291adb064b164a55892ca52e99b77b95.webp",
-    "type": "image",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "animation": null,
+    "aspect_ratio": [
+      994,
+      1401
+    ],
     "compression_suggestion": "original",
+    "description": "First-person view-model sprite: a hand in a bright yellow rubber glove with a navy cuff squeezing a chunky yellow sea sponge with big round pores, dripping soapy water with a few shiny soap bubbles. Seen from the player's eye looking forward, positioned in the lower-right of the frame like a first-person game tool view, forearm entering from the bottom-right edge. Same composition and scale as the reference hand. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
     "duration_secs": null,
     "loop": null,
     "opus_url": null,
-    "animation": null
+    "prompt": "First-person view-model sprite: a hand in a bright yellow rubber glove with a navy cuff squeezing a chunky yellow sea sponge with big round pores, dripping soapy water with a few shiny soap bubbles. Seen from the player's eye looking forward, positioned in the lower-right of the frame like a first-person game tool view, forearm entering from the bottom-right edge. Same composition and scale as the reference hand. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
+    "subtype": "object",
+    "type": "image",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A0N289CHH3ZFSZ7VN0K5PX_738ebe6c-0931-4892-ba0e-020bd8326bf2_97e22cc1-894e-47c0-a570-8bef01f9d051.webp"
   },
   "vm_scraper": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/d778dd60d5714f25bc3b07bc83123641.webp",
-    "type": "image",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "animation": null,
+    "aspect_ratio": [
+      1172,
+      1245
+    ],
     "compression_suggestion": "original",
+    "description": "First-person view-model sprite: a gloved hand (tan leather work glove, navy cuff) gripping a marine paint scraper: wide steel blade with flecks of old blue boat paint, teal plastic handle with a coiled rope lanyard loop at the end. Blade pointing up-left and forward, seen from the player's eye. Positioned in the lower-right of the frame like a first-person game tool view, handle entering from the bottom-right edge. Same composition and scale as the reference. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
     "duration_secs": null,
     "loop": null,
     "opus_url": null,
-    "animation": null
+    "prompt": "First-person view-model sprite: a gloved hand (tan leather work glove, navy cuff) gripping a marine paint scraper: wide steel blade with flecks of old blue boat paint, teal plastic handle with a coiled rope lanyard loop at the end. Blade pointing up-left and forward, seen from the player's eye. Positioned in the lower-right of the frame like a first-person game tool view, handle entering from the bottom-right edge. Same composition and scale as the reference. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
+    "subtype": "object",
+    "type": "image",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A0N5CHC4YNWK0Y45CZ091A_735dd955-9c4c-4b4c-b68d-5545d5ce8991_26b56e04-2b16-4715-b90a-2ef2c402a651.webp"
   },
   "vm_roller": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/79a63720b65347ef80246e3e6c6b1ea4.webp",
-    "type": "image",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "animation": null,
+    "aspect_ratio": [
+      1221,
+      1237
+    ],
     "compression_suggestion": "original",
+    "description": "First-person view-model sprite: a gloved hand (tan leather work glove, navy cuff) holding a boat paint roller: white fluffy roller cover with fresh navy-blue paint, navy metal frame, orange-and-navy striped wooden handle with a brass ferrule. Roller pointing up-left and forward, seen from the player's eye. Positioned in the lower-right of the frame like a first-person game tool view, handle entering from the bottom-right edge. Same composition and scale as the reference. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
     "duration_secs": null,
     "loop": null,
     "opus_url": null,
-    "animation": null
+    "prompt": "First-person view-model sprite: a gloved hand (tan leather work glove, navy cuff) holding a boat paint roller: white fluffy roller cover with fresh navy-blue paint, navy metal frame, orange-and-navy striped wooden handle with a brass ferrule. Roller pointing up-left and forward, seen from the player's eye. Positioned in the lower-right of the frame like a first-person game tool view, handle entering from the bottom-right edge. Same composition and scale as the reference. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
+    "subtype": "object",
+    "type": "image",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A0N8T2DRASYXNY632748CS_e7b8513d-e8ed-4b0d-9441-c3460c92c3fd_f03fda07-77ec-4455-9a2c-175ee22429b3.webp"
   },
   "vm_crowbar": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/5b18cbce0e354eff9caa9371811ffc0e.webp",
-    "type": "image",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "animation": null,
+    "aspect_ratio": [
+      1188,
+      1232
+    ],
     "compression_suggestion": "original",
+    "description": "First-person view-model sprite: a gloved hand (tan leather work glove, navy cuff) gripping a glossy red crowbar with a cream rope-wrapped grip band and a curved claw end, pointing up and forward. Seen from the player's eye. Positioned in the lower-right of the frame like a first-person game tool view, handle entering from the bottom-right edge. Same composition and scale as the reference. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
     "duration_secs": null,
     "loop": null,
     "opus_url": null,
-    "animation": null
+    "prompt": "First-person view-model sprite: a gloved hand (tan leather work glove, navy cuff) gripping a glossy red crowbar with a cream rope-wrapped grip band and a curved claw end, pointing up and forward. Seen from the player's eye. Positioned in the lower-right of the frame like a first-person game tool view, handle entering from the bottom-right edge. Same composition and scale as the reference. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
+    "subtype": "object",
+    "type": "image",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A0NC5R19EKSV1MCGS7XRA3_cb5e7475-9eff-4342-bb74-e47e87013e20_a3862031-60cb-41ee-a31b-896b96cc89a5.webp"
   },
   "vm_hammer": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/e5048596b6044cb493923a8a5ceeefcf.webp",
-    "type": "image",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "animation": null,
+    "aspect_ratio": [
+      1173,
+      1240
+    ],
     "compression_suggestion": "original",
+    "description": "First-person view-model sprite: a gloved hand (tan leather work glove, navy cuff) gripping a shipwright's wooden mallet: round varnished wooden head with brass bands on both ends, wooden handle with a navy rope-wrapped grip. Mallet head up and forward, seen from the player's eye. Positioned in the lower-right of the frame like a first-person game tool view, handle entering from the bottom-right edge. Same composition and scale as the reference. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
     "duration_secs": null,
     "loop": null,
     "opus_url": null,
-    "animation": null
+    "prompt": "First-person view-model sprite: a gloved hand (tan leather work glove, navy cuff) gripping a shipwright's wooden mallet: round varnished wooden head with brass bands on both ends, wooden handle with a navy rope-wrapped grip. Mallet head up and forward, seen from the player's eye. Positioned in the lower-right of the frame like a first-person game tool view, handle entering from the bottom-right edge. Same composition and scale as the reference. Cozy nautical style, stylized 3D render, warm soft lighting, no text.",
+    "subtype": "object",
+    "type": "image",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A0NFDFF66M9RWXEQJ4X5KK_51ed9f25-7d5c-41b0-9dcf-6c6b0b2e5636_dedabffe-e3eb-4e0d-abdc-71e8e82f4a4b.webp"
   },
   "grass_a": {
     "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/988c08bcdaee4c45a2380c0412d31420.webp",
@@ -466,17 +481,20 @@
     "animation": null
   },
   "trash_bag": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/267685008c6e4e73b54b15db0752b456.webp",
-    "type": "image",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "animation": null,
+    "aspect_ratio": [
+      994,
+      1023
+    ],
     "compression_suggestion": "original",
+    "description": "A heap of tangled old green fishing net with faded orange and white floats and bits of dry seaweed caught in it, lying in a pile on the ground. Three-quarter view from slightly above, single object centered. Cozy nautical style, stylized 3D render, soft lighting, no text.",
     "duration_secs": null,
     "loop": null,
     "opus_url": null,
-    "animation": null
+    "prompt": "A heap of tangled old green fishing net with faded orange and white floats and bits of dry seaweed caught in it, lying in a pile on the ground. Three-quarter view from slightly above, single object centered. Cozy nautical style, stylized 3D render, soft lighting, no text.",
+    "subtype": "object",
+    "type": "image",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A0NNT64WJ5M9WB39YPWTJV_d6257405-c024-4661-a2f8-83f722b670bc_a91c5777-b111-4f71-aeae-0e0acdfb89fd.webp"
   },
   "trash_litter": {
     "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/e51f7b85ca0343b5bc4416326d2ee31f.webp",
@@ -492,17 +510,20 @@
     "animation": null
   },
   "trash_box": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/1d021ef377414dc49fb6e2dfadb6bf73.webp",
-    "type": "image",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "animation": null,
+    "aspect_ratio": [
+      1220,
+      1098
+    ],
     "compression_suggestion": "original",
+    "description": "A broken old wooden fish crate lying on a pier: weathered grey slats, one slat snapped, tangled frayed rope and a few rusty cans and shells inside. Three-quarter view from slightly above, single object centered. Cozy nautical style, stylized 3D render, soft lighting, no text.",
     "duration_secs": null,
     "loop": null,
     "opus_url": null,
-    "animation": null
+    "prompt": "A broken old wooden fish crate lying on a pier: weathered grey slats, one slat snapped, tangled frayed rope and a few rusty cans and shells inside. Three-quarter view from slightly above, single object centered. Cozy nautical style, stylized 3D render, soft lighting, no text.",
+    "subtype": "object",
+    "type": "image",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A0NMAD7BX930SYKQMFPBP8_41b4b90c-55be-46e1-96ee-f4193164a009_1dd565eb-66fa-4162-82a2-8e958b294eb5.webp"
   },
   "trash_tire": {
     "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/df121c2fead641abbf604f380432dd63.webp",

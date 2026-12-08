@@ -273,6 +273,74 @@ export function initMaterials() {
   M.ghost = new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.25, depthWrite: false });
   M.ghostWire = new THREE.MeshBasicMaterial({ color: 0x9feaff, wireframe: true, transparent: true, opacity: 0.6 });
   M.trashBag = std({ color: 0x1d1f22, roughness: 0.35 });
+  // ---- cabin & dock fittings (boathouse theme) ----
+  M.brass = std({ color: 0xc9a043, roughness: 0.35, metalness: 0.8 });
+  M.navy = std({ color: 0x1f3a5a, roughness: 0.7 });
+  M.navyOld = std({ color: 0x4a5560, roughness: 1 });
+  M.redPaint = std({ color: 0xb8322a, roughness: 0.55 });
+  // twisted rope: diagonal strands
+  T.rope = canvasTex(64, 64, (g, w, h) => {
+    g.fillStyle = '#c9b48a';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(90,70,40,0.55)';
+    g.lineWidth = 5;
+    for (let i = -4; i < 8; i++) { g.beginPath(); g.moveTo(i * 16, 0); g.lineTo(i * 16 + 32, h); g.stroke(); }
+  });
+  T.rope.repeat.set(6, 1);
+  M.rope = std({ map: T.rope, roughness: 1 });
+  // deck-chair stripes for cushions and blankets
+  const stripes = (a, b, n) => canvasTex(128, 128, (g, w, h) => {
+    for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? b : a; g.fillRect(0, (i * h) / n, w, h / n); }
+  });
+  M.stripe = std({ map: stripes('#f2efe6', '#24466b', 8), roughness: 0.95 });
+  M.stripeOld = std({ map: stripes('#a99f8a', '#5d6066', 8), roughness: 1 });
+  // life ring: four red / white quarters around the torus
+  T.lifeRing = canvasTex(128, 16, (g, w, h) => {
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f4f1ea' : '#d23a2c'; g.fillRect((i * w) / 8, 0, w / 8, h); }
+  });
+  M.lifeRing = std({ map: T.lifeRing, roughness: 0.6 });
+  // sea chart for the chart table / walls: parchment, coastline, compass rose
+  T.chart = canvasTex(256, 192, (g, w, h) => {
+    g.fillStyle = '#e9dcb8'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#b7cfd2'; g.fillRect(8, 8, w - 16, h - 16);
+    g.fillStyle = '#d9c79a';
+    g.beginPath(); g.moveTo(8, 60); g.bezierCurveTo(70, 40, 60, 120, 120, 110); g.bezierCurveTo(160, 100, 150, 180, 220, 184); g.lineTo(8, 184); g.fill();
+    g.strokeStyle = 'rgba(60,80,90,0.35)'; g.lineWidth = 1;
+    for (let x = 8; x < w; x += 24) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x, h - 8); g.stroke(); }
+    for (let y = 8; y < h; y += 24) { g.beginPath(); g.moveTo(8, y); g.lineTo(w - 8, y); g.stroke(); }
+    g.strokeStyle = '#7a3b2a'; g.lineWidth = 2; g.setLineDash([5, 4]);
+    g.beginPath(); g.moveTo(40, 150); g.lineTo(120, 70); g.lineTo(200, 50); g.stroke(); g.setLineDash([]);
+    g.translate(190, 120); g.fillStyle = '#7a3b2a';
+    for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(0, -26); g.lineTo(5, 0); g.lineTo(-5, 0); g.fill(); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.strokeStyle = '#6b5a3a'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+  });
+  M.chart = std({ map: T.chart, roughness: 0.9 });
+  // little sailboat print for the cabin walls
+  T.sailPrint = canvasTex(128, 160, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#f3d9a8'); gr.addColorStop(1, '#e8a77a');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#3b6f8f'; g.fillRect(0, h * 0.68, w, h * 0.32);
+    g.fillStyle = '#f7f3ea'; g.beginPath(); g.moveTo(64, 30); g.lineTo(64, 100); g.lineTo(100, 100); g.fill();
+    g.beginPath(); g.moveTo(60, 40); g.lineTo(60, 100); g.lineTo(34, 100); g.fill();
+    g.fillStyle = '#8a3a2a'; g.beginPath(); g.moveTo(30, 104); g.lineTo(104, 104); g.lineTo(92, 116); g.lineTo(40, 116); g.fill();
+  });
+  M.sailPrint = std({ map: T.sailPrint, roughness: 0.9 });
+  // stencilled anchor on the supply crates
+  T.crate = canvasTex(256, 256, (g, w, h) => {
+    for (let i = 0; i < 5; i++) {
+      const v = (i * 23) % 16;
+      g.fillStyle = `rgb(${170 + v},${128 + v},${84 + v})`;
+      g.fillRect(0, (i * h) / 5, w, h / 5);
+      g.fillStyle = 'rgba(50,30,15,0.7)'; g.fillRect(0, (i * h) / 5, w, 3);
+    }
+    g.fillStyle = 'rgba(90,60,35,0.9)'; g.fillRect(0, 0, 18, h); g.fillRect(w - 18, 0, 18, h);
+    g.strokeStyle = 'rgba(31,58,90,0.85)'; g.fillStyle = 'rgba(31,58,90,0.85)'; g.lineWidth = 12; g.lineCap = 'round';
+    g.beginPath(); g.arc(128, 70, 16, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(128, 86); g.lineTo(128, 200); g.moveTo(92, 110); g.lineTo(164, 110); g.stroke();
+    g.beginPath(); g.arc(128, 150, 52, 0.25 * Math.PI, 0.75 * Math.PI); g.stroke();
+  });
+  M.crate = std({ map: T.crate, roughness: 0.9 });
   M.can = std({ color: 0xc23b2e, roughness: 0.3, metalness: 0.7 });
   M.bottle = std({ color: 0x2f6a3a, roughness: 0.1, transparent: true, opacity: 0.85 });
   M.rubber = std({ color: 0x1c1c1c, roughness: 0.9 });

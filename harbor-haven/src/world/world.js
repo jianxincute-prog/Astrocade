@@ -1441,46 +1441,74 @@ export class World {
 
   /** Finishing touches that appear once the interior is restored: the house gets staged for sale. */
   buildStaging() {
+    // finishing touches once the cabin is restored: rope rug, barrel planters, lanterns, a ship's wheel and prints
     const g = new THREE.Group();
-    const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, ...o });
-    const rugM = mat(0xc9b28f, { roughness: 1 });
-    const potM = mat(0xe9e4da);
     const leafM = Mod.foliageMaterial('bush_a');
-    const frameM = mat(0x2d2f33, { roughness: 0.5 });
     const plant = (x, z, h = 1.2) => {
-      Mod.box(0.42, 0.42, 0.42, potM, x, 0.21, z, g);
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.42, 12), M.hullWood);
+      b.position.set(x, 0.21, z);
+      g.add(b);
+      for (const y of [0.08, 0.34]) {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(y > 0.2 ? 0.235 : 0.205, 0.015, 6, 16), M.charcoal);
+        hoop.rotation.x = Math.PI / 2;
+        hoop.position.set(x, y, z);
+        g.add(hoop);
+      }
       const p = new THREE.Mesh(Mod.crossQuadGeometry(h * 0.9, h, 3), leafM);
       p.position.set(x, 0.3, z);
       g.add(p);
     };
-    const art = (x, y, z, w, h, color, rotY = 0) => {
+    const lantern = (x, y, z) => {
+      Mod.box(0.18, 0.24, 0.18, M.lampGlow, x, y, z, g);
+      Mod.box(0.24, 0.04, 0.24, M.brass, x, y + 0.14, z, g);
+      Mod.box(0.24, 0.04, 0.24, M.brass, x, y - 0.14, z, g);
+    };
+    const print = (x, y, z, w, h, mat, rotY = 0) => {
       const a = new THREE.Group();
       a.position.set(x, y, z);
       a.rotation.y = rotY;
-      Mod.box(w + 0.08, h + 0.08, 0.04, frameM, 0, 0, 0, a);
-      Mod.box(w, h, 0.045, mat(color, { roughness: 0.9 }), 0, 0, 0.005, a);
+      Mod.box(w + 0.08, h + 0.08, 0.04, M.walnut, 0, 0, 0, a);
+      const pic = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      pic.position.z = 0.025;
+      a.add(pic);
       g.add(a);
     };
-    // living room: rug under the coffee table, plants, a floor lamp by the sofa, art above the TV
-    const rug = Mod.box(3.0, 0.012, 2.1, rugM, 0, 0.006, 2.5, g);
-    rug.castShadow = false;
+    // living area: coiled rope rug, planters, a lantern by the settee, ship's wheel and a life ring on the walls
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(1.25, 32), M.rope);
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.set(0, 0.008, 2.4);
+    g.add(rug);
+    for (let k = 1; k < 5; k++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(k * 0.25, 0.02, 4, 32), M.walnut);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, 0.012, 2.4);
+      g.add(ring);
+    }
     plant(-6.4, 4.9, 1.4);
     plant(-6.4, 0.6, 1.1);
-    Mod.box(0.05, 1.6, 0.05, frameM, -1.75, 0.8, 4.1, g);
-    Mod.box(0.36, 0.3, 0.36, M.lampGlow, -1.75, 1.72, 4.1, g);
-    art(0, 1.75, 0.14, 1.5, 0.8, 0x7fa3b8);
-    art(-6.86, 1.7, 1.9, 0.8, 0.6, 0xd08a68, Math.PI / 2);
-    // kitchen: pendant lamp over the table, a plant by the back door
-    Mod.box(0.02, 0.9, 0.02, frameM, -2.4, HOUSE.h - 0.45, -3.0, g);
-    Mod.box(0.5, 0.18, 0.5, M.lampGlow, -2.4, HOUSE.h - 0.95, -3.0, g);
+    Mod.box(0.06, 1.5, 0.06, M.walnut, -1.75, 0.75, 4.1, g);
+    lantern(-1.75, 1.62, 4.1);
+    const wheel = Mod.shipWheel(0.45, M.walnut);
+    wheel.position.set(-6.85, 1.75, 1.9);
+    wheel.rotation.y = Math.PI / 2;
+    g.add(wheel);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.075, 8, 24), M.lifeRing);
+    ring.position.set(-6.86, 1.6, 3.6);
+    ring.rotation.y = Math.PI / 2;
+    g.add(ring);
+    // galley: a hanging lantern over the mess table, a planter by the back door
+    Mod.box(0.02, 0.9, 0.02, M.charcoal, -2.4, HOUSE.h - 0.45, -3.0, g);
+    lantern(-2.4, HOUSE.h - 1.0, -3.0);
     plant(-0.6, -5.0, 1.0);
-    // bedroom: bedside tables with lamps, a plant in the corner
+    // bunk room: sea-chest night stands with lanterns, a sailboat print, a planter
     for (const x of [3.35, 5.85]) {
       Mod.box(0.45, 0.5, 0.4, M.walnut, x, 0.25, -4.85, g);
-      Mod.box(0.18, 0.22, 0.18, M.lampGlow, x, 0.61, -4.85, g);
+      Mod.box(0.47, 0.04, 0.42, M.brass, x, 0.5, -4.85, g);
+      lantern(x, 0.66, -4.85);
     }
     plant(6.4, -0.6, 1.2);
-    art(6.86, 1.7, -4.3, 0.7, 0.9, 0x7f9c76, -Math.PI / 2);
+    print(6.86, 1.7, -4.3, 0.7, 0.9, M.sailPrint, -Math.PI / 2);
+    print(-6.86, 1.7, -1.2, 0.6, 0.75, M.sailPrint, Math.PI / 2);
     g.position.y = Mod.FLOOR_Y; // everything stands on the floor boards
     g.visible = false;
     this.scene.add(g);

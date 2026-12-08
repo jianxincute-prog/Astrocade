@@ -321,118 +321,242 @@ export function doorModel(w, c, broken) {
 }
 
 // ---------- decor ----------
+/** A ring (life ring, rope coil, wheel rim, hoop) lying in the XY plane unless rotated. */
+function torus(r, tube, mat, x, y, z, parent, seg = 20) {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 8, seg), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  if (parent) parent.add(m);
+  return m;
+}
+
+/** Brass porthole ring with a glass disc, facing +z. */
+function porthole(r, x, y, z, parent) {
+  torus(r, r * 0.16, M.brass, x, y, z, parent, 18);
+  const gl = new THREE.Mesh(new THREE.CircleGeometry(r * 0.9, 18), M.glass);
+  gl.position.set(x, y, z - 0.005);
+  parent.add(gl);
+}
+
+/** Ship's wheel facing +z: rim, hub and eight handled spokes. */
+export function shipWheel(r, mat, parent) {
+  const g = new THREE.Group();
+  torus(r, r * 0.07, mat, 0, 0, 0, g, 24);
+  cyl(r * 0.16, r * 0.16, r * 0.14, M.brass, 0, 0, 0, g, 12).rotation.x = Math.PI / 2;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const sp = cyl(r * 0.035, r * 0.035, r * 1.5, mat, Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, 0, g, 6);
+    sp.rotation.z = a - Math.PI / 2;
+  }
+  if (parent) parent.add(g);
+  return g;
+}
+
+// ---------- dock decor ----------
 export function decorModel(v, broken) {
   const g = new THREE.Group();
   if (v === 'planter') {
+    // half-barrel planter bound with iron hoops and a rope wrap, sea lavender and grasses
     if (broken) {
-      const p = cyl(0.3, 0.22, 0.45, M.terracotta, 0.1, 0.18, 0, g);
-      p.rotation.z = 1.3;
-      box(0.2, 0.05, 0.2, M.terracotta, -0.3, 0.03, 0.2, g);
-      box(0.03, 0.5, 0.03, M.deadPlant, 0.3, 0.25, 0.1, g).rotation.z = 0.8;
+      const b = cyl(0.36, 0.3, 0.5, M.oldWood, 0.1, 0.3, 0, g, 14);
+      b.rotation.z = 1.35;
+      torus(0.35, 0.025, M.rust, 0.1, 0.3, 0, g).rotation.y = Math.PI / 2;
+      box(0.5, 0.06, 0.4, M.dirt, -0.35, 0.03, 0.1, g);
+      box(0.03, 0.5, 0.03, M.deadPlant, -0.4, 0.2, 0.15, g).rotation.z = 0.9;
+      box(0.03, 0.4, 0.03, M.deadPlant, -0.3, 0.18, -0.05, g).rotation.z = -0.7;
     } else {
-      box(0.6, 0.55, 0.6, M.charcoal, 0, 0.275, 0, g);
-      sphere(0.42, M.green, 0, 0.85, 0, g, 0.9);
-      sphere(0.28, M.green, 0.15, 1.15, 0.05, g);
+      cyl(0.36, 0.3, 0.52, M.hullWood, 0, 0.26, 0, g, 14);
+      for (const y of [0.1, 0.42]) torus(y > 0.2 ? 0.355 : 0.31, 0.022, M.charcoal, 0, y, 0, g).rotation.x = Math.PI / 2;
+      torus(0.335, 0.03, M.rope, 0, 0.27, 0, g).rotation.x = Math.PI / 2;
+      cyl(0.33, 0.33, 0.04, M.dirt, 0, 0.5, 0, g, 14);
+      const leaf = foliageMaterial('bush_a');
+      const p = new THREE.Mesh(crossQuadGeometry(0.85, 0.85, 3), leaf);
+      p.position.set(0, 0.5, 0);
+      g.add(p);
+      const lav = std2(0x8f7ac8);
+      for (let i = 0; i < 7; i++) {
+        const a = i * 0.9;
+        box(0.05, 0.16, 0.05, lav, Math.cos(a) * 0.2, 0.95 + (i % 3) * 0.06, Math.sin(a) * 0.2, g);
+      }
     }
   } else if (v === 'lamp') {
+    // dock post with a brass ship's lantern
     if (broken) {
-      leanBox(0.08, 1.2, 0.08, M.rust, 0.5, 0.1, 0, g);
+      leanBox(0.12, 1.3, 0.12, M.oldWood, 0.5, 0.1, 0, g);
+      const l = new THREE.Group();
+      l.position.set(-0.55, 0.12, 0.25);
+      l.rotation.z = 1.4;
+      cyl(0.11, 0.11, 0.24, M.glassBroken, 0, 0, 0, l, 10);
+      cyl(0.13, 0.13, 0.03, M.rust, 0, 0.13, 0, l, 10);
+      g.add(l);
     } else {
-      box(0.1, 1.1, 0.1, M.charcoal, 0, 0.55, 0, g);
-      box(0.24, 0.3, 0.24, M.lampGlow, 0, 1.25, 0, g);
-      box(0.3, 0.04, 0.3, M.charcoal, 0, 1.42, 0, g);
+      box(0.14, 1.15, 0.14, M.walnut, 0, 0.575, 0, g);
+      torus(0.09, 0.025, M.rope, 0, 0.9, 0, g).rotation.x = Math.PI / 2;
+      cyl(0.13, 0.13, 0.04, M.brass, 0, 1.17, 0, g, 12);
+      cyl(0.1, 0.1, 0.26, M.lampGlow, 0, 1.32, 0, g, 12);
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; box(0.018, 0.27, 0.018, M.brass, Math.cos(a) * 0.115, 1.32, Math.sin(a) * 0.115, g); }
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.13, 12), M.brass);
+      cap.position.y = 1.51;
+      g.add(cap);
+      torus(0.05, 0.01, M.brass, 0, 1.62, 0, g, 10);
     }
   } else if (v === 'mailbox') {
-    const tilt = broken ? 0.45 : 0;
-    leanBox(0.1, 1.0, 0.1, broken ? M.oldWood : M.charcoal, tilt, 0, 0, g);
-    const b = box(0.28, 0.3, 0.5, broken ? M.rust : M.walnut, -Math.sin(tilt) * 1.12, Math.cos(tilt) * 1.12, 0, g);
-    b.rotation.z = tilt;
+    // life-ring stand by the gate
+    if (broken) {
+      leanBox(0.1, 1.2, 0.1, M.oldWood, 0.55, 0, 0, g);
+      const r = torus(0.28, 0.07, M.navyOld, -0.25, 0.07, 0.3, g);
+      r.rotation.x = Math.PI / 2;
+    } else {
+      box(0.1, 1.35, 0.1, M.white, 0, 0.675, 0, g);
+      box(0.4, 0.06, 0.06, M.white, 0, 1.3, 0.05, g);
+      torus(0.28, 0.07, M.lifeRing, 0, 0.98, 0.1, g, 24);
+      torus(0.29, 0.012, M.rope, 0, 0.98, 0.1, g, 24);
+      box(0.012, 0.3, 0.012, M.rope, 0, 1.18, 0.1, g);
+    }
   } else {
-    // bench
+    // dock bench: thick planks on rope-lashed timber legs, a coil of rope under it
     const wm = broken ? M.oldWood : M.walnut;
-    const lm = broken ? M.rust : M.charcoal;
-    box(0.08, 0.45, 0.45, lm, -0.75, 0.225, 0, g);
-    box(0.08, 0.45, 0.45, lm, 0.75, 0.225, 0, g);
+    for (const x of [-0.7, 0.7]) {
+      box(0.14, 0.45, 0.5, wm, x, 0.225, 0, g);
+      if (!broken) torus(0.1, 0.02, M.rope, x, 0.36, 0, g).rotation.y = Math.PI / 2;
+    }
     for (let i = 0; i < 3; i++) {
       if (broken && i === 1) continue;
-      const s = box(1.7, 0.05, 0.13, wm, 0, 0.47, -0.15 + i * 0.15, g);
-      if (broken && i === 2) { s.rotation.z = 0.25; s.position.y = 0.3; }
+      const sl = box(1.8, 0.07, 0.16, wm, 0, 0.48, -0.17 + i * 0.17, g);
+      if (broken && i === 2) { sl.rotation.z = 0.25; sl.position.y = 0.3; }
     }
-    box(1.7, 0.3, 0.05, wm, 0, 0.75, -0.24, g).rotation.x = broken ? 0.6 : -0.1;
+    box(1.8, 0.14, 0.06, wm, 0, 0.78, -0.26, g).rotation.x = broken ? 0.6 : -0.12;
+    for (const x of [-0.7, 0.7]) box(0.08, 0.34, 0.06, wm, x, 0.66, -0.26, g);
+    if (!broken) {
+      const coil = torus(0.16, 0.035, M.rope, 0.3, 0.035, 0.1, g);
+      coil.rotation.x = Math.PI / 2;
+      torus(0.1, 0.035, M.rope, 0.3, 0.07, 0.1, g).rotation.x = Math.PI / 2;
+    }
   }
   return g;
 }
 
-// ---------- furniture ----------
+const std2 = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
+
+// ---------- cabin furniture (boathouse interior) ----------
 export function furnitureModel(v, broken) {
   const g = new THREE.Group();
-  const fab = broken ? M.fabricOld : M.fabric;
   const wood = broken ? M.oldWood : M.walnut;
-  const light = broken ? M.fabricOld : M.fabricLight;
+  const cushion = broken ? M.fabricOld : M.navy;
+  const stripe = broken ? M.stripeOld : M.stripe;
+  const brass = broken ? M.rust : M.brass;
   const skip = (i) => broken && i === 1;
   if (v === 'sofa') {
-    box(2.2, 0.4, 0.9, fab, 0, 0.3, 0, g);
-    box(2.2, 0.55, 0.2, fab, 0, 0.7, -0.35, g);
-    box(0.2, 0.3, 0.9, fab, -1.0, 0.6, 0, g);
-    box(0.2, 0.3, 0.9, fab, 1.0, 0.6, 0, g);
-    for (let i = 0; i < 2; i++) if (!skip(i)) box(0.88, 0.12, 0.7, light, -0.46 + i * 0.92, 0.56, 0.05, g);
-    for (const x of [-1, 1]) for (const z of [-0.35, 0.35]) box(0.06, 0.1, 0.06, M.charcoal, x, 0.05, z, g);
+    // built-in settee: planked base with brass-knobbed lockers, navy seat, striped back cushions
+    box(2.2, 0.4, 0.9, broken ? M.oldWood : M.hullWood, 0, 0.2, 0, g);
+    for (const x of [-0.55, 0.55]) { box(0.8, 0.26, 0.02, wood, x, 0.2, 0.46, g); sphere(0.03, brass, x, 0.24, 0.48, g); }
+    box(2.2, 0.14, 0.9, cushion, 0, 0.47, 0, g);
+    box(2.3, 0.8, 0.12, wood, 0, 0.6, -0.42, g);
+    for (let i = 0; i < 2; i++) if (!skip(i)) box(0.95, 0.42, 0.14, stripe, -0.5 + i * 1.0, 0.78, -0.3, g).rotation.x = -0.12;
+    if (!broken) { const r = torus(0.13, 0.045, M.lifeRing, 0.85, 0.7, -0.18, g); r.rotation.x = -0.3; }
+    else box(0.6, 0.1, 0.4, M.fabricOld, -0.6, 0.06, 0.7, g).rotation.y = 0.4; // a cushion slumped on the floor
   } else if (v === 'coffee') {
-    box(1.1, 0.06, 0.6, wood, 0, 0.42, 0, g);
-    for (const x of [-0.5, 0.5]) for (const z of [-0.25, 0.25]) if (!(broken && x > 0 && z > 0)) box(0.05, 0.4, 0.05, M.charcoal, x, 0.2, z, g);
+    // sea chest with brass corners, iron bands and rope handles
+    box(1.0, 0.42, 0.55, wood, 0, 0.21, 0, g);
+    const lid = box(1.02, 0.1, 0.57, wood, 0, 0.47, 0, g);
+    if (broken) { lid.position.set(0, 0.62, -0.32); lid.rotation.x = -1.2; }
+    for (const x of [-0.3, 0.3]) if (!(broken && x > 0)) box(0.06, 0.53, 0.58, broken ? M.rust : M.charcoal, x, 0.26, 0, g);
+    for (const x of [-0.49, 0.49]) for (const z of [-0.27, 0.27]) box(0.06, 0.06, 0.06, brass, x, 0.49, z, g);
+    for (const x of [-0.52, 0.52]) torus(0.07, 0.015, M.rope, x, 0.3, 0, g).rotation.y = Math.PI / 2;
+    if (!broken) box(0.08, 0.1, 0.02, brass, 0, 0.42, 0.29, g);
   } else if (v === 'tv') {
-    box(1.8, 0.5, 0.45, wood, 0, 0.25, 0, g);
+    // chart table: wooden desk with drawers, a sea chart under brass weights, a marine radio with glowing dial
+    box(1.8, 0.75, 0.6, wood, 0, 0.375, 0, g);
+    for (let i = 0; i < 3; i++) { box(0.5, 0.2, 0.02, broken ? M.oldWood : M.hullWood, -0.6 + i * 0.6, 0.55, 0.31, g); sphere(0.025, brass, -0.6 + i * 0.6, 0.55, 0.33, g); }
+    const chart = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.5), broken ? M.ceilingOld : M.chart);
+    chart.rotation.x = -Math.PI / 2;
+    chart.position.set(-0.25, 0.755, 0.02);
+    if (broken) chart.rotation.z = 0.3;
+    g.add(chart);
     if (broken) {
-      // the screen has toppled forward onto the cabinet top
-      const sc = box(1.4, 0.05, 0.8, M.hole, 0.1, 0.575, 0.15, g);
-      sc.rotation.y = 0.12;
+      const radio = box(0.5, 0.3, 0.3, M.charcoal, 0.55, 0.15, 0.55, g); // knocked off the desk
+      radio.rotation.set(0.3, 0.5, 1.2);
     } else {
-      box(0.36, 0.06, 0.24, M.charcoal, 0, 0.53, 0.02, g); // stand foot on the cabinet
-      box(0.08, 0.14, 0.05, M.charcoal, 0, 0.62, 0.02, g); // neck up to the screen
-      box(1.4, 0.8, 0.05, M.charcoal, 0, 1.0, 0.05, g);
+      box(0.5, 0.32, 0.3, M.charcoal, 0.55, 0.91, -0.05, g);
+      box(0.3, 0.12, 0.01, new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb84d, emissiveIntensity: 0.9 }), 0.5, 0.95, 0.105, g);
+      for (const x of [0.37, 0.72]) cyl(0.035, 0.035, 0.03, brass, x, 0.85, 0.11, g, 10).rotation.x = Math.PI / 2;
+      box(0.01, 0.45, 0.01, M.metal, 0.75, 1.3, -0.15, g); // antenna
+      for (const x of [-0.7, 0.2]) cyl(0.04, 0.04, 0.05, brass, x, 0.78, 0.15, g, 10);
+      // framed chart on the wall above
+      const fr = box(1.3, 0.8, 0.04, wood, -0.1, 1.65, -0.27, g);
+      fr.castShadow = false;
+      const wallChart = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), M.chart);
+      wallChart.position.set(-0.1, 1.65, -0.245);
+      g.add(wallChart);
     }
-    if (!broken) box(1.34, 0.74, 0.01, new THREE.MeshStandardMaterial({ color: 0x1c2a3a, emissive: 0x16324a, emissiveIntensity: 0.6 }), 0, 1.0, 0.08, g);
   } else if (v === 'armchair') {
-    box(0.9, 0.4, 0.85, fab, 0, 0.3, 0, g);
-    for (const x of [-0.38, 0.38]) for (const z of [-0.34, 0.34]) box(0.06, 0.1, 0.06, M.charcoal, x, 0.05, z, g);
-    box(0.9, 0.55, 0.18, fab, 0, 0.72, -0.35, g);
-    box(0.15, 0.3, 0.85, fab, -0.45, 0.6, 0, g);
-    if (!broken) box(0.15, 0.3, 0.85, fab, 0.45, 0.6, 0, g);
-    box(0.7, 0.12, 0.65, light, 0, 0.56, 0.05, g);
+    // captain's chair: spindle back, curved arms, navy cushion
+    box(0.75, 0.08, 0.7, wood, 0, 0.45, 0, g);
+    for (const x of [-0.32, 0.32]) for (const z of [-0.28, 0.28]) cyl(0.03, 0.035, 0.45, wood, x, 0.225, z, g, 8);
+    box(0.7, 0.08, 0.62, cushion, 0, 0.52, 0.02, g);
+    box(0.85, 0.08, 0.1, wood, 0, 1.05, -0.32, g);
+    for (let i = 0; i < 6; i++) if (!(broken && (i === 2 || i === 3))) cyl(0.018, 0.018, 0.5, wood, -0.3 + i * 0.12, 0.78, -0.32, g, 6);
+    for (const x of [-0.37, 0.37]) if (!(broken && x > 0)) { box(0.07, 0.05, 0.65, wood, x, 0.78, 0, g); cyl(0.02, 0.02, 0.26, wood, x, 0.64, 0.26, g, 6); }
   } else if (v === 'counter') {
-    box(3.2, 0.86, 0.65, broken ? M.oldWood : M.white, 0, 0.43, 0, g);
-    box(3.3, 0.05, 0.7, broken ? M.concrete : M.charcoal, 0, 0.885, 0, g);
+    // galley: white planked cupboards, navy worktop with a brass sea-rail, a sink and a kettle
+    box(3.2, 0.86, 0.65, broken ? M.oldWood : M.hullWood, 0, 0.43, 0, g);
+    for (let i = 0; i < 4; i++) { box(0.72, 0.62, 0.02, broken ? M.oldWood : M.white, -1.2 + i * 0.8, 0.45, 0.33, g); if (!skip(i)) sphere(0.03, brass, -0.95 + i * 0.8, 0.6, 0.35, g); }
+    box(3.3, 0.05, 0.7, broken ? M.concrete : M.navy, 0, 0.885, 0, g);
     box(0.6, 0.02, 0.4, M.metal, 0.6, 0.91, 0, g);
-    for (let i = 0; i < 4; i++) if (!skip(i)) box(0.02, 0.18, 0.02, M.metal, -1.2 + i * 0.8, 0.7, 0.33, g);
+    if (!broken) {
+      const rail = cyl(0.015, 0.015, 3.2, M.brass, 0, 0.97, 0.33, g, 8);
+      rail.rotation.z = Math.PI / 2;
+      for (const x of [-1.5, 0, 1.5]) box(0.02, 0.07, 0.02, M.brass, x, 0.93, 0.33, g);
+      cyl(0.11, 0.13, 0.18, M.redPaint, -0.9, 1.0, -0.05, g, 14);
+      cyl(0.04, 0.04, 0.03, M.charcoal, -0.9, 1.1, -0.05, g, 10);
+      torus(0.13, 0.03, M.rope, 1.3, 0.93, -0.1, g).rotation.x = Math.PI / 2;
+    }
   } else if (v === 'dining') {
-    box(1.6, 0.06, 0.9, wood, 0, 0.75, 0, g);
-    for (const x of [-0.7, 0.7]) for (const z of [-0.38, 0.38]) box(0.06, 0.72, 0.06, M.charcoal, x, 0.36, z, g);
-    for (const s of [-1, 1]) for (const x of [-0.4, 0.4]) {
-      const c = new THREE.Group();
-      c.position.set(x, 0, s * 0.7);
-      box(0.42, 0.05, 0.42, wood, 0, 0.46, 0, c);
-      box(0.42, 0.45, 0.04, wood, 0, 0.7, s * 0.2, c);
-      box(0.04, 0.46, 0.04, M.charcoal, 0, 0.23, 0, c);
-      if (broken && x > 0) c.rotation.z = 1.4, c.position.y = 0.2;
-      g.add(c);
+    // round mess table on a single post, four barrel stools
+    cyl(0.62, 0.62, 0.06, wood, 0, 0.75, 0, g, 24);
+    if (!broken) torus(0.62, 0.025, M.brass, 0, 0.75, 0, g, 28).rotation.x = Math.PI / 2;
+    cyl(0.07, 0.07, 0.72, M.charcoal, 0, 0.36, 0, g, 10);
+    cyl(0.3, 0.34, 0.05, M.charcoal, 0, 0.025, 0, g, 16);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const st = new THREE.Group();
+      st.position.set(Math.cos(a) * 0.85, 0, Math.sin(a) * 0.85);
+      cyl(0.2, 0.17, 0.44, broken ? M.oldWood : M.hullWood, 0, 0.22, 0, st, 12);
+      for (const y of [0.08, 0.36]) torus(y > 0.2 ? 0.195 : 0.175, 0.012, M.charcoal, 0, y, 0, st, 14).rotation.x = Math.PI / 2;
+      cyl(0.2, 0.2, 0.04, cushion, 0, 0.46, 0, st, 12);
+      if (broken && i === 1) { st.rotation.z = 1.5; st.position.y = 0.2; }
+      g.add(st);
     }
   } else if (v === 'bed') {
-    box(1.7, 0.35, 2.1, wood, 0, 0.175, 0, g);
-    box(1.6, 0.22, 2.0, broken ? M.fabricOld : M.white, 0, 0.47, 0, g);
-    box(1.7, 0.9, 0.1, wood, 0, 0.6, -1.05, g);
+    // bunk: high-sided planked berth with drawers, striped blanket, porthole above the pillow
+    box(1.7, 0.45, 2.1, broken ? M.oldWood : M.hullWood, 0, 0.225, 0, g);
+    for (const x of [-0.42, 0.42]) { box(0.7, 0.28, 0.02, wood, x, 0.22, 1.06, g); sphere(0.03, brass, x, 0.22, 1.08, g); }
+    box(1.6, 0.18, 2.0, broken ? M.fabricOld : M.white, 0, 0.54, 0, g);
+    box(1.8, 1.1, 0.1, wood, 0, 0.75, -1.05, g);
+    box(0.08, 0.3, 2.1, wood, 0.86, 0.6, 0, g); // lee-board
     if (!broken) {
-      box(0.6, 0.12, 0.35, M.fabricLight, -0.4, 0.64, -0.75, g);
-      box(0.6, 0.12, 0.35, M.fabricLight, 0.4, 0.64, -0.75, g);
-      box(1.62, 0.05, 1.1, M.fabric, 0, 0.6, 0.4, g);
-    }
+      box(0.6, 0.12, 0.35, M.fabricLight, -0.4, 0.69, -0.75, g);
+      box(0.6, 0.12, 0.35, M.fabricLight, 0.4, 0.69, -0.75, g);
+      box(1.62, 0.05, 1.15, M.stripe, 0, 0.65, 0.38, g);
+      porthole(0.2, 0, 1.0, -0.995, g);
+    } else box(1.2, 0.04, 0.8, M.stripeOld, -0.3, 0.05, 1.4, g).rotation.y = 0.3; // blanket dumped on the floor
   } else {
-    // wardrobe
-    box(1.6, 2.1, 0.6, broken ? M.oldWood : M.white, 0, 1.05, 0, g);
-    if (broken) {
-      const d = box(0.78, 2.0, 0.03, wood, -0.4, Math.cos(0.18) * 1.0, 0.33 + Math.sin(0.18) * 1.0, g);
-      d.rotation.x = -0.18; // fallen off its hinges, foot out on the floor, top resting on the frame
-    } else box(0.78, 2.0, 0.03, wood, -0.4, 1.05, 0.31, g);
-    box(0.78, 2.0, 0.03, wood, 0.4, 1.05, 0.31, g);
+    // sea locker: tall planked cabinet, porthole windows in the doors, brass handles, a rope coil on a hook
+    box(1.6, 2.1, 0.6, broken ? M.oldWood : M.hullWood, 0, 1.05, 0, g);
+    box(1.7, 0.08, 0.66, wood, 0, 2.12, 0, g);
+    const door = (x) => {
+      const d = new THREE.Group();
+      d.position.set(x, 1.05, 0.31);
+      box(0.78, 2.0, 0.03, wood, 0, 0, 0, d);
+      if (!broken) porthole(0.15, 0, 0.55, 0.03, d);
+      box(0.03, 0.18, 0.04, brass, x < 0 ? 0.32 : -0.32, 0, 0.03, d);
+      return d;
+    };
+    const l = door(-0.4);
+    if (broken) { l.rotation.x = -0.18; l.position.set(-0.4, Math.cos(0.18) * 1.0, 0.33 + Math.sin(0.18) * 1.0); }
+    g.add(l);
+    g.add(door(0.4));
+    if (!broken) { box(0.04, 0.04, 0.12, brass, 0.82, 1.5, 0, g); torus(0.16, 0.035, M.rope, 0.84, 1.35, 0, g).rotation.y = Math.PI / 2; }
   }
   return g;
 }
@@ -523,12 +647,13 @@ export function ceilingModel(rect, broken) {
 
 // ---------- supply crate ----------
 export function crateModel(part) {
+  // wooden ship's supply crate: stencilled anchor, corner battens, rope handles, lid propped open
   const g = new THREE.Group();
-  box(0.8, 0.6, 0.8, M.cardboard, 0, 0.3, 0, g);
-  const f1 = box(0.8, 0.02, 0.4, M.cardboard, 0, 0.62, -0.5, g);
-  f1.rotation.x = -0.9;
-  const f2 = box(0.8, 0.02, 0.4, M.cardboard, 0, 0.62, 0.5, g);
-  f2.rotation.x = 0.9;
+  box(0.8, 0.6, 0.8, M.crate, 0, 0.3, 0, g);
+  for (const x of [-0.41, 0.41]) torus(0.08, 0.018, M.rope, x, 0.42, 0, g, 12).rotation.y = Math.PI / 2;
+  const lid = box(0.84, 0.05, 0.84, M.crate, 0, 0.66, -0.25, g);
+  lid.rotation.x = -0.55;
+  box(0.6, 0.06, 0.6, M.oldWood, 0, 0.55, 0, g); // straw-packed inside
   const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(t(`part.${part}`).toLocaleUpperCase()), depthTest: true }));
   label.scale.set(1.0, 0.31, 1);
   label.position.y = 1.15;

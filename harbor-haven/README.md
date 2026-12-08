@@ -182,3 +182,25 @@ hold click / Space / E to work, keys 1–7 for tools.
 - **Particles and wildlife**: the sponge throws soapy drips and floating bubbles; the scraper sheds paint flakes in the boat's teal or the boathouse's white. A fish leaps beside the pier near the player, with a splash and a new `sfx_splash`. Gulls circle the harbour.
 - Cleared seaweed now reveals freshly oiled deck planks instead of a striped lawn.
 - **Final test**: 18 logic tests. A headless end-to-end run loads a save (Low graphics + Indonesian + tutorial done), plays, finishes the harbour (before/after cutscene, win card), moves to the next harbour and saves (house 2, settings kept), with no errors.
+
+### Cabin interior, tool models and dock props (boat theme)
+- **Tools in hand** (`vm_*`, generated to match the icons): yellow rubber glove with a sea sponge and soap bubbles, a teal marine scraper with a rope lanyard, a navy boat-paint roller, a red rope-wrapped crowbar, and a brass-banded shipwright's mallet.
+- **Cabin furniture** (`furnitureModel`, same footprints and task ids):
+  - sofa → planked settee with navy seat, striped cushions and a life ring
+  - coffee → sea chest
+  - tv → chart table with a sea chart, marine radio and a framed chart
+  - armchair → captain's chair
+  - counter → galley with brass sea-rail and kettle
+  - dining → round mess table with barrel stools
+  - bed → bunk with drawers, lee-board, striped blanket and porthole
+  - wardrobe → sea locker with porthole doors and a rope coil
+
+  Every piece also has a matching broken version.
+- **Staging** after the cabin is done: coiled rope rug, barrel planters, lanterns, a ship's wheel and a life ring on the walls, sailboat prints.
+- **Dock decor**:
+  - planter → half-barrel with rope, grasses and lavender
+  - lamp → brass ship's lantern on a post
+  - mailbox → life-ring stand
+  - bench → rope-lashed dock bench, moved behind the dry-docked boat (it used to sit inside the boat's footprint)
+- **Supply crates**: wooden crates with a stencilled anchor, rope handles and an open lid.
+- **Junk**: the cardboard box is now a broken fish crate, and the trash bag a tangled fishing net with floats (old tyres stay as dock fenders).
