@@ -128,3 +128,21 @@ button { font-family: inherit; cursor: pointer; border: none; -webkit-tap-highli
 @keyframes grab { 0% { transform: translate(0, 0); } 32% { transform: translate(-170px, -190px) scale(.9); } 48% { transform: translate(-160px, -175px) scale(.88); } 100% { transform: translate(0, 10px); } }
 .viewmodel[data-tool="hand"] { width: 400px; height: 400px; right: -24px; bottom: 70px; }
 .reset-warning { padding: 22px 18px; border-radius: 24px; background: #f6d4cc; color: #8a2b1a; font-size: 30px; font-weight: 800; }
+
+/* harbor title scene (pure CSS, no image assets) */
+.harbor-title { background: linear-gradient(180deg, #2c3e7a 0%, #c0567a 42%, #ffb36b 62%, #ffd9a0 70%); overflow: hidden; }
+.title-sun { position: absolute; left: 50%; top: 54%; width: 300px; height: 300px; margin-left: -150px; border-radius: 50%; background: radial-gradient(circle, #fff6d0 0 35%, #ffd27a 60%, rgba(255,180,100,0) 72%); }
+.title-sea { position: absolute; left: 0; right: 0; top: 66%; bottom: 0; background: linear-gradient(180deg, #e69a6a 0%, #3b7e9c 14%, #16465f 100%); }
+.title-sea::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(180deg, rgba(255,255,255,.12) 0 3px, transparent 3px 34px); animation: seaMove 6s linear infinite; }
+@keyframes seaMove { to { transform: translateY(34px); } }
+.title-lighthouse { position: absolute; right: 70px; top: 52%; width: 40px; height: 150px; background: linear-gradient(90deg, #f3ecdf 0 50%, #cfc5b2 50%); clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%); }
+.lh-top { position: absolute; left: -4px; top: -10px; width: 48px; height: 22px; background: #c0392b; border-radius: 6px; box-shadow: 0 0 40px 14px rgba(255,220,120,.8); }
+.title-boat { position: absolute; left: 120px; top: 56%; width: 180px; height: 150px; animation: bob 3.2s ease-in-out infinite alternate; transform-origin: 50% 90%; }
+.boat-mast { position: absolute; left: 88px; top: 0; width: 6px; height: 120px; background: #3b2a1e; }
+.boat-sail { position: absolute; left: 94px; top: 8px; width: 70px; height: 100px; background: #fff4df; clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.boat-hull { position: absolute; left: 20px; bottom: 10px; width: 140px; height: 34px; background: #8a3a2a; border-radius: 0 0 70px 70px; box-shadow: inset 0 6px 0 #c2563f; }
+@keyframes bob { from { transform: rotate(-3deg) translateY(0); } to { transform: rotate(3deg) translateY(10px); } }
+.title-pier { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: repeating-linear-gradient(90deg, #7a5638 0 70px, #5d4129 70px 74px); border-top: 10px solid #3f2c1b; }
+.title-name { display: flex; flex-direction: column; align-items: center; line-height: .9; font-weight: 900; color: #fff6e0; text-shadow: 0 6px 0 #6b2f1f, 0 12px 24px rgba(0,0,0,.45); }
+.title-name .tn-1 { font-size: 118px; letter-spacing: 8px; }
+.title-name .tn-2 { font-size: 150px; letter-spacing: 12px; color: #ffd27a; }

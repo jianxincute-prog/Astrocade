@@ -99,11 +99,17 @@ export class UI {
 
   buildTitle() {
     const s = (this.title = h('div', 'screen title-screen', this.root));
-    const bg = lib.getAsset('menu_bg');
-    if (bg) s.style.backgroundImage = `url(${bg.url})`;
-    h('div', 'title-shade', s);
-    const logo = h('img', 'title-logo', s);
-    logo.src = lib.getAsset('logo')?.url || '';
+    s.classList.add('harbor-title');
+    h('div', 'title-sun', s);
+    h('div', 'title-sea', s);
+    const boat = h('div', 'title-boat', s);
+    h('div', 'boat-mast', boat); h('div', 'boat-sail', boat); h('div', 'boat-hull', boat);
+    const lighthouse = h('div', 'title-lighthouse', s);
+    h('div', 'lh-top', lighthouse);
+    h('div', 'title-pier', s);
+    const logo = h('div', 'title-logo title-name', s);
+    h('span', 'tn-1', logo, 'HARBOR');
+    h('span', 'tn-2', logo, 'HAVEN');
     const tools = h('div', 'title-tools', s);
     for (const tool of TOOLS) h('img', '', tools).src = icon(tool);
     const row = h('div', 'title-row', s);
