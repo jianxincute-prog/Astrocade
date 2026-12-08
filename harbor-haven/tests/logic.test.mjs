@@ -8,7 +8,8 @@ import { beforeShare } from '../src/cutscene.js';
 import { resolveCircle } from '../src/logic/collide.js';
 
 let n = 0;
-const test = (name, fn) => { fn(); n++; console.log('ok -', name); };
+const test = async (name, fn) => { await fn(); n++; console.log('ok -', name); };
+process.on('exit', (code) => { if (code === 0) console.log(`${n} tests passed`); });
 
 test('part is pried off and nailed in blow by blow, needing the carried part', () => {
   const t = makeTask({ id: 'w', kind: 'part', part: 'window', zone: 'dalam' });
@@ -185,7 +186,6 @@ test('supply crates stand apart so the right one is easy to grab', () => {
   }
 });
 
-console.log(`${n} tests passed`);
 
 test('dry-docked boat: each hull side is sponged, scraped, then painted', async () => {
   const { hullSides, inDrydock, DRYDOCK } = await import('../src/logic/layout.js');
@@ -202,4 +202,21 @@ test('dry-docked boat: each hull side is sponged, scraped, then painted', async 
   assert.ok(r.done && r.reward === 60 && t.color === '#2f5d73');
   assert.equal(T.check(t, 'roller', { color: '#ffffff' }).status, 'repaint');
   assert.ok(DRYDOCK.L > 0);
+});
+
+test('day / night: keys loop, night is dark but lit, golden hour matches the original look', async () => {
+  const { sampleDay, DAY_KEYS, GOLDEN } = await import('../src/world/daynight.js');
+  for (let i = 1; i < DAY_KEYS.length; i++) assert.ok(DAY_KEYS[i].at > DAY_KEYS[i - 1].at);
+  assert.deepEqual(sampleDay(0), sampleDay(1));
+  assert.deepEqual(sampleDay(-0.25), sampleDay(0.75));
+  const g = sampleDay(GOLDEN);
+  assert.equal(g.color, 0xffc58a);
+  assert.ok(g.night < 1e-6);
+  const n = sampleDay(0.85);
+  assert.ok(n.night > 0.999);
+  assert.ok(n.lamps > 0.999);
+  assert.ok(n.power >= 0.5 && n.hemi >= 0.4, 'night must stay readable');
+  assert.ok(sampleDay(0.3).lamps < 1e-6);
+  // continuous: no jumps between neighbouring samples
+  for (let p = 0; p < 1; p += 0.01) assert.ok(Math.abs(sampleDay(p).power - sampleDay(p + 0.01).power) < 0.12);
 });

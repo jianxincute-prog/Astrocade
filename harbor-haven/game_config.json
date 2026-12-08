@@ -19,6 +19,9 @@
     "#e6c574"
   ],
   "crates": {},
+  "world": {
+    "dayLength": 360
+  },
   "persistent_storage_config": {
     "leaderboard": {
       "sort_ascending": false

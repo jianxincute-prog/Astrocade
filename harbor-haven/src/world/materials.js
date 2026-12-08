@@ -138,15 +138,27 @@ export function initMaterials() {
   T.stain = tex('stain', 1);
   T.cardboard = tex('tex_cardboard', 1);
   T.noise = noiseTexture();
-  // freshly mowed turf: light/dark mower stripes with fine blade speckle
+  // seaweed cleared off: the deck underneath comes up freshly scrubbed and oiled (warm planks with a soft sheen)
   T.mowed = canvasTex(256, 256, (g, w, h) => {
-    for (let i = 0; i < 4; i++) {
-      g.fillStyle = i % 2 ? '#56862f' : '#6a9a3a';
-      g.fillRect((i * w) / 4, 0, w / 4, h);
+    const rows = 10;
+    for (let i = 0; i < rows; i++) {
+      const y = (i * h) / rows;
+      const v = (i * 29) % 18;
+      g.fillStyle = `rgb(${176 + v},${124 + v * 0.7},${80 + v * 0.4})`;
+      g.fillRect(0, y, w, h / rows);
+      g.fillStyle = 'rgba(255,240,210,0.22)';
+      g.fillRect(0, y + 3, w, 2);
+      g.fillStyle = 'rgba(40,24,12,0.75)';
+      g.fillRect(0, y, w, 2);
+      const joint = (i * 97) % w;
+      g.fillRect(joint, y, 2, h / rows);
+      g.fillStyle = 'rgba(60,35,18,0.8)';
+      g.fillRect(joint + 8, y + h / rows / 2 - 1, 3, 3);
+      g.fillRect(joint - 10, y + h / rows / 2 - 1, 3, 3);
     }
-    for (let k = 0; k < 5000; k++) {
-      g.fillStyle = Math.random() < 0.5 ? 'rgba(40,70,20,0.25)' : 'rgba(200,230,140,0.2)';
-      g.fillRect(Math.random() * w, Math.random() * h, 1, 2 + Math.random() * 3);
+    for (let k = 0; k < 900; k++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(90,55,25,0.18)' : 'rgba(255,230,190,0.14)';
+      g.fillRect(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 1);
     }
   });
   T.noise.repeat.set(0.4, 0.4);
@@ -154,18 +166,22 @@ export function initMaterials() {
   // horizontal slat fence, gaps via alpha
   const slats = (base, broken) => canvasTex(256, 128, (g, w, h) => {
     g.clearRect(0, 0, w, h);
-    const n = 7;
+    // open pier railing: 4 rails with wide gaps so the sea shows through
+    const n = 4;
+    const rh = (h / n) * 0.48;
     for (let i = 0; i < n; i++) {
       const y = (i * h) / n;
       const shade = 0.85 + Math.random() * 0.3;
       g.fillStyle = base;
       g.globalAlpha = 1;
-      g.fillRect(0, y + 2, w, h / n - 5);
+      g.fillRect(0, y + 2, w, rh);
       g.fillStyle = `rgba(0,0,0,${0.25 - shade * 0.15})`;
-      g.fillRect(0, y + 2, w, h / n - 5);
-      for (let k = 0; k < 40; k++) {
+      g.fillRect(0, y + 2, w, rh);
+      g.fillStyle = 'rgba(255,255,255,0.12)';
+      g.fillRect(0, y + 2, w, 2);
+      for (let k = 0; k < 30; k++) {
         g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},0.06)`;
-        g.fillRect(Math.random() * w, y + 3 + Math.random() * (h / n - 8), 20 + Math.random() * 60, 1);
+        g.fillRect(Math.random() * w, y + 3 + Math.random() * (rh - 3), 20 + Math.random() * 60, 1);
       }
     }
     if (broken) {

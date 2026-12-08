@@ -837,5 +837,18 @@
     "description": "Distant harbor buoy bell ringing twice.",
     "prompt": "Distant harbor buoy bell ringing twice.",
     "compression_suggestion": "original"
+  },
+  "sfx_splash": {
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M9A057AANNT39P0472VRAC6B_b1a4a968-19fa-4201-a0b5-59ade6b5345d_a29fd9b1-1c99-4aa6-a40f-49cb137416f4.mp3",
+    "type": "audio",
+    "prompt": "small fish leaping out of calm harbor water and plopping back in, gentle light water splash, close and clean, no music",
+    "description": "small fish leaping out of calm harbor water and plopping back in, gentle light water splash, close and clean, no music",
+    "subtype": "effect",
+    "aspect_ratio": null,
+    "compression_suggestion": "original",
+    "duration_secs": 1.41,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M9A057AANNT39P0472VRAC6B_b1a4a968-19fa-4201-a0b5-59ade6b5345d_a29fd9b1-1c99-4aa6-a40f-49cb137416f4.ogg",
+    "animation": null
   }
 }

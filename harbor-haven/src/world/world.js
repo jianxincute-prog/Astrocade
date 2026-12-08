@@ -5,6 +5,7 @@ import { DRYDOCK, hullSides, HOUSE, LOT, PORCH, WALLS, WIN, DOOR, GRASS_SIZE, CR
 import { t as tr } from '../i18n.js';
 import { isDone, taskFraction, strikesFor, PAINT_STEP } from '../logic/tasks.js';
 import { Surface, useMask } from './surfaces.js';
+import { sampleDay, GOLDEN } from './daynight.js';
 
 const BARE = new THREE.Color(0xb59a78); // bare, scraped wood planks
 // where a replacement starts while it is being hammered in (metres above/below its final spot)
@@ -129,6 +130,7 @@ export class World {
     this.buildEnvironment();
     this.buildHouse();
     this.buildDrydock();
+    this.setDayPhase(GOLDEN);
   }
 
   buildEnvironment() {
@@ -136,13 +138,20 @@ export class World {
     const L = TIMES.golden;
     s.background = new THREE.Color(L.top);
     s.fog = new THREE.Fog(0xe9c9a4, 60, 260);
+    // sky dome: gradient by day, a field of twinkling stars fading in at night
     const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 12), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color(L.top) }, bottom: { value: new THREE.Color(L.bottom) } },
+      uniforms: { top: { value: new THREE.Color(L.top) }, bottom: { value: new THREE.Color(L.bottom) }, night: { value: 0 }, time: { value: 0 } },
       vertexShader: 'varying vec3 vp; void main(){ vp = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vp; void main(){ float h = clamp(normalize(vp).y*1.6+0.05,0.0,1.0); gl_FragColor = vec4(mix(bottom, top, h),1.0); }',
+      fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform float night; uniform float time; varying vec3 vp;
+        float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        void main(){ vec3 d = normalize(vp); float h = clamp(d.y*1.6+0.05,0.0,1.0); vec3 c = mix(bottom, top, h);
+          if (night > 0.01 && d.y > 0.05) { vec3 cell = floor(d * 180.0); float r = hash(cell);
+            if (r > 0.996) { float tw = 0.6 + 0.4 * sin(time * 2.0 + r * 900.0); c += vec3(1.0, 0.97, 0.9) * night * tw * smoothstep(0.05, 0.3, d.y); } }
+          gl_FragColor = vec4(c,1.0); }`,
     }));
     s.add(sky);
+    this.sky = sky;
 
     this.hemi = new THREE.HemisphereLight(0xcfe4ff, 0x6b5a45, L.hemi);
     s.add(this.hemi);
@@ -199,10 +208,80 @@ export class World {
       return t;
     })();
     this.seaTex = seaTex;
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshLambertMaterial({ map: seaTex, color: 0x9fd2e6 }));
+    // sea: rolling swell in the vertex shader, a scrolling ripple normal map for the sun / moon glints
+    const seaNormal = (() => {
+      const N = 128;
+      const c = document.createElement('canvas');
+      c.width = c.height = N;
+      const g = c.getContext('2d');
+      const img = g.createImageData(N, N);
+      const hgt = (x, y) => {
+        const a = (x / N) * Math.PI * 2;
+        const b = (y / N) * Math.PI * 2;
+        return Math.sin(a * 3 + Math.sin(b * 2) * 1.5) * 0.5 + Math.sin(b * 5 + a * 2) * 0.3 + Math.sin(a * 7 - b * 4) * 0.2;
+      };
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const dx = hgt(x + 1, y) - hgt(x - 1, y);
+        const dy = hgt(x, y + 1) - hgt(x, y - 1);
+        const len = Math.hypot(dx, dy, 0.6);
+        const i = (y * N + x) * 4;
+        img.data[i] = (-dx / len * 0.5 + 0.5) * 255;
+        img.data[i + 1] = (-dy / len * 0.5 + 0.5) * 255;
+        img.data[i + 2] = (0.6 / len * 0.5 + 0.5) * 255;
+        img.data[i + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(60, 60);
+      return t;
+    })();
+    this.seaNormal = seaNormal;
+    const seaMat = new THREE.MeshPhongMaterial({ map: seaTex, color: 0x9fd2e6, normalMap: seaNormal, normalScale: new THREE.Vector2(0.55, 0.55), shininess: 70, specular: 0x8a7a66 });
+    this.seaMat = seaMat;
+    this.seaTime = { value: 0 };
+    seaMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = this.seaTime;
+      sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        `#include <begin_vertex>
+        float fall = 1.0 - smoothstep(60.0, 160.0, length(position.xy));
+        transformed.z += (sin(position.x * 0.32 + uTime * 1.3) * 0.07 + sin(position.y * 0.26 - uTime * 1.05) * 0.06 + sin((position.x + position.y) * 0.6 + uTime * 2.1) * 0.025) * fall;`);
+    };
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(600, 600, 120, 120), seaMat);
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = -0.7;
     s.add(sea);
+    // foam lapping along the pier edge
+    const foamTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 32;
+      const g = c.getContext('2d');
+      for (let i = 0; i < 70; i++) {
+        g.fillStyle = `rgba(255,255,255,${0.25 + (i % 5) * 0.12})`;
+        g.beginPath();
+        g.ellipse((i * 47) % 256, 8 + ((i * 13) % 16), 6 + (i % 4) * 3, 2 + (i % 3), 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = THREE.RepeatWrapping;
+      t.repeat.set(5, 1);
+      return t;
+    })();
+    this.foamTex = foamTex;
+    const foamMat = new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: 0.7, depthWrite: false });
+    this.foamMat = foamMat;
+    const foamStrip = (len, x, z, rotY) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.9), foamMat);
+      m.rotation.set(-Math.PI / 2, 0, rotY);
+      m.position.set(x, -0.62, z);
+      s.add(m);
+    };
+    const fw = LOT.x1 - LOT.x0 + 1.4;
+    const fd = LOT.z1 - LOT.z0 + 1.4;
+    foamStrip(fw, 0, LOT.z1 + 0.6, 0);
+    foamStrip(fw, 0, LOT.z0 - 0.6, Math.PI);
+    foamStrip(fd, LOT.x0 - 0.6, 0, Math.PI / 2);
+    foamStrip(fd, LOT.x1 + 0.6, 0, -Math.PI / 2);
     const deckTex = plank([150, 112, 76], 'rgba(30,20,12,0.7)');
     deckTex.repeat.set((LOT.x1 - LOT.x0) / 2, (LOT.z1 - LOT.z0) / 2);
     const lot = new THREE.Mesh(new THREE.PlaneGeometry(LOT.x1 - LOT.x0, LOT.z1 - LOT.z0), new THREE.MeshLambertMaterial({ map: deckTex, color: 0xffffff }));
@@ -224,6 +303,7 @@ export class World {
     const iron = new THREE.MeshLambertMaterial({ color: 0x2d3138 });
     const ropeMat = new THREE.MeshLambertMaterial({ color: 0xc9b48a });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+    this.lampMat = lampMat;
     this.lamps = [];
     for (let z = LOT.z0 + 2; z < LOT.z1; z += 6) for (const sx of [-1, 1]) {
       const x = sx * (LOT.x1 - 0.4);
@@ -339,7 +419,44 @@ export class World {
     const lhL = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), lampMat);
     lhL.position.y = 15.8;
     lh.add(lhL);
+    // the lighthouse sweeps a soft beam across the bay after dusk
+    const beamGeo = new THREE.ConeGeometry(5, 60, 16, 1, true);
+    beamGeo.translate(0, -30, 0);
+    beamGeo.rotateZ(Math.PI / 2);
+    this.beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xfff1c0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    this.beam.position.y = 15.8;
+    this.beam.visible = false;
+    lh.add(this.beam);
     s.add(lh);
+    // glow halos around every lantern (and the lighthouse lamp) at night
+    const haloTex = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+      gr.addColorStop(0, 'rgba(255,230,170,1)');
+      gr.addColorStop(0.35, 'rgba(255,200,120,0.45)');
+      gr.addColorStop(1, 'rgba(255,190,110,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    })();
+    const haloMat = new THREE.SpriteMaterial({ map: haloTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.haloMat = haloMat;
+    this.halos = new THREE.Group();
+    for (const l of this.lamps) {
+      const h = new THREE.Sprite(haloMat);
+      h.position.copy(l.position);
+      h.scale.setScalar(1.8);
+      this.halos.add(h);
+    }
+    const lhHalo = new THREE.Sprite(haloMat);
+    lhHalo.position.set(46, 15.1, -60);
+    lhHalo.scale.setScalar(9);
+    this.halos.add(lhHalo);
+    this.halos.visible = false;
+    s.add(this.halos);
+    this.buildWildlife();
     // no trees or sheds any more: colliders are only the crates/barrels
     this.treeBoxes = [
       { x0: -11.9, x1: -10.7, z0: 15.4, z1: 16.6 },
@@ -850,7 +967,7 @@ export class World {
     }
     if (changed) {
       this.updateBlades(v);
-      // reveal striped, freshly cut turf along the mower's path
+      // reveal clean deck planks along the cutter's path
       const turf = this.mowedTurf(t);
       turf.surf.paint(lx + turf.w / 2, turf.h / 2 - lz, r * 0.9, amount * 1.4);
     }
@@ -872,7 +989,7 @@ export class World {
     v.im.visible = v.blades.some((b) => b.cut < 1);
   }
 
-  /** Striped "freshly mowed" turf under a patch, revealed by a mask wherever the mower has passed. */
+  /** Freshly scrubbed deck planks under a seaweed patch, revealed by a mask wherever the cutter has passed. */
   mowedTurf(t) {
     const v = this.views.get(t.id);
     if (v.turf) return v.turf;
@@ -1057,8 +1174,130 @@ export class World {
     this.anims.push({ t: 0, dur, step, done });
   }
 
+  /** Seagulls circling the harbor and one curious fish that leaps beside the pier. */
+  buildWildlife() {
+    const white = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 });
+    const grey = new THREE.MeshLambertMaterial({ color: 0x8c96a0 });
+    this.gulls = [];
+    for (let i = 0; i < 5; i++) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), white);
+      body.scale.set(1, 0.8, 2.2);
+      g.add(body);
+      const wings = [];
+      for (const side of [-1, 1]) {
+        const pivot = new THREE.Group();
+        pivot.position.x = side * 0.12;
+        const w = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.025, 0.26), grey);
+        w.position.x = side * 0.37;
+        pivot.add(w);
+        g.add(pivot);
+        wings.push({ pivot, side });
+      }
+      this.scene.add(g);
+      this.gulls.push({ g, wings, r: 16 + i * 4, h: 9 + (i % 3) * 2, sp: (0.14 + i * 0.025) * (i % 2 ? 1 : -1), a: i * 1.3, cx: (i - 2) * 6, cz: -4 + i * 3, flap: i });
+    }
+    const fish = new THREE.Group();
+    const fb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshPhongMaterial({ color: 0xa9bcc8, specular: 0xffffff, shininess: 60 }));
+    fb.scale.set(0.7, 0.9, 2.2);
+    fish.add(fb);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.24, 4), new THREE.MeshLambertMaterial({ color: 0x7f97a6 }));
+    tail.rotation.x = Math.PI / 2;
+    tail.position.z = -0.42;
+    fish.add(tail);
+    fish.visible = false;
+    this.scene.add(fish);
+    this.fish = { g: fish, t: 0, wait: 5, from: new THREE.Vector3(), to: new THREE.Vector3(), dur: 0.9 };
+    /** Where the player is (set by the game) so the fish jumps where it can be seen. */
+    this.focus = { x: 0, z: 0 };
+    /** Called with (point, kind) for water splashes; the game turns them into particles + sound. */
+    this.onSplash = null;
+  }
+
+  /** Light the harbor for a time of day: phase 0..1 (0 sunrise, ~0.3 noon, ~0.58 golden hour, ~0.8 night). */
+  setDayPhase(phase = GOLDEN) {
+    const d = sampleDay(phase);
+    this.day = d;
+    this.sun.position.set(...d.sun);
+    this.sun.color.setHex(d.color);
+    this.sun.intensity = d.power;
+    this.hemi.intensity = d.hemi;
+    this.hemi.color.setHex(d.sky);
+    this.scene.fog.color.setHex(d.fog);
+    this.scene.background.setHex(d.top);
+    const u = this.sky.material.uniforms;
+    u.top.value.setHex(d.top);
+    u.bottom.value.setHex(d.bottom);
+    u.night.value = d.night;
+    this.lampMat.color.setHex(0x8f8466).lerp(tmpC.setHex(0xffe09a), d.lamps);
+    this.haloMat.opacity = d.lamps * 0.85;
+    this.halos.visible = d.lamps > 0.02;
+    this.beam.material.opacity = d.night * 0.16;
+    this.beam.visible = d.night > 0.05;
+    this.foamMat.opacity = 0.7 - d.night * 0.35;
+    this.seaMat.color.setHex(0x9fd2e6).lerp(tmpC.setHex(0x34506c), d.night); // inky water under the moon
+    return d;
+  }
+
+  updateWildlife(dt) {
+    const night = this.day ? this.day.night : 0;
+    for (const b of this.gulls) {
+      b.a += b.sp * dt;
+      b.flap += dt * (5 + Math.sin(b.a * 3) * 2);
+      const x = b.cx + Math.cos(b.a) * b.r;
+      const z = b.cz + Math.sin(b.a) * b.r;
+      b.g.position.set(x, b.h + Math.sin(b.a * 2) * 0.8, z);
+      // face along the circle (direction of travel) and bank into the turn
+      const dir = Math.sign(b.sp);
+      b.g.rotation.set(0, Math.atan2(-Math.sin(b.a) * dir, Math.cos(b.a) * dir), 0);
+      b.g.rotateZ(-0.25 * dir);
+      const flap = Math.sin(b.flap) * 0.5 * (Math.sin(b.flap * 0.17) > -0.3 ? 1 : 0.15); // flap, then glide
+      for (const w of b.wings) w.pivot.rotation.z = w.side * flap;
+      b.g.visible = night < 0.6;
+    }
+    const f = this.fish;
+    if (!f.g.visible) {
+      f.wait -= dt;
+      if (f.wait <= 0) {
+        // leap out a few metres off the nearest pier edge, along it
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const alongX = Math.abs(this.focus.z) > Math.abs(this.focus.x) * 1.2;
+        const off = 2 + Math.random() * 3;
+        let x, z;
+        if (alongX) { x = Math.max(LOT.x0, Math.min(LOT.x1, this.focus.x + (Math.random() - 0.5) * 10)); z = this.focus.z > 0 ? LOT.z1 + off : LOT.z0 - off; }
+        else { z = Math.max(LOT.z0, Math.min(LOT.z1, this.focus.z + (Math.random() - 0.5) * 10)); x = (this.focus.x >= 0 ? LOT.x1 : LOT.x0) + (this.focus.x >= 0 ? off : -off); }
+        const len = 1.4 + Math.random();
+        const dx = alongX ? side * len : 0;
+        const dz = alongX ? 0 : side * len;
+        f.from.set(x - dx / 2, -0.7, z - dz / 2);
+        f.to.set(x + dx / 2, -0.7, z + dz / 2);
+        f.t = 0;
+        f.g.visible = true;
+        if (this.onSplash) this.onSplash(f.from.clone(), 'jump');
+      }
+    } else {
+      f.t += dt / f.dur;
+      const k = Math.min(1, f.t);
+      f.g.position.lerpVectors(f.from, f.to, k);
+      f.g.position.y = -0.7 + Math.sin(k * Math.PI) * 1.15;
+      // nose follows the arc: up on the way out, down into the water
+      const p = f.g.position;
+      f.g.lookAt(p.x + (f.to.x - f.from.x), p.y + Math.cos(k * Math.PI) * 1.15 * Math.PI, p.z + (f.to.z - f.from.z));
+      if (k >= 1) {
+        f.g.visible = false;
+        f.wait = 7 + Math.random() * 9;
+        if (this.onSplash) this.onSplash(f.to.clone(), 'land');
+      }
+    }
+  }
+
   update(dt) {
     if (this.seaTex) { this.seaTex.offset.x += dt * 0.004; this.seaTex.offset.y += dt * 0.0025; }
+    if (this.seaNormal) { this.seaNormal.offset.x -= dt * 0.006; this.seaNormal.offset.y += dt * 0.009; this.seaTime.value += dt; }
+    if (this.foamTex) this.foamTex.offset.x = Math.sin((this.seaTime ? this.seaTime.value : 0) * 0.6) * 0.04;
+    if (this.sky) this.sky.material.uniforms.time.value += dt;
+    if (this.beam && this.beam.visible) this.beam.rotation.y += dt * 0.5;
+    if (this.gulls) this.updateWildlife(dt);
     if (this.boats) {
       this.bobT = (this.bobT || 0) + dt;
       for (const b of this.boats) {

@@ -211,7 +211,7 @@ export function fenceModel(a, b, broken) {
   const len = Math.hypot(dx, dz);
   g.position.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2);
   g.rotation.y = -Math.atan2(dz, dx);
-  const h = 1.4;
+  const h = 1.05; // waist-high pier railing: the sea stays in view
   const rail = 0.08;
   const geo = new THREE.PlaneGeometry(len - 0.12, h);
   geo.translate(0, h / 2, 0); // origin on the bottom edge

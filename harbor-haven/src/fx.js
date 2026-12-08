@@ -16,28 +16,32 @@ function dotTexture() {
 }
 
 export class Particles {
-  constructor(scene) {
+  /** size: point size in metres (bubbles use a bigger one than chips and dust). */
+  constructor(scene, { size = 0.06, opacity = 1 } = {}) {
     this.pos = new Float32Array(MAX * 3);
     this.col = new Float32Array(MAX * 3);
     this.vel = new Float32Array(MAX * 3);
     this.life = new Float32Array(MAX);
     this.grav = new Float32Array(MAX);
+    this.floor = new Float32Array(MAX);
     this.next = 0;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     this.geo = g;
-    this.points = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.06, vertexColors: true, transparent: true, depthWrite: false, map: dotTexture(), alphaTest: 0.3 }));
+    this.points = new THREE.Points(g, new THREE.PointsMaterial({ size, vertexColors: true, transparent: true, opacity, depthWrite: false, map: dotTexture(), alphaTest: 0.3 }));
     this.points.frustumCulled = false;
     scene.add(this.points);
     for (let i = 0; i < MAX; i++) this.pos[i * 3 + 1] = -999;
   }
 
-  burst(p, color, n = 10, { speed = 1.5, up = 1.5, gravity = 6, life = 0.8, spread = 0.15 } = {}) {
+  burst(p, color, n = 10, { speed = 1.5, up = 1.5, gravity = 6, life = 0.8, spread = 0.15, floor = 0.02, colors = null } = {}) {
     this.idle = 0;
     const c = new THREE.Color(color);
+    const alt = colors && colors.map((x) => new THREE.Color(x));
     for (let k = 0; k < n; k++) {
       const i = this.next;
+      if (alt) c.copy(alt[k % alt.length]);
       this.next = (this.next + 1) % MAX;
       this.pos[i * 3] = p.x + (Math.random() - 0.5) * spread;
       this.pos[i * 3 + 1] = p.y + (Math.random() - 0.5) * spread;
@@ -51,6 +55,7 @@ export class Particles {
       this.col[i * 3 + 2] = c.b * j;
       this.life[i] = life * (0.6 + Math.random() * 0.6);
       this.grav[i] = gravity;
+      this.floor[i] = floor;
     }
   }
 
@@ -64,7 +69,7 @@ export class Particles {
       if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -999; continue; }
       this.vel[i * 3 + 1] -= this.grav[i] * dt;
       this.pos[i * 3] += this.vel[i * 3] * dt;
-      this.pos[i * 3 + 1] = Math.max(0.02, this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt);
+      this.pos[i * 3 + 1] = Math.max(this.floor[i], this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt);
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
     }
     this.geo.attributes.position.needsUpdate = true;

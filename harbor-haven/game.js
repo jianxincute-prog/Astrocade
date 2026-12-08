@@ -13,6 +13,7 @@ import { buildTaskSpecs, buildColliders, LOT, PLAYER_START, zoneAt, houseVariant
 import { Markers } from './src/world/markers.js';
 import { resolveCircle, clampToRect } from './src/logic/collide.js';
 import { World } from './src/world/world.js';
+import { GOLDEN } from './src/world/daynight.js';
 import { UI } from './src/ui.js';
 import { Input } from './src/input.js';
 import { Particles, floatText } from './src/fx.js';
@@ -30,7 +31,7 @@ const zoneName = (z) => tr(`zone.${z}`);
 const BRUSH_RATE = { mower: 4.2, scraper: 6, roller: 6, sponge: 4.5 };
 const PRY_SOUNDS = ['sfx_pry_a', 'sfx_pry_b', 'sfx_pry_c', 'sfx_pry_d'];
 const SWING = 0.4; // seconds between crowbar / hammer blows while held
-const PARTICLE_COLOR = { mower: 0x6fae45, scraper: 0xe8e2d4, sponge: 0xd9f3ff, crowbar: 0x8a6a48, hammer: 0xc9a27a, hand: 0xdddddd };
+const PARTICLE_COLOR = { mower: 0x6fae45, scraper: 0xe8e2d4, sponge: 0xbfe6f5, crowbar: 0x8a6a48, hammer: 0xc9a27a, hand: 0xdddddd };
 
 let booted = false;
 
@@ -73,6 +74,7 @@ function run(mode) {
   cfg.audio ||= { music: 0.5, sfx: 0.8 };
   cfg.paintColors ||= ['#e8f1f2', '#9cc3d5', '#d08a68', '#7f9c76', '#4a505c', '#e6c574'];
   cfg.crates ||= {};
+  cfg.world ||= { dayLength: 360 };
 
   const root = document.createElement('div');
   root.id = 'app';
@@ -119,6 +121,20 @@ function run(mode) {
     camera.updateProjectionMatrix();
   });
 
+  // Day / night clock shared by every scene (the cutscene's "before" harbor uses the same hour).
+  // dayLength is seconds per full day; 0 freezes the harbor at golden hour.
+  let dayPhase = cfg.world.dayLength > 0 ? 0.2 : GOLDEN;
+  let dayShadowT = 0;
+  function tickDay(dt) {
+    const len = cfg.world.dayLength;
+    if (!(len > 0)) { if (dayPhase !== GOLDEN) { dayPhase = GOLDEN; H.world.setDayPhase(dayPhase); H.world.shadowDirty = true; } return; }
+    dayPhase = (dayPhase + dt / len) % 1;
+    const d = H.world.setDayPhase(dayPhase);
+    renderer.toneMappingExposure = 1.05 + d.night * 0.35; // keep the night harbor readable
+    dayShadowT -= dt;
+    if (dayShadowT <= 0) { dayShadowT = 1.5; H.world.shadowDirty = true; } // the sun creeps: re-cast now and then
+  }
+
   // The current property. Selling it swaps in the next one: a fresh scene with its own look and damage.
   let H = null;
   function buildHouse(n) {
@@ -132,6 +148,13 @@ function run(mode) {
     const tasks = buildTaskSpecs(variant.seed, n).map(makeTask);
     world.addTasks(tasks);
     world.placeCrates(cfg.crates);
+    world.setDayPhase(dayPhase);
+    // the leaping fish splashes: droplets that fall back onto the water, plus a soft plop
+    world.onSplash = (p, kind) => {
+      if (!H || H.world !== world) return;
+      H.fx.burst(p, 0xe6f6ff, kind === 'land' ? 18 : 12, { speed: 1.1, up: 2.2, gravity: 7, life: 0.8, spread: 0.3, floor: -0.72, colors: [0xffffff, 0xd4eefa, 0x9fd2e6] });
+      if (state && state.screen === 'play' && Math.hypot(p.x - state.pos.x, p.z - state.pos.z) < 16) Audio.play('sfx_splash', { vol: kind === 'land' ? 0.55 : 0.35, rate: 0.9 + Math.random() * 0.3 });
+    };
     const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 30, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd25a, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
     beacon.visible = false;
     scene.add(beacon);
@@ -139,6 +162,7 @@ function run(mode) {
       n, scene, world, tasks, beacon,
       byId: new Map(tasks.map((t) => [t.id, t])),
       fx: new Particles(scene),
+      bubbles: new Particles(scene, { size: 0.13, opacity: 0.75 }),
       markers: new Markers(scene),
       colliders: [...buildColliders(), world.shedBox, ...world.treeBoxes],
       crateBoxes: world.crateBoxes(),
@@ -215,8 +239,11 @@ function run(mode) {
       requestAnimationFrame(loop);
       return;
     }
+    tickDay(dt);
+    if (state) H.world.focus = state.pos;
     H.world.update(dt);
     H.fx.update(dt);
+    H.bubbles.update(dt);
     shadowT -= dt;
     if (H.world.shadowDirty && shadowT <= 0) {
       renderer.shadowMap.needsUpdate = true;
@@ -239,6 +266,7 @@ function run(mode) {
         'Kecepatan Kerja': { key: 'work.speed', type: 'slider', min: 0.5, max: 4, step: 0.1 },
         'Volume Musik': { key: 'audio.music', type: 'slider', min: 0, max: 1, step: 0.05 },
         'Volume Efek': { key: 'audio.sfx', type: 'slider', min: 0, max: 1, step: 0.05 },
+        'Lama Satu Hari (detik, 0 = sore terus)': { key: 'world.dayLength', type: 'slider', min: 0, max: 900, step: 30 },
         'Warna Cat 1': { key: 'paintColors.0', type: 'color' },
         'Warna Cat 2': { key: 'paintColors.1', type: 'color' },
         'Warna Cat 3': { key: 'paintColors.2', type: 'color' },
@@ -258,7 +286,7 @@ function run(mode) {
     pos: { x: PLAYER_START.x, z: PLAYER_START.z }, yaw: PLAYER_START.yaw, pitch: -0.08,
     house: 1, markersOn: true, bob: 0, target: null, targetCrate: null, wasAction: false, sfxT: 0, fxT: 0, zonesDone: new Set(), milestone: 0, swingT: 0, tips: {},
   };
-  if (window.__HH_DEBUG) window.__HH_DEBUG.state = state; // headless test hook only
+  if (window.__HH_DEBUG) { window.__HH_DEBUG.state = state; window.__HH_DEBUG.setDay = (p) => { dayPhase = p; }; window.__HH_DEBUG.finishAll = () => { for (const t of H.tasks) { t.stage = stepsOf(t).length; t.progress = 1; H.world.refresh(t, true); } refreshHud(); checkZones(); }; window.__HH_DEBUG.gfx = () => ({ gfx, shadows: renderer.shadowMap.enabled, pr: renderer.getPixelRatio() }); } // headless test hooks only
 
   ui = new UI(root, {
     onTool: (i) => selectTool(i),
@@ -586,6 +614,7 @@ function run(mode) {
     const scene = new THREE.Scene();
     const world = new World(scene, variant);
     world.addTasks(buildTaskSpecs(variant.seed, state.house).map(makeTask));
+    world.setDayPhase(dayPhase);
     H.world.update(1); // settle any running pop / fly-off animations in the finished house
     cut = new Cutscene(camera, scene, H.scene);
     cutDone = () => {
@@ -672,7 +701,7 @@ function run(mode) {
       }
     }
     Audio.ambience(zoneAt(state.pos.x, state.pos.z) === 'dalam' ? 0.3 : 1);
-    Audio.harborCalls(dt);
+    Audio.harborCalls(dt, H.world.day ? H.world.day.night : 0);
     ui.setWalking(moving);
     camera.position.set(state.pos.x, EYE + Math.sin(state.bob) * 0.035, state.pos.z);
     camera.rotation.set(state.pitch, state.yaw, 0);
@@ -854,7 +883,16 @@ function run(mode) {
     if (state.fxT <= 0) {
       state.fxT = 0.06;
       const col = tool === 'roller' ? paintColor() : PARTICLE_COLOR[tool] || 0xffffff;
-      H.fx.burst(p, col, tool === 'mower' ? 6 : 3, { speed: tool === 'mower' ? 2 : 1, up: tool === 'mower' ? 2.5 : 1 });
+      if (tool === 'sponge') {
+        // soapy water: drips fall, a few bubbles drift up and pop
+        H.fx.burst(p, col, 3, { speed: 0.5, up: 0.4, gravity: 7, life: 0.7 });
+        H.bubbles.burst(p, 0xf2fbff, 2, { speed: 0.25, up: 0.5, gravity: -0.35, life: 1.3, spread: 0.3, colors: [0xf2fbff, 0xcdeeff, 0xffe9fb] });
+      } else if (tool === 'scraper') {
+        // old paint curls off in flakes: the boat's faded teal or the boathouse's chalky white
+        const t = state.target;
+        const flakes = t && t.kind === 'hull' ? [0x3d6d7c, 0x5f8f99, 0xd9d2c0] : [0xe8e2d4, 0xcfc6b2, 0x9aa7a8];
+        H.fx.burst(p, col, 4, { speed: 1.1, up: 1.2, gravity: 5, life: 1, colors: flakes });
+      } else H.fx.burst(p, col, tool === 'mower' ? 6 : 3, { speed: tool === 'mower' ? 2 : 1, up: tool === 'mower' ? 2.5 : 1 });
     }
     // a crisp accent on the first touch; the steady sound is the tool's loop
     if (first) {
