@@ -163,14 +163,14 @@ export function wallSides() {
  * colours, light, neighbourhood and damage so the stream of properties never feels like a repeat.
  */
 export function houseVariant(n = 1) {
-  if (n <= 1) return { n: 1, seed: 7, roof: 0x3b3f45, wall: '#f4efe6', time: 'afternoon', env: 3 };
+  if (n <= 1) return { n: 1, seed: 7, roof: 0x8a3a2a, wall: '#e8f1f2', time: 'golden', env: 3 };
   const seed = 1000 + n * 7919;
   const R = rng(seed + 1);
   const pick = (a) => a[Math.floor(R() * a.length)];
   return {
     n, seed, env: 3 + n * 101,
-    roof: pick([0x3b3f45, 0x5a3b2e, 0x46525e, 0x6e4632, 0x2f3a33]),
-    wall: pick(['#f4efe6', '#e8dcc4', '#d6dde0', '#dccbb4', '#e9e4d6', '#cfd6c4']),
+    roof: pick([0x8a3a2a, 0x2f5d73, 0x46525e, 0x6e4632, 0x2f6b5c]),
+    wall: pick(['#e8f1f2', '#f3e6c8', '#cfe3ea', '#f1d9c6', '#d9ead7', '#fbf3df']),
     time: pick(['morning', 'noon', 'afternoon', 'golden']),
   };
 }

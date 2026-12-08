@@ -147,8 +147,8 @@ export function initMaterials() {
   M.terracotta = std({ color: 0xb8673f, roughness: 0.85 });
   M.concrete = std({ color: 0x8e8b85, roughness: 1 });
   M.stone = std({ color: 0x77716a, roughness: 0.95 });
-  M.roof = std({ color: 0x3b3f45, roughness: 0.85 });
-  M.plaster = std({ color: 0xcfc6b8, roughness: 0.95 });
+  M.roof = std({ color: 0x8a3a2a, roughness: 0.85 });
+  M.plaster = std({ color: 0x9aa8a8, roughness: 0.95 });
   M.lampGlow = std({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1.2 });
   // fresh gypsum: faint board seams and a touch of self-light so it reads clean white even in shade
   T.ceiling = canvasTex(256, 256, (g, w, h) => {

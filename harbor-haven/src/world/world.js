@@ -6,7 +6,7 @@ import { t as tr } from '../i18n.js';
 import { isDone, taskFraction, strikesFor } from '../logic/tasks.js';
 import { Surface, useMask } from './surfaces.js';
 
-const BARE = new THREE.Color(0xcfc6b8);
+const BARE = new THREE.Color(0x8d9ca0); // weathered, salt-bleached hull planks
 // where a replacement starts while it is being hammered in (metres above/below its final spot)
 // how a replacement goes in while it is hammered: windows/doors/posts are pushed into place, furniture,
 // decor and fence panels build up from the ground, floor and ceiling boards are laid across the room
@@ -79,7 +79,7 @@ const TIMES = {
 let materialsReady = false;
 
 export class World {
-  constructor(scene, variant = { roof: 0x3b3f45, wall: '#f4efe6', time: 'golden', env: 3 }) {
+  constructor(scene, variant = { roof: 0x8a3a2a, wall: '#e8f1f2', time: 'golden', env: 3 }) {
     this.variant = variant;
     this.scene = scene;
     this.views = new Map();
@@ -715,7 +715,7 @@ export class World {
     } else if (t.kind === 'wall') {
       const { base, peel, paint } = v.skin;
       peel.visible = t.stage === 0;
-      base.material.color.copy(t.stage >= 2 ? tmpC.set(t.color || '#f4efe6') : BARE);
+      base.material.color.copy(t.stage >= 2 ? tmpC.set(t.color || '#e8f1f2') : BARE);
       // a finished coat (or repaint) becomes the wall colour; the stroke layer starts clean again
       if (v.paintSurf && (t.stage !== v.wallStage || t.color !== v.wallColor) && t.stage >= 2) {
         v.paintSurf.dispose();

@@ -42,7 +42,7 @@ function run(mode) {
   cfg.player ||= { moveSpeed: 3.6, lookSensitivity: 1 };
   cfg.work ||= { speed: 1 };
   cfg.audio ||= { music: 0.5, sfx: 0.8 };
-  cfg.paintColors ||= ['#f4efe6', '#9cc3d5', '#d08a68', '#7f9c76', '#4a505c', '#e6c574'];
+  cfg.paintColors ||= ['#e8f1f2', '#9cc3d5', '#d08a68', '#7f9c76', '#4a505c', '#e6c574'];
   cfg.crates ||= {};
 
   const root = document.createElement('div');
@@ -232,7 +232,7 @@ function run(mode) {
   const input = new Input(ui.touch, ui.joyBase, ui.joyKnob);
   input.onKeyTool = (i) => selectTool(i);
 
-  const paintColor = () => cfg.paintColors[state.color] || '#f4efe6';
+  const paintColor = () => cfg.paintColors[state.color] || '#e8f1f2';
   ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
 
   function selectTool(i) {

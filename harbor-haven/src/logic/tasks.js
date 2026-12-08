@@ -103,7 +103,7 @@ export function setProgress(t, value, ctx = {}) {
   }
   const stepIndex = t.stage;
   t.stage++;
-  if (t.kind === 'wall' && stepIndex === 1) t.color = ctx.color || '#f4efe6';
+  if (t.kind === 'wall' && stepIndex === 1) t.color = ctx.color || '#e8f1f2';
   return { status: 'stepComplete', stepIndex, reward: rewardFor(t, stepIndex), done: isDone(t) };
 }
 
@@ -155,7 +155,7 @@ export function restore(tasks, saved) {
     const s = saved[t.id];
     if (!s) continue;
     t.stage = Math.min(s[0] | 0, stepsOf(t).length);
-    t.color = s[1] || (t.kind === 'wall' && isDone(t) ? '#f4efe6' : null);
+    t.color = s[1] || (t.kind === 'wall' && isDone(t) ? '#e8f1f2' : null);
     t.progress = 0;
   }
 }
