@@ -93,6 +93,7 @@ export class UI {
     this.findBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); handlers.onFind(); });
 
     this.buildTitle();
+    this.buildModes();
     this.buildPause();
     this.buildWin();
     this.buildBoard();
@@ -100,37 +101,115 @@ export class UI {
     this.fader = h('div', 'fader', root);
   }
 
+  /** Main menu: the live 3D harbor behind a logo, two status chips, two corner icons and a single PLAY. */
   buildTitle() {
-    const s = (this.title = h('div', 'screen title-screen', this.root));
-    s.classList.add('harbor-title');
-    h('div', 'title-sun', s);
-    h('div', 'title-sea', s);
-    const boat = h('div', 'title-boat', s);
-    h('div', 'boat-mast', boat); h('div', 'boat-sail', boat); h('div', 'boat-hull', boat);
-    const lighthouse = h('div', 'title-lighthouse', s);
-    h('div', 'lh-top', lighthouse);
-    h('div', 'title-pier', s);
+    const s = (this.title = h('div', 'screen title-screen harbor-title', this.root));
+    h('div', 'title-vignette', s);
+    const top = h('div', 'title-top', s);
+    const chips = h('div', 'title-chips', top);
+    this.titleCoins = h('div', 'title-chip coin', chips, '$0');
+    this.titleHarbor = h('div', 'title-chip harbor', chips, '⚓ #1');
+    const icons = h('div', 'title-icons', top);
+    const lb = h('button', 'icon-btn', icons, '🏆');
+    lb.addEventListener('click', () => this.handlers.onBoard());
+    const st = h('button', 'icon-btn', icons, '⚙️');
+    st.addEventListener('click', () => this.handlers.onSettings());
     const logo = h('div', 'title-logo title-name', s);
     h('span', 'tn-1', logo, 'HARBOR');
     h('span', 'tn-2', logo, 'HAVEN');
     h('b', 'sub-badge', logo, 'BOAT RESTORER 3D');
-    const tools = h('div', 'title-tools', s);
-    for (const tool of TOOLS) h('img', '', tools).src = icon(tool);
-    const row = h('div', 'title-row', s);
-    this.playBtn = h('button', 'big-btn play-btn', row, T('ui.play'));
+    const bottom = h('div', 'title-bottom', s);
+    this.playBtn = h('button', 'big-btn play-btn', bottom, T('ui.play'));
+    h('i', 'shine', this.playBtn);
     this.playBtn.addEventListener('click', () => this.handlers.onPlay());
-    const lb = h('button', 'round-btn big-round', row, '🏆');
-    lb.addEventListener('click', () => this.handlers.onBoard());
+    for (const b of [lb, st, this.playBtn]) b.addEventListener('pointerdown', () => b.classList.add('press'));
+    for (const b of [lb, st, this.playBtn]) for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => b.classList.remove('press'));
+  }
+
+  /** Chips on the main menu and the continue card on the mode sheet. */
+  setTitleInfo(coins, house, pct) {
+    this.titleCoins.textContent = `💰 ${money(coins)}`;
+    this.titleHarbor.textContent = `⚓ #${house}`;
+    this.info = { coins, house, pct };
+    if (!this.modeMain) return;
+    const fresh = coins === 0 && house === 1 && pct === 0;
+    this.modeHarbor.textContent = t('mode.harborN', house);
+    this.modePct.textContent = `${pct}%`;
+    this.modeFill.style.transform = `scaleX(${pct / 100})`;
+    this.modeGo.textContent = t(fresh ? 'mode.start' : 'mode.continue');
+    this.modeNew.classList.toggle('hidden', fresh);
+  }
+
+  /** PLAY opens this sheet: the live mode up top, the modes still in the works under a COMING SOON ribbon. */
+  buildModes() {
+    const s = (this.modes = h('div', 'screen mode-screen hidden', this.root));
+    const back = h('div', 'mode-backdrop', s);
+    back.addEventListener('click', () => this.handlers.onModeBack());
+    const sheet = h('div', 'mode-sheet', s);
+    const head = h('div', 'mode-head', sheet);
+    const bk = h('button', 'icon-btn', head, '←');
+    bk.addEventListener('click', () => this.handlers.onModeBack());
+    h('h2', '', head, T('mode.pick'));
+    const grid = h('div', 'mode-grid', sheet);
+    const art = (el, id) => { const a = lib.getAsset(id); if (a) el.style.backgroundImage = `url(${a.url})`; };
+
+    const main = (this.modeMain = h('div', 'mode-card main', grid));
+    art(h('div', 'mode-art', main), 'mode_harbor');
+    h('div', 'mode-tag', main, '⚓');
+    const body = h('div', 'mode-body', main);
+    h('div', 'mode-name', body, T('mode.harbor'));
+    h('div', 'mode-desc', body, T('mode.harborDesc'));
+    const prog = h('div', 'mode-prog', body);
+    this.modeHarbor = h('span', 'mode-n', prog, '');
+    const bar = h('div', 'mode-bar', prog);
+    this.modeFill = h('div', 'mode-fill', bar);
+    this.modePct = h('span', 'mode-pct', prog, '0%');
+    const row = h('div', 'mode-row', body);
+    this.modeGo = h('button', 'big-btn mode-go', row, '');
+    h('i', 'shine', this.modeGo);
+    this.modeGo.addEventListener('click', (e) => { e.stopPropagation(); this.handlers.onStartMode('harbor'); });
+    main.addEventListener('click', () => this.handlers.onStartMode('harbor'));
+    this.modeNew = h('button', 'mode-new', row, T('mode.newGame'));
+    this.modeNew.addEventListener('click', (e) => { e.stopPropagation(); this.modeConfirm.classList.remove('hidden'); });
+
+    for (const [id, icon] of [['workshop', '🛠'], ['daily', '🌊'], ['free', '🎨']]) {
+      const c = h('div', 'mode-card soon', grid);
+      art(h('div', 'mode-art', c), `mode_${id}`);
+      h('div', 'mode-tag', c, icon);
+      h('div', 'mode-lock', c, '🔒');
+      const rb = h('div', 'ribbon', c);
+      h('span', '', rb, T('mode.soon'));
+      const cb = h('div', 'mode-body', c);
+      h('div', 'mode-name', cb, T(`mode.${id}`));
+      h('div', 'mode-desc', cb, T(`mode.${id}Desc`));
+      c.addEventListener('click', () => {
+        c.classList.remove('nope');
+        void c.offsetWidth;
+        c.classList.add('nope');
+        this.handlers.onSoon(id);
+      });
+    }
+
+    // starting over asks once, inside the sheet
+    this.modeConfirm = h('div', 'mode-confirm hidden', sheet);
+    const box = h('div', 'card', this.modeConfirm);
+    h('div', 'reset-warning', box, T('mode.newSure'));
+    const yes = h('button', 'menu-btn danger', box, T('mode.yes'));
+    const no = h('button', 'menu-btn', box, T('mode.no'));
+    no.addEventListener('click', () => this.modeConfirm.classList.add('hidden'));
+    yes.addEventListener('click', () => { this.modeConfirm.classList.add('hidden'); this.handlers.onNewGame(); });
+    if (this.info) this.setTitleInfo(this.info.coins, this.info.house, this.info.pct);
   }
 
   buildPause() {
     const s = (this.pause = h('div', 'screen modal hidden', this.root));
     const card = h('div', 'card', s);
-    h('h2', '', card, T('ui.pause'));
+    h('h2', 'pause-only', card, T('ui.pause'));
+    h('h2', 'settings-only', card, T('ui.settings'));
     this.pauseMain = h('div', 'menu-col', card);
-    const resume = h('button', 'big-btn', this.pauseMain, T('ui.resume'));
-    const tasks = h('button', 'menu-btn', this.pauseMain, T('ui.tasks'));
-    const board = h('button', 'menu-btn', this.pauseMain, T('ui.board'));
+    const resume = h('button', 'big-btn pause-only', this.pauseMain, T('ui.resume'));
+    const tasks = h('button', 'menu-btn pause-only', this.pauseMain, T('ui.tasks'));
+    const board = h('button', 'menu-btn pause-only', this.pauseMain, T('ui.board'));
     board.addEventListener('click', () => this.handlers.onBoard());
     this.soundBtn = h('button', 'menu-btn', this.pauseMain, t('ui.sound'));
     this.markerBtn = h('button', 'menu-btn', this.pauseMain, t('ui.markersOn'));
@@ -139,7 +218,11 @@ export class UI {
     this.gfxBtn.addEventListener('click', () => this.handlers.onGfx());
     this.langBtn = h('button', 'menu-btn lang-btn', this.pauseMain, '');
     this.langBtn.addEventListener('click', () => { this.pauseMain.classList.add('hidden'); this.langPanel.classList.remove('hidden'); });
-    this.resetBtn = h('button', 'menu-btn danger', this.pauseMain, T('ui.reset'));
+    const home = h('button', 'menu-btn pause-only', this.pauseMain, T('ui.home'));
+    home.addEventListener('click', () => this.handlers.onHome());
+    this.resetBtn = h('button', 'menu-btn danger pause-only', this.pauseMain, T('ui.reset'));
+    const done = h('button', 'big-btn settings-only', this.pauseMain, T('ui.back'));
+    done.addEventListener('click', () => this.handlers.onSettingsClose());
     // language picker: the globe opens a grid of languages, each written in its own script
     this.langPanel = h('div', 'menu-col hidden', card);
     h('div', 'lang-title', this.langPanel, '🌐');
@@ -280,14 +363,22 @@ export class UI {
   }
 
   showScreen(name) {
-    this.title.classList.toggle('hidden', name !== 'title');
+    const prev = this.screen;
+    this.screen = name;
+    // the menu stays up behind its own sheets (modes, settings, leaderboard)
+    this.title.classList.toggle('hidden', name !== 'title' && name !== 'modes' && name !== 'settings');
+    this.title.classList.toggle('dim', name !== 'title');
+    if (name === 'title' && prev !== 'modes' && prev !== 'settings') { this.title.classList.remove('enter'); void this.title.offsetWidth; this.title.classList.add('enter'); }
+    this.modes.classList.toggle('hidden', name !== 'modes');
+    if (name === 'modes') this.modeConfirm.classList.add('hidden');
     if (name !== 'play' && this.momentBtn) this.momentBtn.classList.add('hidden');
     if (this.coachEl) this.coachEl.style.visibility = name === 'play' ? '' : 'hidden';
     this.hud.classList.toggle('hidden', name !== 'play' && name !== 'pause' && name !== 'win');
-    this.pause.classList.toggle('hidden', name !== 'pause');
+    this.pause.classList.toggle('hidden', name !== 'pause' && name !== 'settings');
+    this.pause.classList.toggle('settings-mode', name === 'settings');
     this.win.classList.toggle('hidden', name !== 'win');
     this.cut.classList.toggle('hidden', name !== 'cutscene');
-    if (name === 'pause') { this.taskList.classList.add('hidden'); this.resetConfirm.classList.add('hidden'); this.langPanel.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); }
+    if (name === 'pause' || name === 'settings') { this.taskList.classList.add('hidden'); this.resetConfirm.classList.add('hidden'); this.langPanel.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); }
     if (name === 'win') this.burstConfetti();
   }
 

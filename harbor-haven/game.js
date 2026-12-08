@@ -126,8 +126,11 @@ function run(mode) {
   // dayLength is seconds per full day; 0 freezes the harbor at golden hour.
   let dayPhase = cfg.world.dayLength > 0 ? 0.2 : GOLDEN;
   let dayShadowT = 0;
+  const MENU_SCREENS = new Set(['title', 'modes', 'settings', 'starting']);
+  let playPhase = dayPhase; // where the day clock stands in play; the main menu always shows golden hour
   function tickDay(dt) {
     const len = cfg.world.dayLength;
+    if (state && MENU_SCREENS.has(state.screen)) { if (dayPhase !== GOLDEN) { dayPhase = GOLDEN; const d = H.world.setDayPhase(dayPhase); renderer.toneMappingExposure = 1.05 + d.night * 0.35; H.world.shadowDirty = true; } return; }
     if (!(len > 0)) { if (dayPhase !== GOLDEN) { dayPhase = GOLDEN; H.world.setDayPhase(dayPhase); H.world.shadowDirty = true; } return; }
     dayPhase = (dayPhase + dt / len) % 1;
     const d = H.world.setDayPhase(dayPhase);
@@ -292,7 +295,7 @@ function run(mode) {
     pos: { x: PLAYER_START.x, z: PLAYER_START.z }, yaw: PLAYER_START.yaw, pitch: -0.08,
     house: 1, markersOn: true, bob: 0, target: null, targetCrate: null, wasAction: false, sfxT: 0, fxT: 0, zonesDone: new Set(), milestone: 0, swingT: 0, tips: {},
   };
-  if (window.__HH_DEBUG) { window.__HH_DEBUG.state = state; window.__HH_DEBUG.setDay = (p) => { dayPhase = p; }; window.__HH_DEBUG.finishAll = (only) => { for (const t of H.tasks) { if (only && !only(t)) continue; t.stage = stepsOf(t).length; t.progress = 1; H.world.refresh(t, true); } refreshHud(); checkZones(); }; window.__HH_DEBUG.gfx = () => ({ gfx, shadows: renderer.shadowMap.enabled, pr: renderer.getPixelRatio() }); } // headless test hooks only
+  if (window.__HH_DEBUG) { window.__HH_DEBUG.state = state; window.__HH_DEBUG.setDay = (p) => { dayPhase = p; }; window.__HH_DEBUG.finishAll = (only) => { for (const t of H.tasks) { if (only && !only(t)) continue; t.stage = stepsOf(t).length; t.progress = 1; H.world.refresh(t, true); } refreshHud(); checkZones(); }; window.__HH_DEBUG.camera = camera; window.__HH_DEBUG.gfx = () => ({ gfx, shadows: renderer.shadowMap.enabled, pr: renderer.getPixelRatio() }); } // headless test hooks only
 
   ui = new UI(root, {
     onTool: (i) => selectTool(i),
@@ -307,15 +310,48 @@ function run(mode) {
     onMenu: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('pause'); },
     onFind: () => { ftue.found = ftue.step === 3; findNearest(); },
     onPlay: () => {
+      // the first tap is the audio unlock: the menu music starts with the mode sheet
       Audio.initAudio(cfg.audio);
       Audio.resume();
       Audio.startMusic();
-      setScreen('play');
-      if (!ftue.done) startFtue();
-      else if (!state.tips.markers) {
-        state.tips.markers = true;
-        setTimeout(() => ui.showToast(tr('tip.markers')), 600);
-      }
+      Audio.play('sfx_whoosh', { vol: 0.5 });
+      lib.haptics.play('tick');
+      setScreen('modes');
+    },
+    onModeBack: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('title'); },
+    onSoon: () => { Audio.play('sfx_click', { vol: 0.4, rate: 0.7 }); lib.haptics.play('tick'); ui.showToast(tr('mode.soonToast')); },
+    onStartMode: () => {
+      if (state.screen !== 'modes') return;
+      Audio.play('sfx_sparkle', { vol: 0.6 });
+      lib.haptics.play('tick');
+      state.screen = 'starting';
+      ui.fade(true);
+      setTimeout(() => {
+        dayPhase = playPhase;
+        H.world.setDayPhase(dayPhase);
+        H.world.shadowDirty = true;
+        setScreen('play');
+        setTimeout(() => ui.fade(false), 120);
+        if (!ftue.done) startFtue();
+        else if (!state.tips.markers) {
+          state.tips.markers = true;
+          setTimeout(() => ui.showToast(tr('tip.markers')), 600);
+        }
+      }, 450);
+    },
+    onNewGame: () => { Audio.play('sfx_click', { vol: 0.5 }); dayPhase = playPhase; restartGame(); },
+    onSettings: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('settings'); },
+    onSettingsClose: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('title'); },
+    onHome: () => {
+      Audio.play('sfx_click', { vol: 0.5 });
+      save();
+      ui.fade(true);
+      setTimeout(() => {
+        playPhase = dayPhase;
+        ui.hideBoard();
+        setScreen('title');
+        setTimeout(() => ui.fade(false), 120);
+      }, 450);
     },
     onGfx: () => {
       Audio.play('sfx_click', { vol: 0.5 });
@@ -421,6 +457,7 @@ function run(mode) {
   function setScreen(name) {
     state.screen = name;
     ui.showScreen(name);
+    if (H) setMarkersVisible(!MENU_SCREENS.has(name) && name !== 'cutscene');
     input.enabled = name === 'play';
     if (name !== 'play') { input.reset(); Audio.stopLoops(); lib.haptics.stop(); ui.setWorking(false); }
   }
@@ -466,6 +503,7 @@ function run(mode) {
     const zoneTools = {};
     for (const z of Object.keys(ZONES)) zoneTools[z] = remainingByTool(H.tasks, z);
     ui.setProgress(summary, state.coins, zoneTools);
+    ui.setTitleInfo(state.coins, state.house, summary.pct);
     markerT = 0;
     // supply crates leave once nothing in this house needs their part; staging appears with a finished interior
     if (H.world.updateCrates(H.tasks, initialHud)) {
@@ -687,7 +725,7 @@ function run(mode) {
     setMarkersVisible(false);
     renderer.render(H.scene, shareCam);
     const shot = grabFrame(renderer.domElement);
-    setMarkersVisible(true);
+    setMarkersVisible(!MENU_SCREENS.has(state.screen));
     H.beacon.visible = beacon;
     return shot;
   }
@@ -749,12 +787,13 @@ function run(mode) {
       H.beacon.material.opacity = 0.25 + Math.sin(performance.now() / 200) * 0.12;
       if (beaconT <= 0) H.beacon.visible = false;
     }
-    if (state.screen !== 'play' && state.screen !== 'title') return;
-    if (state.screen === 'title') {
-      // slow cinematic drift behind the title screen
-      const k = performance.now() / 9000;
-      camera.position.set(Math.sin(k) * 9, 2.4, 15 + Math.cos(k) * 2);
-      camera.lookAt(0, 1.8, 0);
+    if (state.screen !== 'play' && !MENU_SCREENS.has(state.screen)) return;
+    if (MENU_SCREENS.has(state.screen)) {
+      // main menu: a slow cinematic orbit around the harbor, rising and dipping a little
+      const k = performance.now() / 1000 * (Math.PI * 2 / 80) + 0.6;
+      const r = 24 + Math.sin(k * 2) * 2.5;
+      camera.position.set(Math.sin(k) * r, 6.5 + Math.sin(k * 3) * 1.2, Math.cos(k) * r);
+      camera.lookAt(0, 3.2, 0);
       return;
     }
     // look

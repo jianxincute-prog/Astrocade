@@ -871,5 +871,69 @@
     "loop": false,
     "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M9A057AANNT39P0472VRAC6B_b1a4a968-19fa-4201-a0b5-59ade6b5345d_a29fd9b1-1c99-4aa6-a40f-49cb137416f4.ogg",
     "animation": null
+  },
+  "mode_harbor": {
+    "animation": null,
+    "aspect_ratio": [
+      1536,
+      1024
+    ],
+    "compression_suggestion": "original",
+    "duration_secs": null,
+    "loop": null,
+    "opus_url": null,
+    "subtype": "background",
+    "type": "image",
+    "description": "Wide landscape game mode card illustration: a cozy wooden harbor pier at golden hour with a small restored teal-and-white fishing boat moored beside a red-roofed boathouse, a white lighthouse in the distance, calm sparkling sea, warm sunset sky. Stylized low-poly 3D cartoon look, soft lighting, warm wood, cream and navy palette, no text, no people, centered composition with clear space.",
+    "prompt": "Wide landscape game mode card illustration: a cozy wooden harbor pier at golden hour with a small restored teal-and-white fishing boat moored beside a red-roofed boathouse, a white lighthouse in the distance, calm sparkling sea, warm sunset sky. Stylized low-poly 3D cartoon look, soft lighting, warm wood, cream and navy palette, no text, no people, centered composition with clear space.",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A2TEFRVC25EXW8GMPHV217_20f542b7-67df-498a-85ef-952db0c46cd1_5c4a78da-1008-424b-b6b9-a8ee93bb5898.webp"
+  },
+  "mode_workshop": {
+    "animation": null,
+    "aspect_ratio": [
+      1536,
+      1024
+    ],
+    "compression_suggestion": "original",
+    "duration_secs": null,
+    "loop": null,
+    "opus_url": null,
+    "subtype": "background",
+    "type": "image",
+    "description": "Wide landscape game mode card illustration: inside a cozy wooden boat workshop, a big classic wooden sailboat hull on a dry-dock cradle half sanded and half freshly painted, tools on a workbench, hanging lanterns, warm light through windows. Stylized low-poly 3D cartoon look, warm wood, brass and navy palette, no text, no people.",
+    "prompt": "Wide landscape game mode card illustration: inside a cozy wooden boat workshop, a big classic wooden sailboat hull on a dry-dock cradle half sanded and half freshly painted, tools on a workbench, hanging lanterns, warm light through windows. Stylized low-poly 3D cartoon look, warm wood, brass and navy palette, no text, no people.",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A2TG1XMY2SJ4153T1DW8CG_9022b552-6f8f-4e8a-8620-27bfeae65491_034f5997-9a6f-4b14-a9ed-a814cc11a4de.webp"
+  },
+  "mode_daily": {
+    "animation": null,
+    "aspect_ratio": [
+      1536,
+      1024
+    ],
+    "compression_suggestion": "original",
+    "duration_secs": null,
+    "loop": null,
+    "opus_url": null,
+    "subtype": "background",
+    "type": "image",
+    "description": "Wide landscape game mode card illustration: a small wooden dock in bright morning sunshine with a big brass stopwatch and a golden trophy standing on the planks, seagulls, turquoise sea, a calendar flag on a post. Stylized low-poly 3D cartoon look, cheerful bright colors, navy, brass and cream palette, no text, no people.",
+    "prompt": "Wide landscape game mode card illustration: a small wooden dock in bright morning sunshine with a big brass stopwatch and a golden trophy standing on the planks, seagulls, turquoise sea, a calendar flag on a post. Stylized low-poly 3D cartoon look, cheerful bright colors, navy, brass and cream palette, no text, no people.",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A2THH4NSAWVJ38F301A97J_8a3c949a-aef1-4bbd-930b-70179e09cdcf_12532901-999e-4e6e-a068-834c75d1cc11.webp"
+  },
+  "mode_free": {
+    "animation": null,
+    "aspect_ratio": [
+      1536,
+      1024
+    ],
+    "compression_suggestion": "original",
+    "duration_secs": null,
+    "loop": null,
+    "opus_url": null,
+    "subtype": "background",
+    "type": "image",
+    "description": "Wide landscape game mode card illustration: a colorful painted harbor pier with rainbow painted boathouses and boats, paint buckets and a paint roller with splashes of many colors on wooden planks, calm sea at soft pastel dusk. Stylized low-poly 3D cartoon look, playful bright palette, no text, no people.",
+    "prompt": "Wide landscape game mode card illustration: a colorful painted harbor pier with rainbow painted boathouses and boats, paint buckets and a paint roller with splashes of many colors on wooden planks, calm sea at soft pastel dusk. Stylized low-poly 3D cartoon look, playful bright palette, no text, no people.",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M9A2TK8MBBM618KVE0V18WF7_c9704867-b2ac-42e3-b0aa-57b614e7527b_fa415bd7-6fd7-4a2a-8ab6-4273f935d893.webp"
   }
 }

@@ -215,3 +215,14 @@ hold click / Space / E to work, keys 1–7 for tools.
 (`SHARE_VIEWS` in game.js: boat, each zone, wide), the HARBOR HAVEN / BOAT RESTORER 3D logo, a badge, the headline and
 earnings. The band y 940-1041 stays clear for the preview's PLAY button. `grabFrame()` copies the WebGL canvas in the
 same task as the render. Titles, descriptions and messages are translated (`share.*` keys, all 13 languages).
+
+## Main menu & mode select (menu redesign, stages 1–2)
+
+- **Live 3D menu.** The title screen is a transparent overlay on the real harbor: the camera slowly orbits the pier (`MENU_SCREENS` frame hook in `game.js`) and the day clock is held at golden hour while any menu screen is up. The play-time clock (`playPhase`) resumes when the player starts. Job markers are hidden on menu screens.
+- **Layout.** 💰 money and ⚓ harbor-number chips (top left), 🏆 leaderboard and ⚙️ settings icons (top right), the logo, and a single PLAY button with a shine sweep and glow. Entrance animation: the logo drops in, the chips slide down and PLAY pops in (`.title-screen.enter`).
+- **PLAY → mode sheet** (`UI.buildModes`). The sheet slides up from the bottom:
+  - **Harbor Restoration** card: shows harbor #, a progress bar and %, and CONTINUE/START. The ↺ New game button asks for confirmation inside the sheet.
+  - Three **COMING SOON** cards (Boat Workshop, Daily Challenge, Free Paint): desaturated art, a lock and a brass diagonal ribbon. Tapping one wiggles the card and shows a toast.
+  - Card art comes from the assets `mode_harbor`, `mode_workshop`, `mode_daily` and `mode_free`. In landscape the sheet becomes two columns.
+- **Settings from the menu.** ⚙️ reuses the pause card in `settings-mode`, which shows only the sound, markers, graphics and language buttons and a Back button. The pause menu gains 🏠 Main Menu, which saves, fades and returns to the live menu.
+- New strings (`ui.settings`, `ui.home`, `mode.*`) are in all 13 languages.
