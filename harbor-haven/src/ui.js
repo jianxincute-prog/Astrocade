@@ -27,7 +27,7 @@ export class UI {
     this.hud = h('div', 'hud hidden', root);
     const top = h('div', 'hud-top', this.hud);
     const prog = h('div', 'progress-pill', top);
-    h('div', 'progress-house', prog, '🏠');
+    h('div', 'progress-house', prog, '⚓');
     const bar = h('div', 'progress-bar', prog);
     this.progFill = h('div', 'progress-fill', bar);
     this.progText = h('div', 'progress-text', prog, '0%');
@@ -317,17 +317,71 @@ export class UI {
     this.setGfx(p.gfx);
   }
 
+  /** Win card: a slammed RESTORED stamp, the before/after photo, the reward counting up, then next / share. */
   buildWin() {
-    const s = (this.win = h('div', 'screen modal hidden', this.root));
-    const card = h('div', 'card win-card', s);
+    const s = (this.win = h('div', 'screen modal hidden win-screen', this.root));
+    this.winRays = h('div', 'win-rays', s);
+    const card = (this.winCard = h('div', 'card win-card', s));
+    h('div', 'card-rivets', card);
     h('div', 'sold-stamp', card, T('win.stamp'));
     h('h2', '', card, T('win.title'));
-    this.winValue = h('div', 'win-value', card, '');
-    const go = h('button', 'big-btn', card, T('win.next'));
+    const ba = (this.winBA = h('div', 'win-ba', card));
+    this.winImg = h('img', '', ba);
+    this.winLine = h('i', 'ba-line', ba);
+    h('b', 'ba-tag before', ba, T('cut.before'));
+    h('b', 'ba-tag after', ba, T('cut.after'));
+    const stats = h('div', 'win-stats', card);
+    const r1 = h('div', 'win-stat', stats);
+    h('span', '', r1, T('win.sale'));
+    this.winSale = h('b', 'count', r1, '$0');
+    const r2 = h('div', 'win-stat', stats);
+    h('span', '', r2, T('win.total'));
+    this.winTotal = h('b', '', r2, '$0');
+    const row = h('div', 'win-row', card);
+    const go = h('button', 'big-btn', row, T('win.next'));
+    h('i', 'shine', go);
     go.addEventListener('click', () => this.handlers.onWinClose());
-    const sh = h('button', 'share-btn', card, T('ui.share'));
+    const sh = h('button', 'share-btn', row, T('ui.share'));
     sh.addEventListener('click', () => this.handlers.onShare('win'));
     this.confetti = h('div', 'confetti', s);
+  }
+
+  /** Fill the win card. shot: a canvas grabbed mid-wipe (or null); split: where the wipe stood in it (0..1). */
+  setWin({ sale, total, shot, split }) {
+    this.winData = { sale, total };
+    this.winSale.textContent = money(0);
+    this.winTotal.textContent = money(total - sale);
+    this.winBA.classList.toggle('hidden', !shot);
+    if (!shot) return;
+    // cover-crop the frame into a 16:9 thumbnail and keep the wipe line where it was
+    const W = 640, Hh = 300;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = Hh;
+    const k = Math.max(W / shot.width, Hh / shot.height);
+    const dw = shot.width * k, dh = shot.height * k;
+    const dx = (W - dw) / 2;
+    c.getContext('2d').drawImage(shot, dx, (Hh - dh) / 2, dw, dh);
+    this.winImg.src = c.toDataURL('image/jpeg', 0.82);
+    const x = Math.max(0.08, Math.min(0.92, (dx + split * dw) / W));
+    this.winLine.style.left = `${(x * 100).toFixed(1)}%`;
+  }
+
+  /** Reward ticks up from zero, then the total rolls over. */
+  countUp() {
+    if (!this.winData) return;
+    const { sale, total } = this.winData;
+    const start = performance.now() + 650;
+    const dur = this.lowFx ? 300 : 1100;
+    const step = (now) => {
+      if (this.screen !== 'win') return;
+      const k = Math.max(0, Math.min(1, (now - start) / dur));
+      const e = 1 - Math.pow(1 - k, 3);
+      this.winSale.textContent = money(sale * e);
+      this.winTotal.textContent = money(total - sale + sale * e);
+      if (k < 1) requestAnimationFrame(step);
+      else { this.winSale.classList.remove('done'); void this.winSale.offsetWidth; this.winSale.classList.add('done'); }
+    };
+    requestAnimationFrame(step);
   }
 
   /** Leaderboard: a podium for the top three, the rest below, and the player's own card pinned at the bottom. */
@@ -424,6 +478,8 @@ export class UI {
   }
 
   setGfx(level) {
+    this.lowFx = level === 'low';
+    this.root.classList.toggle('gfx-low', this.lowFx);
     for (const [lv, c] of Object.entries(this.gfxCards)) c.classList.toggle('on', lv === level);
   }
 
@@ -465,7 +521,7 @@ export class UI {
     this.win.classList.toggle('hidden', name !== 'win');
     this.cut.classList.toggle('hidden', name !== 'cutscene');
     if (name === 'pause') { this.taskList.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); }
-    if (name === 'win') this.burstConfetti();
+    if (name === 'win') { this.burstConfetti(); this.countUp(); }
   }
 
   setTool(i, tool) {
@@ -624,13 +680,16 @@ export class UI {
   burstConfetti() {
     this.confetti.innerHTML = '';
     const colors = ['#ffd25a', '#ff7a59', '#5ad1ff', '#7be07b', '#ff9de2', '#fff'];
-    for (let i = 0; i < 70; i++) {
-      const c = h('i', '', this.confetti);
+    const n = this.lowFx ? 24 : 70;
+    for (let i = 0; i < n; i++) {
+      const coin = i % 3 === 0;
+      const c = h('i', coin ? 'coin' : '', this.confetti);
       c.style.left = `${Math.random() * 100}%`;
-      c.style.background = colors[i % colors.length];
-      c.style.animationDelay = `${Math.random() * 0.8}s`;
+      if (!coin) c.style.background = colors[i % colors.length];
+      c.style.animationDelay = `${0.3 + Math.random() * 1.2}s`;
       c.style.animationDuration = `${2 + Math.random() * 1.8}s`;
       c.style.transform = `rotate(${Math.random() * 360}deg)`;
     }
   }
+
 }

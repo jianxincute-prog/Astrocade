@@ -347,7 +347,7 @@ function run(mode) {
       }, 450);
     },
     onNewGame: () => { Audio.play('sfx_click', { vol: 0.5 }); dayPhase = playPhase; restartGame(); },
-    onSettings: () => { Audio.play('sfx_click', { vol: 0.5 }); syncSettings(); setScreen(state.screen === 'pause' ? 'psettings' : 'settings'); },
+    onSettings: () => { Audio.play('sfx_whoosh', { vol: 0.35 }); syncSettings(); setScreen(state.screen === 'pause' ? 'psettings' : 'settings'); },
     onSettingsClose: () => { Audio.play('sfx_click', { vol: 0.5 }); save(); setScreen(state.screen === 'psettings' ? 'pause' : 'title'); },
     onTick: () => { Audio.play('sfx_click', { vol: 0.35 }); haptic.play('tick'); },
     onPref: (key, v) => {
@@ -387,7 +387,7 @@ function run(mode) {
     onSkipTutorial: () => endFtue(),
     onResume: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('play'); },
     onWinClose: () => nextHouse(),
-    onBoard: () => openBoard(),
+    onBoard: () => { Audio.play('sfx_whoosh', { vol: 0.35 }); openBoard(); },
     onBoardClose: () => ui.hideBoard(),
     onShare: (kind) => shareMoment(kind),
     onSkipCut: () => cut && cut.skip(),
@@ -570,7 +570,7 @@ function run(mode) {
       const sale = 300 + H.tasks.length * 12 + state.house * 40;
       state.coins += sale;
       refreshHud();
-      ui.winValue.innerHTML = `${tr('win.sale')}: <b>${money(sale)}</b><br>${tr('win.total')}: <b>${money(state.coins)}</b>`;
+      const winSale = sale;
       save();
       submitScore();
       // before / after showcase, then the sale card
@@ -579,6 +579,7 @@ function run(mode) {
         Audio.play('sfx_fanfare');
         Audio.play('sfx_cash', { vol: 0.8 });
         haptic.play('success');
+        ui.setWin({ sale: winSale, total: state.coins, shot: winShot, split: winSplit });
         setScreen('win');
       });
     }

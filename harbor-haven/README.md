@@ -241,3 +241,26 @@ same task as the render. Titles, descriptions and messages are translated (`shar
   - the player's own card pinned at the bottom with rank, money and Share
 - **Pause menu** cut from 9 buttons to 4: Resume, Tasks, Settings, Main Menu. Restart now lives on the mode sheet as "↺ New game".
 - **Tasks page:** a harbor-number and total-% header, then one card per zone. Each card has an icon, a done/total count (✓ when finished), a progress bar and the remaining jobs per tool.
+
+## Visual polish (menu redesign, stage 4)
+
+- **One look everywhere:** navy glass panels with brass borders, plus cream cards and wood planks. Colour tokens live on `:root` (`--navy`, `--brass`, `--cream`…). Where it shows:
+  - **HUD:**
+    - the progress pill has a brass ⚓ badge and an animated striped fill
+    - the coin pill twinkles when money arrives
+    - the selected tool is brass
+    - the action button has a cream ring
+  - **Toasts** are wooden planks with rivets that drop in. They sit at `top: 280px`, below the coach bubble.
+  - **Coach bubble:** cream with a brass border.
+  - **Modal cards** all pop in with the same `cardPop` animation.
+- **Win card** (`UI.setWin` + `countUp`):
+  - Layout: a RESTORED! stamp slams down above the title (the card thumps as it lands) over slowly turning light rays. Below it sit a 16:9 before/after photo cropped from the cutscene frame, with the wipe line kept where it was, and BEFORE/AFTER tags.
+  - Numbers: the reward counts up from $0 while the total rolls over with it.
+  - Effects: confetti now includes gold coins and falls behind the card, so the buttons stay readable.
+- **Transitions:** sheets slide up and cards pop. Opening Settings or the Leaderboard plays a soft whoosh.
+- **Low graphics** (`.gfx-low` on the root):
+  - no backdrop blur
+  - no shine sweeps, light rays or striped animation
+  - 24 instead of 70 confetti pieces
+  - a faster count-up
+- **Title font:** still the system font with CSS outline and shadow. No web font is loaded, to avoid an extra external request on the platform.
