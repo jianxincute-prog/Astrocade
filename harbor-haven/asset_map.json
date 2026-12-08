@@ -216,16 +216,16 @@
     "animation": null
   },
   "music": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/uploaded/29f7cb9562644999899e212cb4d94c95.mp3",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/direct_asset_generation_01M99YXEB1Y5XVK1YDT9NZZP6Y_d3e490ce-5d19-4244-b2f5-7805be51eb6b_0bf629d8-fab5-415c-8a68-bec7985c15d6.mp3",
     "type": "audio",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
+    "prompt": "Cozy seaside background music: acoustic guitar, ukulele, light accordion with a gentle sea-shanty flavor, ~90 BPM.",
+    "description": "Cozy seaside background music: acoustic guitar, ukulele, light accordion with a gentle sea-shanty flavor, ~90 BPM.",
+    "subtype": "music",
     "aspect_ratio": null,
     "compression_suggestion": "original",
-    "duration_secs": null,
+    "duration_secs": 16.02,
     "loop": true,
-    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/uploaded/29f7cb9562644999899e212cb4d94c95.ogg",
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/music/direct_asset_generation_01M99YXEB1Y5XVK1YDT9NZZP6Y_d3e490ce-5d19-4244-b2f5-7805be51eb6b_0bf629d8-fab5-415c-8a68-bec7985c15d6.ogg",
     "animation": null
   },
   "sfx_mower": {
@@ -700,16 +700,16 @@
     "animation": null
   },
   "sfx_step_grass": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/uploaded/2cab366f56964a1587a07bdc2c5c3dfa.mp3",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M99YXCKR2Z6B4MKMTGDNBBRQ_4d1d4871-f788-4886-a7c0-3d390bd1fcc1_34373604-f016-4dd7-99ec-def6185416fd.mp3",
     "type": "audio",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
+    "prompt": "Footstep on a hollow weathered wooden pier plank.",
+    "description": "Footstep on a hollow weathered wooden pier plank.",
+    "subtype": "effect",
     "aspect_ratio": null,
     "compression_suggestion": "original",
-    "duration_secs": null,
-    "loop": null,
-    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/uploaded/2cab366f56964a1587a07bdc2c5c3dfa.ogg",
+    "duration_secs": 1.51,
+    "loop": false,
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M99YXCKR2Z6B4MKMTGDNBBRQ_4d1d4871-f788-4886-a7c0-3d390bd1fcc1_34373604-f016-4dd7-99ec-def6185416fd.ogg",
     "animation": null
   },
   "sfx_step_wood": {
@@ -726,16 +726,16 @@
     "animation": null
   },
   "amb_yard": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/uploaded/d457163d8b2a4cba8f7beb4ee907f7a2.mp3",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M99YX96K313Z4H7NN8A9M15F_ce04604a-9a12-4540-a0e0-4f1853940b9f_0c99cbb0-86b9-4b78-b893-672f2efd36ba.mp3",
     "type": "audio",
-    "prompt": null,
-    "description": null,
-    "subtype": null,
+    "prompt": "Calm harbor ambience loop: waves lapping pilings, creaking mooring ropes, sea breeze, distant gulls.",
+    "description": "Calm harbor ambience loop: waves lapping pilings, creaking mooring ropes, sea breeze, distant gulls.",
+    "subtype": "effect",
     "aspect_ratio": null,
     "compression_suggestion": "original",
-    "duration_secs": null,
+    "duration_secs": 30,
     "loop": true,
-    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/uploaded/d457163d8b2a4cba8f7beb4ee907f7a2.ogg",
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M99YX96K313Z4H7NN8A9M15F_ce04604a-9a12-4540-a0e0-4f1853940b9f_0c99cbb0-86b9-4b78-b893-672f2efd36ba.ogg",
     "animation": null
   },
   "sfx_pry_a": {
@@ -815,5 +815,27 @@
     "loop": null,
     "opus_url": null,
     "animation": null
+  },
+  "sfx_gull": {
+    "type": "audio",
+    "subtype": "effect",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M99YXA967ZAN81CZXT11PZMN_8feeaaed-f8a8-4b60-988a-ee961d53bef4_92592c26-e3f2-4091-a90c-b2240a3718d7.mp3",
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M99YXA967ZAN81CZXT11PZMN_8feeaaed-f8a8-4b60-988a-ee961d53bef4_92592c26-e3f2-4091-a90c-b2240a3718d7.ogg",
+    "duration_secs": 2.79,
+    "loop": false,
+    "description": "Seagull calls flying past over a harbor.",
+    "prompt": "Seagull calls flying past over a harbor.",
+    "compression_suggestion": "original"
+  },
+  "sfx_bell": {
+    "type": "audio",
+    "subtype": "effect",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M99YXBD0N59MMEGQZNWSNSPN_172ad761-8465-4e17-950c-03d25eb8d526_7a9273c2-cc70-4da4-b2f7-ef691cfa29c9.mp3",
+    "opus_url": "https://d2oir5eh8rty2e.cloudfront.net/assets/sounds/effect/direct_asset_generation_01M99YXBD0N59MMEGQZNWSNSPN_172ad761-8465-4e17-950c-03d25eb8d526_7a9273c2-cc70-4da4-b2f7-ef691cfa29c9.ogg",
+    "duration_secs": 2.93,
+    "loop": false,
+    "description": "Distant harbor buoy bell ringing twice.",
+    "prompt": "Distant harbor buoy bell ringing twice.",
+    "compression_suggestion": "original"
   }
 }

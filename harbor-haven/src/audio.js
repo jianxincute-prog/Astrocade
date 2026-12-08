@@ -16,7 +16,7 @@ let settings = { music: 0.5, sfx: 0.8, muted: false };
 const MUSIC = ['music', 'music_b'];
 const SOUNDS = [...MUSIC, 'sfx_mower', 'sfx_scrape', 'sfx_hammer', 'sfx_paint', 'sfx_cash', 'sfx_pry_a', 'sfx_pry_b', 'sfx_pry_c', 'sfx_pry_d', 'sfx_debris', 'sfx_scrub', 'sfx_sparkle',
   'sfx_fanfare', 'sfx_pickup', 'sfx_glass', 'sfx_whoosh', 'sfx_box', 'sfx_click', 'sfx_leaves',
-  'loop_scrape', 'loop_scrub', 'loop_roller', 'sfx_step_grass', 'sfx_step_wood', 'amb_yard'];
+  'loop_scrape', 'loop_scrub', 'loop_roller', 'sfx_step_grass', 'sfx_step_wood', 'amb_yard', 'sfx_gull', 'sfx_bell'];
 const CROSSFADE = 3;
 
 let wantMusic = false;
@@ -187,7 +187,7 @@ export function mower(on) {
   loop('sfx_mower', on, 0.45);
 }
 
-// ---------- yard ambience: birds and breeze, quieter indoors ----------
+// ---------- harbor ambience: waves & creaking ropes, plus the odd gull or buoy bell; quieter inside ----------
 let amb = null;
 function startAmbience() {
   if (!ctx || amb || !buffers.amb_yard) return;
@@ -207,6 +207,27 @@ export function ambience(level) {
   if (Math.abs(level - amb.level) < 0.02) return;
   amb.level = level;
   amb.g.gain.setTargetAtTime(Math.max(0.0001, level * 0.28), ctx.currentTime, 0.6);
+}
+
+/** Every 9–20 s outdoors a gull flies past (most often) or the buoy bell rings, panned left/right at random. */
+let nextCall = 8;
+export function harborCalls(dt) {
+  if (!ctx || !amb || amb.level < 0.5 || settings.muted) return;
+  nextCall -= dt;
+  if (nextCall > 0) return;
+  nextCall = 9 + Math.random() * 11;
+  const id = Math.random() < 0.7 ? 'sfx_gull' : 'sfx_bell';
+  const buf = buffers[id];
+  if (!buf) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = 0.92 + Math.random() * 0.16;
+  const g = ctx.createGain();
+  g.gain.value = (id === 'sfx_gull' ? 0.22 : 0.18) * amb.level;
+  let out = src.connect(g);
+  if (ctx.createStereoPanner) { const pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8; out = out.connect(pan); }
+  out.connect(sfxGain);
+  src.start();
 }
 
 /** Snapshot for diagnostics: context state, decoded sounds and the track playing. */

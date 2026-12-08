@@ -4,16 +4,16 @@
 export const TOOLS = ['hand', 'mower', 'sponge', 'scraper', 'roller', 'crowbar', 'hammer'];
 
 export const TOOL_NAMES = {
-  hand: 'Tangan', mower: 'Mesin Rumput', sponge: 'Spons', scraper: 'Kerok',
+  hand: 'Tangan', mower: 'Pemangkas Rumput Laut', sponge: 'Spons', scraper: 'Kerok',
   roller: 'Rol Cat', crowbar: 'Linggis', hammer: 'Palu',
 };
 
 export const PART_NAMES = {
-  fence: 'Pagar', post: 'Tiang', window: 'Jendela', door: 'Pintu', decor: 'Dekorasi',
-  floor: 'Lantai', ceiling: 'Plafon', furniture: 'Perabot',
+  fence: 'Pagar Dermaga', post: 'Tiang Tambat', window: 'Jendela Bundar', door: 'Pintu Kabin', decor: 'Pelampung',
+  floor: 'Papan Dek', ceiling: 'Kanopi', furniture: 'Perlengkapan Kapal',
 };
 
-export const ZONES = { depan: 'Halaman Depan', belakang: 'Halaman Belakang', dalam: 'Interior' };
+export const ZONES = { depan: 'Dermaga Utama', belakang: 'Dermaga Luar', dalam: 'Kabin Kapal' };
 
 // Step modes:
 //  time   – hold for `time` seconds (picking up)
@@ -24,6 +24,8 @@ export const KIND_STEPS = {
   grass: [{ tool: 'mower', mode: 'area' }],
   stain: [{ tool: 'sponge', mode: 'area' }],
   wall: [{ tool: 'scraper', mode: 'area' }, { tool: 'roller', mode: 'area' }],
+  // the hauled-out boat: scrub the algae, scrape the flaking paint, roll on a fresh coat
+  hull: [{ tool: 'sponge', mode: 'area' }, { tool: 'scraper', mode: 'area' }, { tool: 'roller', mode: 'area' }],
   part: [{ tool: 'crowbar', mode: 'strike' }, { tool: 'hammer', mode: 'strike', needsPart: true }],
 };
 
@@ -35,7 +37,7 @@ export const strikesFor = (t) => STRIKES[t.part] || 4;
 export const AREA_DONE = 0.75;
 /** Walls are the biggest surfaces, so scraping and painting finish once a good share is done. */
 export function areaDone(t) {
-  if (t.kind === 'wall') return 0.6;
+  if (t.kind === 'wall' || t.kind === 'hull') return 0.6;
   if (t.kind === 'stain') return 0.7;
   return AREA_DONE;
 }
@@ -43,6 +45,10 @@ export function areaDone(t) {
 export const SCRAP_VALUE = {
   fence: 15, post: 20, window: 25, door: 30, decor: 12, floor: 20, ceiling: 15, furniture: 40,
 };
+
+/** Paintable kinds and the step whose completion lays the colour. */
+export const PAINT_STEP = { wall: 1, hull: 2 };
+export const paintable = (t) => t.kind in PAINT_STEP;
 
 export function makeTask(spec) {
   return { ...spec, stage: 0, progress: 0, color: null };
@@ -62,6 +68,7 @@ export function taskFraction(t) {
 /** Coins awarded for finishing a given step of a task. */
 export function rewardFor(t, stepIndex) {
   if (t.kind === 'trash') return t.value || 10;
+  if (t.kind === 'hull' && stepIndex === 2) return 60; // a restored boat side is a big moment
   if (t.kind === 'part' && stepIndex === 0) return SCRAP_VALUE[t.part] || 10;
   return 0;
 }
@@ -80,7 +87,7 @@ export function neededTool(t, ctx = {}) {
 export function check(t, tool, ctx = {}) {
   const step = currentStep(t);
   if (!step) {
-    if (t.kind === 'wall' && tool === 'roller' && ctx.color && ctx.color !== t.color) return { status: 'repaint', mode: 'area' };
+    if (paintable(t) && tool === 'roller' && ctx.color && ctx.color !== t.color) return { status: 'repaint', mode: 'area' };
     return { status: 'done' };
   }
   if (tool !== step.tool) return { status: 'wrongTool', need: step.tool };
@@ -103,7 +110,7 @@ export function setProgress(t, value, ctx = {}) {
   }
   const stepIndex = t.stage;
   t.stage++;
-  if (t.kind === 'wall' && stepIndex === 1) t.color = ctx.color || '#e8f1f2';
+  if (paintable(t) && stepIndex === PAINT_STEP[t.kind]) t.color = ctx.color || '#e8f1f2';
   return { status: 'stepComplete', stepIndex, reward: rewardFor(t, stepIndex), done: isDone(t) };
 }
 
@@ -155,7 +162,7 @@ export function restore(tasks, saved) {
     const s = saved[t.id];
     if (!s) continue;
     t.stage = Math.min(s[0] | 0, stepsOf(t).length);
-    t.color = s[1] || (t.kind === 'wall' && isDone(t) ? '#e8f1f2' : null);
+    t.color = s[1] || (paintable(t) && isDone(t) ? '#e8f1f2' : null);
     t.progress = 0;
   }
 }

@@ -1,10 +1,23 @@
-# Harbor Haven (redesign in progress)
+# Harbor Haven
 
 A cozy, first-person seaside restoration game in progress: gently bring a weathered pier and its boats back to life. Design goals: unhurried play, warm coastal atmosphere, gradual visual renewal, and no timers or failure state.
 
 **Preservation contract:** retain the existing first-person controls, tool interactions, work animations, touch/keyboard support, progress/save loop, and editor where practical. The current scene, task set, house-specific completion/sale loop, and models are still the original house-renovation implementation; later redesign steps must replace those rather than imply they are already nautical. The project uses Three.js r149 via CDN → global `THREE`.
 
 Current implementation: walk around the legacy house-shaped prototype, aim at broken or dirty objects, choose a tool and hold the action button. Trash and pried-off parts are sorted into cash. Reach 100% to finish the property. No timers, no losing; progress autosaves.
+
+## Harbor redesign (roadmap redo, steps 1–6)
+
+The earlier steps 3+4 below only changed vocabulary. The redo replaces the visuals and adds a real boat job:
+
+1. **Scene** (`world.js buildEnvironment`): animated sea, plank pier deck with pilings and edge beams, bollards with rope, lanterns, barrels/crates, islands and a lighthouse, golden-hour sky. No grass lot, road, trees, neighbour houses or shed.
+2. **Boathouse** : walls use a procedural weathered marine lap-plank texture with flaking navy-teal paint (`T.peel`) over bare planks (`T.planks`); barrel-vault roof with corrugation ribs, arched plank end walls, brass portholes. A moored cabin sailboat (gate) and a rowboat bob in the water.
+3. **Title & loading**: pure-CSS sunset harbor title (`.harbor-title`) and a night-harbor boot loader (`#boot-loader` in index.html, `bootLoader()` in game.js) that preloads tool art with a progress bar (min 1.2 s, max 8 s).
+4. **Tools**: nautical icons for all 7 tools and a sea-grass trimmer viewmodel (`vm_mower`).
+5. **Dry-docked boat job** (`DRYDOCK`, `hullSides()` in layout.js; `buildDrydock()` / `brushHull()` in world.js): a 6.6 m wooden boat on a timber cradle on the outer pier. Each hull side (`hull_p`, `hull_n`) is a 3-step area task: sponge the algae & barnacles → scrape the old paint → roll on a new coat (60% coverage each, $60 per finished side, repaint any time). 4 backyard sea-grass patches were removed to make room; trash never spawns on the cradle and the boat is a collider.
+6. **Audio**: harbor ambience loop (`amb_yard`: waves, ropes, breeze), gulls / buoy bell every 9–20 s outdoors at random pan (`Audio.harborCalls`), wooden pier footsteps (`sfx_step_grass`), cozy seaside music (`music`).
+
+Still open: interior furniture/fixtures are house-shaped; remaining tool viewmodels (sponge, scraper, roller…) are the originals.
 
 ## Redesign steps 3+4 — location and restoration jobs
 The play-space plan maps the main (+z) yard to the **Main Pier**, the rear (-z) yard to the **Outer Pier**, and the old central footprint to the **Boat Cabin** work area. The current task categories now read as nautical restoration jobs: railings, mooring posts, portholes, cabin hatch, buoy/fittings, deck boards, canopy, boat fittings, hull panels, sea grass, salt/algae stains, and harbor litter. Existing tool interactions and work animations still drive those jobs.

@@ -1,9 +1,9 @@
 // Builds the scene: lot, house shell, environment, and the visuals for every task.
 import { M, T, initMaterials, signTexture } from './materials.js';
 import * as Mod from './models.js';
-import { HOUSE, LOT, PORCH, WALLS, WIN, DOOR, GRASS_SIZE, CRATES, ROOM_SECTIONS, openingSize, wallPoint, partSlots, wallSides } from '../logic/layout.js';
+import { DRYDOCK, hullSides, HOUSE, LOT, PORCH, WALLS, WIN, DOOR, GRASS_SIZE, CRATES, ROOM_SECTIONS, openingSize, wallPoint, partSlots, wallSides } from '../logic/layout.js';
 import { t as tr } from '../i18n.js';
-import { isDone, taskFraction, strikesFor } from '../logic/tasks.js';
+import { isDone, taskFraction, strikesFor, PAINT_STEP } from '../logic/tasks.js';
 import { Surface, useMask } from './surfaces.js';
 
 const BARE = new THREE.Color(0xb59a78); // bare, scraped wood planks
@@ -25,6 +25,34 @@ function installOffset(t, wall) {
   }[t.part];
 }
 const tmpC = new THREE.Color();
+
+// wooden boat hull: a subdivided box pinched to a bow, narrowed to a keel, with a rising sheer line
+function hullGeometry(L, W, Hh) {
+  const g = new THREE.BoxGeometry(L, Hh, W, 20, 4, 8);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = Math.max(-1, Math.min(1, p.getX(i) / (L / 2))); // -1 stern .. 1 bow (clamped: float noise would NaN the powers)
+    const y = Math.max(-1, Math.min(1, p.getY(i) / (Hh / 2))); // -1 keel .. 1 gunwale
+    let z = p.getZ(i);
+    const bow = x > 0 ? 1 - Math.pow(x, 2.2) : 1 - 0.35 * Math.pow(-x, 3); // pointed bow, squarer stern
+    const keel = 0.35 + 0.65 * Math.pow((y + 1) / 2, 0.7); // narrows towards the keel
+    z *= Math.max(0.02, bow) * keel;
+    p.setZ(i, z);
+    p.setY(i, p.getY(i) + (x > 0 ? Math.pow(x, 3) * Hh * 0.35 : 0) * ((y + 1) / 2)); // sheer line rises at the bow
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A copy of `g` holding only the given groups' triangles (BoxGeometry groups: px, nx, py, ny, pz, nz). */
+function subGeometry(g, groups) {
+  const idx = [];
+  for (const i of groups) { const gr = g.groups[i]; for (let k = gr.start; k < gr.start + gr.count; k++) idx.push(g.index.array[k]); }
+  const out = g.clone();
+  out.setIndex(idx);
+  out.clearGroups();
+  return out;
+}
 
 function planeUV(w, d, tile) {
   const g = new THREE.PlaneGeometry(w, d);
@@ -100,6 +128,7 @@ export class World {
     M.roof.color.set(variant.roof);
     this.buildEnvironment();
     this.buildHouse();
+    this.buildDrydock();
   }
 
   buildEnvironment() {
@@ -237,22 +266,7 @@ export class World {
     sign.add(board);
     s.add(sign);
     // moored wooden boats alongside the pier (the old hull paint matches what the player scrapes off)
-    const hullGeo = (L, W, Hh) => {
-      const g = new THREE.BoxGeometry(L, Hh, W, 20, 4, 8);
-      const p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i) / (L / 2); // -1 stern .. 1 bow
-        const y = p.getY(i) / (Hh / 2); // -1 keel .. 1 gunwale
-        let z = p.getZ(i);
-        const bow = x > 0 ? 1 - Math.pow(x, 2.2) : 1 - 0.35 * Math.pow(-x, 3); // pointed bow, squarer stern
-        const keel = 0.35 + 0.65 * Math.pow((y + 1) / 2, 0.7); // narrows towards the keel
-        z *= Math.max(0.02, bow) * keel;
-        p.setZ(i, z);
-        p.setY(i, p.getY(i) + (x > 0 ? Math.pow(x, 3) * Hh * 0.35 : 0) * ((y + 1) / 2)); // sheer line rises at the bow
-      }
-      g.computeVertexNormals();
-      return g;
-    };
+    const hullGeo = hullGeometry;
     const hullPaint = new THREE.MeshStandardMaterial({ map: T.peel, roughness: 1 });
     hullPaint.map = T.peel.clone();
     hullPaint.map.needsUpdate = true;
@@ -467,6 +481,129 @@ export class World {
     this.staticRoot.add(slab);
   }
 
+  /** The restorable boat, hauled out on a timber cradle on the outer pier. Each hull side is a task. */
+  buildDrydock() {
+    const D = DRYDOCK;
+    const s = this.scene;
+    const root = new THREE.Group();
+    root.position.set(D.x, D.keelY + D.H / 2, D.z);
+    s.add(root);
+    this.drydockRoot = root;
+    const g = hullGeometry(D.L, D.W, D.H);
+    const timber = new THREE.MeshLambertMaterial({ color: 0x5a4130 });
+    // ends, keel and gunwale top: plain weathered wood (not a job)
+    const rest = new THREE.Mesh(subGeometry(g, [0, 1, 3]), new THREE.MeshLambertMaterial({ color: 0x6e2a1f }));
+    rest.castShadow = true;
+    root.add(rest);
+    const deck = Mod.box(D.L * 0.82, 0.06, D.W * 0.66, M.hullWood, -D.L * 0.05, D.H / 2 - 0.06, 0);
+    root.add(deck);
+    for (const zs of [1, -1]) Mod.box(D.L * 0.9, 0.1, 0.08, timber, 0, D.H / 2 + 0.03, zs * D.W * 0.41, root);
+    // cradle: two V-shaped timber stands and keel blocks
+    for (const x of [-D.L * 0.28, D.L * 0.22]) {
+      Mod.box(0.25, D.keelY, 0.3, timber, D.x + x, D.keelY / 2, D.z, s);
+      for (const zs of [1, -1]) {
+        const arm = Mod.box(0.18, 1.1, 0.18, timber, D.x + x, 0.55, D.z + zs * D.W * 0.42, s);
+        arm.rotation.x = zs * 0.32;
+      }
+      Mod.box(0.22, 0.12, D.W * 1.1, timber, D.x + x, 0.06, D.z, s);
+    }
+    // paint tins and a ladder for flavour
+    const tin = new THREE.MeshLambertMaterial({ color: 0x2f5d73 });
+    for (const [x, z] of [[D.L / 2 + 0.6, D.z - 0.4], [D.L / 2 + 0.85, D.z - 0.1]]) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.26, 12), tin);
+      m.position.set(D.x + x, 0.13, z);
+      s.add(m);
+    }
+    // algae & barnacle growth, densest near the old waterline
+    const algae = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const q = c.getContext('2d');
+      const gr = q.createLinearGradient(0, 0, 0, 256);
+      gr.addColorStop(0, '#4d6a3a');
+      gr.addColorStop(1, '#2c4226');
+      q.fillStyle = gr;
+      q.fillRect(0, 0, 256, 256);
+      // hanging weed streaks
+      for (let k = 0; k < 70; k++) {
+        const x = (k * 37) % 256, y = (k * 89) % 200;
+        q.fillStyle = k % 2 ? 'rgba(90,120,60,0.45)' : 'rgba(20,35,20,0.4)';
+        q.fillRect(x, y, 2 + (k % 3), 25 + (k % 5) * 12);
+      }
+      // soft blotches
+      for (let k = 0; k < 60; k++) {
+        q.fillStyle = 'rgba(110,130,70,0.25)';
+        q.beginPath();
+        q.ellipse((k * 137) % 256, (k * 59) % 256, 8 + (k % 7) * 2, 4 + (k % 4), 0, 0, Math.PI * 2);
+        q.fill();
+      }
+      // a few barnacle clusters
+      for (let k = 0; k < 24; k++) {
+        const x = (k * 71) % 256, y = 120 + ((k * 173) % 130);
+        q.fillStyle = '#b9b19c';
+        q.beginPath(); q.arc(x, y, 2.5 + (k % 2), 0, Math.PI * 2); q.fill();
+        q.fillStyle = '#5d584c';
+        q.beginPath(); q.arc(x, y, 1, 0, Math.PI * 2); q.fill();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.encoding = THREE.sRGBEncoding;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(D.L / 1.5, D.H / 1.5);
+      return t;
+    })();
+    const peelTex = T.peel.clone();
+    peelTex.needsUpdate = true;
+    peelTex.repeat.set(D.L * 0.4, D.H * 0.4);
+    const planks = T.planks.clone();
+    planks.needsUpdate = true;
+    planks.repeat.set(D.L * 0.62, D.H * 0.62);
+    this.hullSkins = {};
+    for (const { id, side } of hullSides()) {
+      const geo = subGeometry(g, [side > 0 ? 4 : 5]);
+      const mk = (mat) => { const m = new THREE.Mesh(geo, mat); root.add(m); return m; };
+      const base = mk(new THREE.MeshStandardMaterial({ color: BARE.clone(), map: planks, roughness: 0.85 }));
+      base.castShadow = true;
+      const paint = mk(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
+      paint.visible = false;
+      const peel = mk(new THREE.MeshStandardMaterial({ map: peelTex, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 }));
+      const growth = mk(new THREE.MeshStandardMaterial({ map: algae, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4 }));
+      // growth starts below a ragged line about two thirds up the hull
+      const algaeSurf = new Surface(D.L, D.H, [], true);
+      for (let u = 0; u <= D.L; u += 0.25) algaeSurf.erase(u, D.H - 0.05, 0.32 + ((u * 7) % 3) * 0.06, 1.2);
+      useMask(growth.material, algaeSurf, 1, 1);
+      this.hullSkins[id] = { base, paint, peel, growth, algaeSurf };
+    }
+  }
+
+  /** Sponge (algae), scraper (old paint) or roller (new coat) on one hull side. Returns coverage 0..1. */
+  brushHull(t, uv, tool, amount, color) {
+    const v = this.views.get(t.id);
+    const k = v.skin;
+    const D = DRYDOCK;
+    const u = uv.x * D.L;
+    const w = uv.y * D.H;
+    if (tool === 'sponge') {
+      k.algaeSurf.erase(u, w, 0.7, amount);
+      return k.algaeSurf.coverage();
+    }
+    if (tool === 'scraper') {
+      if (!k.peelSurf) {
+        k.peelSurf = new Surface(D.L, D.H, [], true);
+        useMask(k.peel.material, k.peelSurf, 1, 1);
+      }
+      k.peelSurf.erase(u, w, 0.75, amount);
+      return k.peelSurf.coverage();
+    }
+    if (!k.paintSurf) {
+      k.paintSurf = new Surface(D.L, D.H, [], false);
+      useMask(k.paint.material, k.paintSurf, 1, 1);
+    }
+    k.paint.material.color.set(color);
+    k.paint.visible = true;
+    k.paintSurf.paint(u, w, 0.75, amount);
+    return k.paintSurf.coverage();
+  }
+
   /** Create the visual for each task. */
   addTasks(tasks) {
     const usedF = new Set(tasks.filter((t) => t.part === 'floor').map((t) => t.rect.join()));
@@ -558,6 +695,9 @@ export class World {
       v.skin = this.wallSkins[t.id];
       tag(v.skin.base);
       tag(v.skin.peel);
+    } else if (t.kind === 'hull') {
+      v.skin = this.hullSkins[t.id];
+      for (const m of [v.skin.base, v.skin.paint, v.skin.peel, v.skin.growth]) tag(m);
     } else {
       this.createPartView(t, v);
       tag(v.broken);
@@ -806,6 +946,22 @@ export class World {
     } else if (t.kind === 'stain') {
       v.obj.visible = f < 1;
       if (isDone(t)) this.targetsDirty = true;
+    } else if (t.kind === 'hull') {
+      const k = v.skin;
+      const P = PAINT_STEP.hull;
+      k.growth.visible = t.stage === 0;
+      k.peel.visible = t.stage <= 1;
+      k.base.material.color.copy(t.stage > P ? tmpC.set(t.color || '#e8f1f2') : BARE);
+      if (k.paintSurf && t.stage > P && (t.stage !== v.hullStage || t.color !== v.hullColor)) {
+        k.paintSurf.dispose();
+        k.paintSurf = null;
+        k.paint.material.alphaMap = null;
+        k.paint.material.needsUpdate = true;
+      }
+      k.paint.visible = !!k.paintSurf;
+      if (t.stage >= 2 && k.peelSurf) { k.peelSurf.dispose(); k.peelSurf = null; }
+      v.hullStage = t.stage;
+      v.hullColor = t.color;
     } else if (t.kind === 'wall') {
       const { base, peel, paint } = v.skin;
       peel.visible = t.stage === 0;
@@ -978,6 +1134,7 @@ export class World {
     for (const t of tasks) {
       const v = this.views.get(t.id);
       if (t.kind === 'wall') { list.push(v.skin.base); continue; }
+      if (t.kind === 'hull') { list.push(isDone(t) ? v.skin.base : t.stage === 0 ? v.skin.growth : t.stage === 1 ? v.skin.peel : v.skin.base); continue; }
       if (isDone(t)) {
         if (t.kind === 'grass') list.push(v.hit);
         if (t.kind === 'part') {
@@ -1005,6 +1162,7 @@ export class World {
     if (t.kind === 'trash') return P(t.pos[0], t.pos[1] + 1.0, t.pos[2]);
     if (t.kind === 'grass') return P(t.pos[0], 1.6, t.pos[2]);
     if (t.kind === 'stain') return P(t.pos[0], t.pos[1] + 0.6, t.pos[2]);
+    if (t.kind === 'hull') return P(DRYDOCK.x, DRYDOCK.keelY + DRYDOCK.H * 0.9, DRYDOCK.z + t.side * (DRYDOCK.W / 2 + 0.45));
     if (t.kind === 'wall') {
       // the stretch of wall farthest from any door/window, 0.35 m out from the painted face
       const w = WALLS.find((x) => x.id === t.wall);
@@ -1033,7 +1191,7 @@ export class World {
 
   taskAnchor(t) {
     const v = this.views.get(t.id);
-    const obj = t.kind === 'wall' ? v.skin.base : t.kind === 'grass' ? v.hit : t.kind === 'part' ? (t.stage === 0 ? v.broken : v.ghost) : v.obj;
+    const obj = t.kind === 'wall' || t.kind === 'hull' ? v.skin.base : t.kind === 'grass' ? v.hit : t.kind === 'part' ? (t.stage === 0 ? v.broken : v.ghost) : v.obj;
     return new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
   }
 

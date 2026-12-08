@@ -79,8 +79,15 @@ export const POSTS = [[-3.75, 7.65], [3.75, 7.65]];
 
 export const GRASS = [
   [-9, 11], [-5, 11], [5, 11], [9, 11], [-9, 15.5], [-5, 15.5], [5, 15.5], [9, 15.5],
-  [-8.5, -9.5], [-3.5, -9.5], [3.5, -9.5], [8.5, -9.5], [-8.5, -15], [-3.5, -15], [3.5, -15], [8.5, -15],
+  [-8.5, -9.5], [8.5, -9.5], [-8.5, -15], [8.5, -15],
 ];
+
+/** The restorable boat hauled out on a cradle on the outer pier (hull runs along x). */
+export const DRYDOCK = { x: 0, z: -12.3, L: 6.6, W: 2.5, H: 1.45, keelY: 0.6 };
+export const inDrydock = (x, z, pad = 0) =>
+  Math.abs(x - DRYDOCK.x) < DRYDOCK.L / 2 + 0.3 + pad && Math.abs(z - DRYDOCK.z) < DRYDOCK.W / 2 + 0.3 + pad;
+/** Both sides of the boat's hull are jobs: scrub off algae, scrape old paint, repaint. */
+export const hullSides = () => [1, -1].map((side) => ({ id: `hull_${side > 0 ? 'p' : 'n'}`, kind: 'hull', zone: 'belakang', side }));
 export const GRASS_SIZE = [3.4, 3.6];
 
 // Default supply crate positions (overridable from gameConfig.crates), ≥1.3 m apart so labels never overlap.
@@ -190,6 +197,7 @@ export function buildTaskSpecs(seed = 7, n = 1) {
   const specs = [];
 
   specs.push(...choose(wallSides(), d, 8));
+  specs.push(...hullSides());
   const slots = partSlots();
   const of = (part) => slots.filter((x) => x.part === part);
   specs.push(...choose(of('window'), d, 3));
@@ -229,6 +237,7 @@ export function buildTaskSpecs(seed = 7, n = 1) {
       const x = x0 + R() * (x1 - x0);
       const z = z0 + R() * (z1 - z0);
       if (zone !== 'dalam' && inGrass(x, z)) continue;
+      if (inDrydock(x, z, 0.4)) continue;
       if (zone === 'dalam' && (Math.abs(x) < 0.5 || Math.abs(z) < 0.5)) continue;
       let v = TRASH_VARIANTS[Math.floor(R() * TRASH_VARIANTS.length)];
       if (zone === 'dalam' && (v === 'tire' || v === 'leaves')) v = 'litter';
@@ -262,6 +271,7 @@ export function buildColliders() {
       else boxes.push({ x0: w.at - t, x1: w.at + t, z0: a, z1: b });
     }
   }
+  boxes.push({ x0: DRYDOCK.x - DRYDOCK.L / 2 - 0.1, x1: DRYDOCK.x + DRYDOCK.L / 2 + 0.1, z0: DRYDOCK.z - DRYDOCK.W / 2 - 0.1, z1: DRYDOCK.z + DRYDOCK.W / 2 + 0.1 });
   for (const [x, z] of POSTS) boxes.push({ x0: x - 0.15, x1: x + 0.15, z0: z - 0.15, z1: z + 0.15 });
   return boxes;
 }

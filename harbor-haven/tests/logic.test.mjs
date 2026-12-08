@@ -115,7 +115,7 @@ test('objective counts per needed tool follow task progress, per zone', () => {
 });
 
 test('endless houses: house 1 is the original, later houses differ but stay deterministic and complete', () => {
-  assert.equal(buildTaskSpecs(houseVariant(1).seed, 1).length, 124);
+  assert.equal(buildTaskSpecs(houseVariant(1).seed, 1).length, 122); // 4 backyard grass patches gave way to the dry-docked boat (+2 hull sides)
   const sig = (n) => buildTaskSpecs(houseVariant(n).seed, n).map((s) => s.id).sort().join();
   assert.equal(sig(5), sig(5));
   assert.notEqual(sig(2), sig(3));
@@ -185,3 +185,20 @@ test('supply crates stand apart so the right one is easy to grab', () => {
 });
 
 console.log(`${n} tests passed`);
+
+test('dry-docked boat: each hull side is sponged, scraped, then painted', async () => {
+  const { hullSides, inDrydock, DRYDOCK } = await import('../src/logic/layout.js');
+  const T = await import('../src/logic/tasks.js');
+  const specs = buildTaskSpecs();
+  assert.equal(specs.filter((s) => s.kind === 'hull').length, 2);
+  assert.ok(!specs.some((s) => s.kind === 'trash' && inDrydock(s.pos[0], s.pos[2])));
+  const t = T.makeTask(hullSides()[0]);
+  assert.deepEqual(T.stepsOf(t).map((s) => s.tool), ['sponge', 'scraper', 'roller']);
+  assert.equal(T.check(t, 'scraper').status, 'wrongTool');
+  T.cover(t, 0.6, {});
+  T.cover(t, 0.6, {});
+  const r = T.cover(t, 0.6, { color: '#2f5d73' });
+  assert.ok(r.done && r.reward === 60 && t.color === '#2f5d73');
+  assert.equal(T.check(t, 'roller', { color: '#ffffff' }).status, 'repaint');
+  assert.ok(DRYDOCK.L > 0);
+});

@@ -558,6 +558,7 @@ function run(mode) {
       }
     }
     Audio.ambience(zoneAt(state.pos.x, state.pos.z) === 'dalam' ? 0.3 : 1);
+    Audio.harborCalls(dt);
     ui.setWalking(moving);
     camera.position.set(state.pos.x, EYE + Math.sin(state.bob) * 0.035, state.pos.z);
     camera.rotation.set(state.pitch, state.yaw, 0);
@@ -613,7 +614,7 @@ function run(mode) {
       if (need === 'hammer' && tool === 'hammer' && state.carrying !== t.part) st = 'needPart';
       if (!need) {
         // finished jobs say so plainly; only a roller loaded with a different colour offers a repaint
-        const repaint = t.kind === 'wall' && tool === 'roller' && paintColor() !== t.color;
+        const repaint = (t.kind === 'wall' || t.kind === 'hull') && tool === 'roller' && paintColor() !== t.color;
         if (repaint) ui.setTarget({ label: tr('repaint'), tool: 'roller', state: 'ok', progress: t.progress });
         else ui.setTarget({ label: t.kind === 'part' ? tr('done.part', partName(t.part)) : tr(`done.${t.kind}`), tool: null, state: 'done' });
       } else ui.setTarget({ label: st === 'needPart' ? `📦 ${partName(t.part)}?` : label, tool: need, state: st, progress: t.progress, step: Math.min(t.stage, stepsOf(t).length - 1), steps: stepsOf(t).length });
@@ -627,6 +628,7 @@ function run(mode) {
           let cov = 0;
           if (t.kind === 'grass') cov = H.world.mowAt(t, groundPoint(hit.point, ray.ray.direction), 1.2, amount);
           else if (t.kind === 'stain') cov = H.world.brushStain(t, hit.uv, amount);
+          else if (t.kind === 'hull') cov = H.world.brushHull(t, hit.uv, tool, amount, paintColor());
           else cov = H.world.brushWall(t, hit.uv, tool, amount, paintColor());
           res = cover(t, cov, ctx);
           working = true;
