@@ -6,7 +6,7 @@ import { t as tr } from '../i18n.js';
 import { isDone, taskFraction, strikesFor } from '../logic/tasks.js';
 import { Surface, useMask } from './surfaces.js';
 
-const BARE = new THREE.Color(0x8d9ca0); // weathered, salt-bleached hull planks
+const BARE = new THREE.Color(0xb59a78); // bare, scraped wood planks
 // where a replacement starts while it is being hammered in (metres above/below its final spot)
 // how a replacement goes in while it is hammered: windows/doors/posts are pushed into place, furniture,
 // decor and fence panels build up from the ground, floor and ceiling boards are laid across the room
@@ -236,6 +236,74 @@ export class World {
     board.castShadow = true;
     sign.add(board);
     s.add(sign);
+    // moored wooden boats alongside the pier (the old hull paint matches what the player scrapes off)
+    const hullGeo = (L, W, Hh) => {
+      const g = new THREE.BoxGeometry(L, Hh, W, 20, 4, 8);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i) / (L / 2); // -1 stern .. 1 bow
+        const y = p.getY(i) / (Hh / 2); // -1 keel .. 1 gunwale
+        let z = p.getZ(i);
+        const bow = x > 0 ? 1 - Math.pow(x, 2.2) : 1 - 0.35 * Math.pow(-x, 3); // pointed bow, squarer stern
+        const keel = 0.35 + 0.65 * Math.pow((y + 1) / 2, 0.7); // narrows towards the keel
+        z *= Math.max(0.02, bow) * keel;
+        p.setZ(i, z);
+        p.setY(i, p.getY(i) + (x > 0 ? Math.pow(x, 3) * Hh * 0.35 : 0) * ((y + 1) / 2)); // sheer line rises at the bow
+      }
+      g.computeVertexNormals();
+      return g;
+    };
+    const hullPaint = new THREE.MeshStandardMaterial({ map: T.peel, roughness: 1 });
+    hullPaint.map = T.peel.clone();
+    hullPaint.map.needsUpdate = true;
+    hullPaint.map.repeat.set(0.35, 0.35);
+    const keelMat = new THREE.MeshLambertMaterial({ color: 0x6e2a1f });
+    const makeBoat = (L, W, Hh, cabin) => {
+      const b = new THREE.Group();
+      const hull = new THREE.Mesh(hullGeo(L, W, Hh), hullPaint);
+      hull.castShadow = true;
+      b.add(hull);
+      const bottom = new THREE.Mesh(hullGeo(L * 0.98, W * 0.98, Hh * 0.5), keelMat);
+      bottom.position.y = -Hh * 0.28;
+      b.add(bottom);
+      const deck = Mod.box(L * 0.8, 0.06, W * 0.7, new THREE.MeshLambertMaterial({ map: plank([140, 105, 72], 'rgba(30,20,12,0.7)') }), -L * 0.05, Hh / 2 - 0.05, 0, b);
+      deck.castShadow = false;
+      Mod.box(L * 0.92, 0.1, 0.08, beamMat, 0, Hh / 2 + 0.03, W * 0.42, b);
+      Mod.box(L * 0.92, 0.1, 0.08, beamMat, 0, Hh / 2 + 0.03, -W * 0.42, b);
+      if (cabin) {
+        const c = Mod.box(L * 0.3, 1.1, W * 0.6, M.hullWood, -L * 0.12, Hh / 2 + 0.55, 0, b);
+        c.castShadow = true;
+        Mod.box(L * 0.34, 0.08, W * 0.7, keelMat, -L * 0.12, Hh / 2 + 1.14, 0, b);
+        for (const zz of [W * 0.301, -W * 0.301]) {
+          const port = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.04, 6, 16), ringMat2);
+          port.position.set(-L * 0.12, Hh / 2 + 0.6, zz);
+          b.add(port);
+        }
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.5, 8), beamMat);
+        mast.position.set(L * 0.12, Hh / 2 + 2.25, 0);
+        b.add(mast);
+      }
+      return b;
+    };
+    const ringMat2 = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.6, roughness: 0.4 });
+    this.boats = [];
+    const big = makeBoat(7.5, 2.6, 1.4, true);
+    big.position.set(1.5, -0.15, LOT.z1 + 2.1);
+    big.rotation.y = 0.04;
+    s.add(big);
+    this.boats.push({ obj: big, ph: 0 });
+    const small = makeBoat(3.6, 1.4, 0.7, false);
+    small.position.set(LOT.x0 - 1.6, -0.6, 8);
+    small.rotation.y = -Math.PI / 2 + 0.15;
+    s.add(small);
+    this.boats.push({ obj: small, ph: 1.7 });
+    // mooring lines from bollards to the big boat
+    for (const dx of [-1.2, 1.2]) {
+      const a = new THREE.Vector3(dx * 1.4, 0.1, LOT.z1 + 0.05);
+      const c = new THREE.Vector3(1.5 + dx * 2.4, 0.5, LOT.z1 + 1.2);
+      const mid = a.clone().lerp(c, 0.5); mid.y -= 0.25;
+      this.staticRoot.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, c), 10, 0.025, 4), ropeMat));
+    }
     // distant islands + lighthouse
     const R = (() => { let a = this.variant.env || 3; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
     const rockMat = new THREE.MeshLambertMaterial({ color: 0x3f5a52, fog: true });
@@ -291,7 +359,7 @@ export class World {
       this.coreRoot.add(core);
       for (const side of [1, -1]) {
         const geo = new THREE.ShapeGeometry(wallShape(w, side > 0 ? (w.axis === 'z') : (w.axis === 'x')));
-        const baseMat = new THREE.MeshStandardMaterial({ color: BARE.clone(), roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
+        const baseMat = new THREE.MeshStandardMaterial({ color: BARE.clone(), map: T.planks, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
         const baseM = new THREE.Mesh(geo, baseMat);
         placeOnWall(baseM, w, side, HOUSE.t / 2 + 0.004);
         baseM.receiveShadow = true;
@@ -338,35 +406,61 @@ export class World {
     for (const x of [HOUSE.x0 - t / 2, HOUSE.x1 + t / 2]) {
       for (const z of [HOUSE.z0 - t / 2, HOUSE.z1 + t / 2]) this.staticRoot.add(Mod.box(0.16, H, 0.16, M.white, x, H / 2, z));
     }
-    // gable roof
-    const tri = new THREE.Shape();
+    // barrel-vault boathouse roof: curved corrugated shell with a wooden underside fascia
     const ov = 0.6;
-    // underside: a deep fascia over the eaves and walls, but lifted above the ceiling inside the rooms
     const inner = HOUSE.t / 2;
-    tri.moveTo(HOUSE.z0 - ov, H - 0.25);
-    tri.lineTo(HOUSE.z0 + inner, H - 0.25);
-    tri.lineTo(HOUSE.z0 + inner, H + 0.07);
-    tri.lineTo(HOUSE.z1 - inner, H + 0.07);
-    tri.lineTo(HOUSE.z1 - inner, H - 0.25);
-    tri.lineTo(HOUSE.z1 + ov, H - 0.25);
-    tri.lineTo(HOUSE.z1 + ov, H);
-    tri.lineTo(0, H + 2.4);
-    tri.lineTo(HOUSE.z0 - ov, H);
-    const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: HOUSE.x1 - HOUSE.x0 + 2 * ov, bevelEnabled: false }), M.roof);
+    const half = (HOUSE.z1 - HOUSE.z0) / 2 + ov;
+    const rise = 2.1;
+    const arc = (k) => { const u = -1 + 2 * k; return [u * half, H + rise * (1 - u * u)]; };
+    const shell = new THREE.Shape();
+    shell.moveTo(HOUSE.z0 - ov, H - 0.25);
+    shell.lineTo(HOUSE.z0 + inner, H - 0.25);
+    shell.lineTo(HOUSE.z0 + inner, H + 0.07);
+    shell.lineTo(HOUSE.z1 - inner, H + 0.07);
+    shell.lineTo(HOUSE.z1 - inner, H - 0.25);
+    shell.lineTo(HOUSE.z1 + ov, H - 0.25);
+    for (let k = 24; k >= 0; k--) { const [z, y] = arc(k / 24); shell.lineTo(z, y); }
+    const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(shell, { depth: HOUSE.x1 - HOUSE.x0 + 2 * ov, bevelEnabled: false, curveSegments: 4 }), M.roof);
     roof.rotation.y = Math.PI / 2;
     roof.position.set(HOUSE.x0 - ov, 0, 0);
     roof.castShadow = true;
     this.staticRoot.add(roof);
-    // gable infill under the roof (house colour)
+    // corrugation ribs over the vault
+    for (let x = HOUSE.x0 - ov + 0.3; x < HOUSE.x1 + ov; x += 0.7) {
+      const pts = [];
+      for (let k = 0; k <= 20; k++) { const [z, y] = arc(k / 20); pts.push(new THREE.Vector3(x, y + 0.04, z)); }
+      const rib = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.035, 4, false), M.roof);
+      this.staticRoot.add(rib);
+    }
+    // arched end walls under the vault, clad in the same weathered planks
     const gable = new THREE.Shape();
-    gable.moveTo(HOUSE.z0, H); gable.lineTo(HOUSE.z1, H); gable.lineTo(0, H + 2.2); gable.lineTo(HOUSE.z0, H);
+    gable.moveTo(HOUSE.z0, H);
+    for (let k = 0; k <= 24; k++) {
+      const u = -1 + 2 * (k / 24);
+      const z = u * (HOUSE.z1 - HOUSE.z0) / 2;
+      const y = H + (rise - 0.15) * Math.max(0, 1 - ((z * z) / (half * half)));
+      gable.lineTo(z, y);
+    }
+    gable.lineTo(HOUSE.z0, H);
     for (const x of [HOUSE.x0, HOUSE.x1]) {
-      const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: HOUSE.t, bevelEnabled: false }), M.white);
+      const g = new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: HOUSE.t, bevelEnabled: false }), M.hullWood);
       g.rotation.y = Math.PI / 2;
       g.scale.x = -1;
       g.position.set(x - HOUSE.t / 2, 0, 0);
       g.castShadow = true;
       this.staticRoot.add(g);
+    }
+    // round porthole vents in each arch
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xb08d57, metalness: 0.6, roughness: 0.4 });
+    for (const x of [HOUSE.x0 - HOUSE.t / 2 - 0.02, HOUSE.x1 + HOUSE.t / 2 + 0.02]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 8, 20), ringMat);
+      ring.rotation.y = Math.PI / 2;
+      ring.position.set(x, H + 1.0, 0);
+      this.staticRoot.add(ring);
+      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), M.glass);
+      glass.rotation.y = x < 0 ? -Math.PI / 2 : Math.PI / 2;
+      glass.position.set(x, H + 1.0, 0);
+      this.staticRoot.add(glass);
     }
     // ceiling slab blocks light & rays from above
     const slab = Mod.box(HOUSE.x1 - HOUSE.x0, 0.05, HOUSE.z1 - HOUSE.z0, M.plaster, 0, H + 0.03, 0);
@@ -809,6 +903,14 @@ export class World {
 
   update(dt) {
     if (this.seaTex) { this.seaTex.offset.x += dt * 0.004; this.seaTex.offset.y += dt * 0.0025; }
+    if (this.boats) {
+      this.bobT = (this.bobT || 0) + dt;
+      for (const b of this.boats) {
+        const k = this.bobT * 1.1 + b.ph;
+        b.obj.position.y = (b.base ??= b.obj.position.y) + Math.sin(k) * 0.06;
+        b.obj.rotation.z = Math.sin(k * 0.8) * 0.025;
+      }
+    }
     for (let i = this.anims.length - 1; i >= 0; i--) {
       const a = this.anims[i];
       a.t += dt;

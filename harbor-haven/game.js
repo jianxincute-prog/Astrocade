@@ -189,6 +189,7 @@ function run(mode) {
     pos: { x: PLAYER_START.x, z: PLAYER_START.z }, yaw: PLAYER_START.yaw, pitch: -0.08,
     house: 1, markersOn: true, bob: 0, target: null, targetCrate: null, wasAction: false, sfxT: 0, fxT: 0, zonesDone: new Set(), milestone: 0, swingT: 0, tips: {},
   };
+  if (window.__HH_DEBUG) window.__HH_DEBUG.state = state; // headless test hook only
 
   ui = new UI(root, {
     onTool: (i) => selectTool(i),

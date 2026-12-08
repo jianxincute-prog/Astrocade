@@ -76,7 +76,65 @@ export function initMaterials() {
   T.grass = tex('tex_grass', 1);
   T.floor = tex('tex_floor', 1);
   T.floorOld = tex('tex_floor_old', 1);
-  T.peel = tex('tex_peel', 1);
+  // old flaking marine paint over weathered lap planks (replaces the house plaster texture)
+  T.peel = canvasTex(512, 512, (g, w, h) => {
+    const B = 64; // 8 boards per tile
+    for (let i = 0; i < 8; i++) {
+      const y = i * B;
+      const tone = 40 + ((i * 29) % 18);
+      g.fillStyle = `rgb(${tone - 8},${tone + 38},${tone + 62})`; // faded navy-teal
+      g.fillRect(0, y, w, B);
+      g.fillStyle = 'rgba(255,255,255,0.10)';
+      g.fillRect(0, y + 4, w, 6);
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      g.fillRect(0, y + B - 5, w, 5); // lap shadow
+      const joint = (i * 173) % w;
+      g.fillRect(joint, y, 3, B);
+    }
+    // flakes: bare grey wood showing through
+    for (let k = 0; k < 70; k++) {
+      const x = (k * 197) % w, y = (k * 311) % h;
+      const r = 6 + ((k * 7) % 22);
+      g.fillStyle = `rgba(${150 + (k % 30)},${140 + (k % 25)},${120 + (k % 20)},0.9)`;
+      g.beginPath();
+      g.ellipse(x, y, r * 2.4, r * 0.55, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    // rust streaks from nail heads + salt bloom
+    for (let k = 0; k < 14; k++) {
+      const x = (k * 89) % w, y = (k * 53) % (h - 120);
+      const gr = g.createLinearGradient(x, y, x, y + 90);
+      gr.addColorStop(0, 'rgba(140,70,30,0.75)');
+      gr.addColorStop(1, 'rgba(140,70,30,0)');
+      g.fillStyle = gr;
+      g.fillRect(x - 2, y, 5, 90);
+      g.fillStyle = '#3a2a20';
+      g.fillRect(x - 3, y - 3, 6, 6);
+    }
+    for (let k = 0; k < 120; k++) {
+      g.fillStyle = 'rgba(240,240,230,0.25)';
+      g.beginPath();
+      g.arc((k * 131) % w, h - ((k * 17) % 110), 2 + (k % 5), 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  // light greyscale lap planks: bare wood after scraping, takes the paint colour through material.color
+  T.planks = canvasTex(256, 256, (g, w, h) => {
+    const B = 32;
+    for (let i = 0; i < 8; i++) {
+      const v = 215 + ((i * 13) % 30);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fillRect(0, i * B, w, B);
+      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.fillRect(0, i * B + 2, w, 3);
+      g.fillStyle = 'rgba(0,0,0,0.38)';
+      g.fillRect(0, i * B + B - 3, w, 3);
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      g.fillRect((i * 97) % w, i * B, 2, B);
+      for (let k = 0; k < 5; k++) { g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect((i * 41 + k * 57) % w, i * B + 8 + k * 4, 40, 1); }
+    }
+  });
+  T.planks.repeat.set(0.62, 0.62);
   T.stain = tex('stain', 1);
   T.cardboard = tex('tex_cardboard', 1);
   T.noise = noiseTexture();
@@ -148,7 +206,8 @@ export function initMaterials() {
   M.concrete = std({ color: 0x8e8b85, roughness: 1 });
   M.stone = std({ color: 0x77716a, roughness: 0.95 });
   M.roof = std({ color: 0x8a3a2a, roughness: 0.85 });
-  M.plaster = std({ color: 0x9aa8a8, roughness: 0.95 });
+  M.plaster = std({ color: 0xa08a6c, map: T.planks, roughness: 0.95 });
+  M.hullWood = std({ color: 0xb59a78, map: T.planks, roughness: 0.9 });
   M.lampGlow = std({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1.2 });
   // fresh gypsum: faint board seams and a touch of self-light so it reads clean white even in shade
   T.ceiling = canvasTex(256, 256, (g, w, h) => {
