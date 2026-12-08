@@ -158,8 +158,12 @@ button { font-family: inherit; cursor: pointer; border: none; -webkit-tap-highli
 .bl-beam { position: absolute; left: 50%; top: calc(50% + 8px); width: 900px; height: 90px; margin-top: -45px; transform-origin: 0 50%; background: linear-gradient(90deg, rgba(255,230,150,.75), rgba(255,230,150,0)); clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 55%); animation: beam 3.2s linear infinite; }
 @keyframes beam { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .bl-name { position: absolute; top: 14%; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; font-weight: 900; color: #fff6e0; line-height: .9; text-shadow: 0 6px 0 #6b2f1f, 0 12px 24px rgba(0,0,0,.5); }
-.bl-name span:first-child { font-size: 96px; letter-spacing: 7px; }
-.bl-name span:last-child { font-size: 124px; letter-spacing: 10px; color: #ffd27a; }
+.bl-name > span:first-child { font-size: 96px; letter-spacing: 7px; }
+.bl-name > span:nth-child(2) { font-size: 124px; letter-spacing: 10px; color: #ffd27a; }
+/* wooden plank subtitle badge under the game name (loading + main menu) */
+.sub-badge { display: inline-block; margin-top: 18px; padding: 12px 34px 14px; font-size: 46px; font-weight: 900; letter-spacing: 3px; line-height: 1; color: #fff6e0; text-shadow: 0 3px 0 #4a2a14; background: repeating-linear-gradient(180deg, #b77a45 0 14px, #a86c3b 14px 16px); border: 5px solid #5d3a1e; border-radius: 12px; box-shadow: inset 0 3px 0 rgba(255,255,255,.25), 0 8px 18px rgba(0,0,0,.45); position: relative; }
+.sub-badge::before, .sub-badge::after { content: ''; position: absolute; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #e8e2d4, #6d6558); }
+.sub-badge::before { left: 10px; } .sub-badge::after { right: 10px; }
 .bl-bottom { position: absolute; left: 70px; right: 70px; bottom: 150px; }
 .bl-bar { position: relative; height: 26px; border-radius: 13px; background: rgba(255,255,255,.15); border: 3px solid rgba(255,255,255,.35); }
 .bl-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 10px; background: linear-gradient(90deg, #3fb6c8, #ffd27a); transition: width .25s; }

@@ -113,6 +113,7 @@ export class UI {
     const logo = h('div', 'title-logo title-name', s);
     h('span', 'tn-1', logo, 'HARBOR');
     h('span', 'tn-2', logo, 'HAVEN');
+    h('b', 'sub-badge', logo, 'BOAT RESTORER 3D');
     const tools = h('div', 'title-tools', s);
     for (const tool of TOOLS) h('img', '', tools).src = icon(tool);
     const row = h('div', 'title-row', s);
