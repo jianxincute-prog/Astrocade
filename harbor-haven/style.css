@@ -146,3 +146,24 @@ button { font-family: inherit; cursor: pointer; border: none; -webkit-tap-highli
 .title-name { display: flex; flex-direction: column; align-items: center; line-height: .9; font-weight: 900; color: #fff6e0; text-shadow: 0 6px 0 #6b2f1f, 0 12px 24px rgba(0,0,0,.45); }
 .title-name .tn-1 { font-size: 118px; letter-spacing: 8px; }
 .title-name .tn-2 { font-size: 150px; letter-spacing: 12px; color: #ffd27a; }
+
+/* boot loading screen: night harbor with a sweeping lighthouse beam; the sailboat rides the progress bar */
+#boot-loader { position: fixed; inset: 0; z-index: 9999; overflow: hidden; background: #0f1d3a; font-family: inherit; transition: opacity .5s; }
+#boot-loader.done { opacity: 0; pointer-events: none; }
+.bl-sky { position: absolute; inset: 0; background: linear-gradient(180deg, #0b1630 0%, #1d3263 55%, #3c4f86 68%); }
+.bl-sea { position: absolute; left: 0; right: 0; top: 68%; bottom: 0; background: linear-gradient(180deg, #1b3a5e, #0a1a30); }
+.bl-sea::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(180deg, rgba(160,200,255,.10) 0 3px, transparent 3px 30px); animation: seaMove 5s linear infinite; }
+.bl-lighthouse { position: absolute; left: 50%; top: 50%; width: 56px; height: 170px; margin-left: -28px; background: linear-gradient(90deg, #f3ecdf 0 50%, #c9bfac 50%); clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%); }
+.bl-lamp { position: absolute; left: 12px; top: 0; width: 32px; height: 20px; background: #ffe28a; border-radius: 6px; }
+.bl-beam { position: absolute; left: 50%; top: calc(50% + 8px); width: 900px; height: 90px; margin-top: -45px; transform-origin: 0 50%; background: linear-gradient(90deg, rgba(255,230,150,.75), rgba(255,230,150,0)); clip-path: polygon(0 45%, 100% 0, 100% 100%, 0 55%); animation: beam 3.2s linear infinite; }
+@keyframes beam { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.bl-name { position: absolute; top: 14%; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; font-weight: 900; color: #fff6e0; line-height: .9; text-shadow: 0 6px 0 #6b2f1f, 0 12px 24px rgba(0,0,0,.5); }
+.bl-name span:first-child { font-size: 96px; letter-spacing: 7px; }
+.bl-name span:last-child { font-size: 124px; letter-spacing: 10px; color: #ffd27a; }
+.bl-bottom { position: absolute; left: 70px; right: 70px; bottom: 150px; }
+.bl-bar { position: relative; height: 26px; border-radius: 13px; background: rgba(255,255,255,.15); border: 3px solid rgba(255,255,255,.35); }
+.bl-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; border-radius: 10px; background: linear-gradient(90deg, #3fb6c8, #ffd27a); transition: width .25s; }
+.bl-boat { position: absolute; top: -50px; left: 0%; margin-left: -28px; width: 56px; height: 48px; transition: left .25s; animation: bob 1.4s ease-in-out infinite alternate; }
+.bl-text { margin-top: 22px; text-align: center; color: #dfe9ff; font-size: 34px; font-weight: 800; }
+.blb-sail { position: absolute; left: 22px; top: 0; width: 26px; height: 34px; background: #fff4df; clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.blb-hull { position: absolute; left: 4px; bottom: 0; width: 48px; height: 13px; background: #c2563f; border-radius: 0 0 24px 24px; }

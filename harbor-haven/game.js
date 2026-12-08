@@ -34,10 +34,39 @@ const PARTICLE_COLOR = { mower: 0x6fae45, scraper: 0xe8e2d4, sponge: 0xd9f3ff, c
 
 let booted = false;
 
+/** Boot loading screen: preloads every image asset with a live progress bar, never blocks longer than 8 s. */
+function bootLoader() {
+  const el = document.getElementById('boot-loader');
+  if (!el) return;
+  const txt = el.querySelector('.bl-text');
+  if (txt) txt.textContent = tr('ui.loading');
+  const fill = el.querySelector('.bl-fill');
+  const boat = el.querySelector('.bl-boat');
+  const ids = ['icon_hand', 'icon_mower', 'icon_sponge', 'icon_scraper', 'icon_roller', 'icon_crowbar', 'icon_hammer',
+    'vm_hand', 'vm_hand_grip', 'vm_mower', 'vm_sponge', 'vm_scraper', 'vm_roller', 'vm_crowbar', 'vm_hammer'];
+  const urls = ids.map((id) => lib.getAsset(id)?.url).filter(Boolean);
+  let done = 0;
+  const step = () => {
+    done++;
+    const k = Math.round((done / Math.max(1, urls.length)) * 100);
+    if (fill) fill.style.width = k + '%';
+    if (boat) boat.style.left = k + '%';
+  };
+  const loads = urls.map((u) => new Promise((res) => { const im = new Image(); im.onload = im.onerror = () => { step(); res(); }; im.src = u; }));
+  const minShow = new Promise((r) => setTimeout(r, 1200));
+  const cap = new Promise((r) => setTimeout(r, 8000));
+  Promise.race([Promise.all([Promise.all(loads), minShow]), cap]).then(() => {
+    if (fill) fill.style.width = '100%';
+    if (boat) boat.style.left = '100%';
+    setTimeout(() => { el.classList.add('done'); setTimeout(() => el.remove(), 600); }, 250);
+  });
+}
+
 function run(mode) {
   if (booted) return; // the scene is persistent; config changes apply live
   booted = true;
   setLang(detectLang());
+  bootLoader();
   const cfg = window.gameConfig || {};
   cfg.player ||= { moveSpeed: 3.6, lookSensitivity: 1 };
   cfg.work ||= { speed: 1 };

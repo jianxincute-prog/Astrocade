@@ -104,12 +104,15 @@
     "animation": null
   },
   "icon_hand": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/04999fc1d6f64e5882f358712e0cde73.webp",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M99Y9NXFMYDKNV9J0QWE86DX_bc88d49f-bf5d-4750-9b46-2e5e906901eb_342dec5e-241f-420d-a18b-50e07990a46d.webp",
     "type": "image",
     "prompt": null,
     "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "subtype": "ui",
+    "aspect_ratio": [
+      875,
+      1220
+    ],
     "compression_suggestion": "original",
     "duration_secs": null,
     "loop": null,
@@ -117,12 +120,15 @@
     "animation": null
   },
   "icon_mower": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/3d466093b91c472ba8bf17c67ad6722b.webp",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M99Y9JF233NBTX2MB6QQ4Y07_68ef7e33-e02d-4b63-b33f-21d16d02e608_9023bd64-404a-471c-9c4a-4b118351015e.webp",
     "type": "image",
     "prompt": null,
     "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "subtype": "ui",
+    "aspect_ratio": [
+      1208,
+      1220
+    ],
     "compression_suggestion": "original",
     "duration_secs": null,
     "loop": null,
@@ -130,12 +136,15 @@
     "animation": null
   },
   "icon_sponge": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/6814219033bb45f8ba7fb4cc4af46f28.webp",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M99Y9QP9CF6NRPE787PHWJXW_13138086-6a6b-4246-97f3-18462b108550_a4f137b6-80a7-4cfe-8ffa-d13eb219be69.webp",
     "type": "image",
     "prompt": null,
     "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "subtype": "ui",
+    "aspect_ratio": [
+      1230,
+      1234
+    ],
     "compression_suggestion": "original",
     "duration_secs": null,
     "loop": null,
@@ -143,12 +152,15 @@
     "animation": null
   },
   "icon_scraper": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/7f7372d3012140a9a0a92878c8703dfb.webp",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M99Y9SMTT5THD8E96RYB8NQW_78e0853b-6f7b-4f50-b92c-50bddf8c4b95_72d4d344-0915-45d8-aec9-a8f7d89fa26b.webp",
     "type": "image",
     "prompt": null,
     "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "subtype": "ui",
+    "aspect_ratio": [
+      1214,
+      1243
+    ],
     "compression_suggestion": "original",
     "duration_secs": null,
     "loop": null,
@@ -156,12 +168,15 @@
     "animation": null
   },
   "icon_roller": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/9caf53f9209a4d059211dd0c834fcf54.webp",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M99Y9VQ3XRWB4Y8G8JASNR58_0e032295-1438-4c0c-b22d-deda3a0dd768_69772980-3713-4e20-9f39-91885114cc0d.webp",
     "type": "image",
     "prompt": null,
     "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "subtype": "ui",
+    "aspect_ratio": [
+      1021,
+      1194
+    ],
     "compression_suggestion": "original",
     "duration_secs": null,
     "loop": null,
@@ -169,12 +184,15 @@
     "animation": null
   },
   "icon_crowbar": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/9ab2045dee494a74b7ee3f1b443093fb.webp",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M99Y9YFKKQSCQ4QNK1N1CGTF_1f786603-0b25-40ff-bcd0-4990c87e1333_d208a784-c7ff-4b88-bf72-b30e079b2052.webp",
     "type": "image",
     "prompt": null,
     "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "subtype": "ui",
+    "aspect_ratio": [
+      1242,
+      1228
+    ],
     "compression_suggestion": "original",
     "duration_secs": null,
     "loop": null,
@@ -182,12 +200,15 @@
     "animation": null
   },
   "icon_hammer": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/ff98bfc7a5d145d0986bebc2ed9b6302.webp",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M99YA08Z7GXXNXFV7D7PNVD6_346dc0d1-794d-49a4-a1f4-8ac571dc1158_7c9c46af-d7d8-42e9-9527-957a8137f023.webp",
     "type": "image",
     "prompt": null,
     "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "subtype": "ui",
+    "aspect_ratio": [
+      1243,
+      1240
+    ],
     "compression_suggestion": "original",
     "duration_secs": null,
     "loop": null,
@@ -338,12 +359,15 @@
     "animation": null
   },
   "vm_mower": {
-    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/c98398efbbfb42d183e8c1592ecce6d8.webp",
+    "url": "https://d2oir5eh8rty2e.cloudfront.net/assets/images/direct_asset_generation_01M99YA2XRKH6ETR6Y4GZE6TKW_5d92974b-8300-4244-a3e0-27e5a1dc601e_331b1c68-48c0-4594-a4e6-4929896607a3.webp",
     "type": "image",
     "prompt": null,
     "description": null,
-    "subtype": null,
-    "aspect_ratio": null,
+    "subtype": "object",
+    "aspect_ratio": [
+      892,
+      955
+    ],
     "compression_suggestion": "original",
     "duration_secs": null,
     "loop": null,
