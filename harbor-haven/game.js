@@ -126,7 +126,7 @@ function run(mode) {
   // dayLength is seconds per full day; 0 freezes the harbor at golden hour.
   let dayPhase = cfg.world.dayLength > 0 ? 0.2 : GOLDEN;
   let dayShadowT = 0;
-  const MENU_SCREENS = new Set(['title', 'modes', 'settings', 'starting']);
+  const MENU_SCREENS = new Set(['title', 'modes', 'settings', 'starting']); // 'psettings' (from pause) keeps the game view
   let playPhase = dayPhase; // where the day clock stands in play; the main menu always shows golden hour
   function tickDay(dt) {
     const len = cfg.world.dayLength;
@@ -290,6 +290,12 @@ function run(mode) {
   }
 
   // ---------------- play mode ----------------
+  // player settings (saved): volumes, look speed, vibration
+  const prefs = { music: cfg.audio?.music ?? 0.5, sfx: cfg.audio?.sfx ?? 0.8, look: 1, vibrate: true };
+  const haptic = {
+    play: (k) => { if (prefs.vibrate) lib.haptics.play(k); },
+    start: (o) => { if (prefs.vibrate) lib.haptics.start(o); },
+  };
   state = {
     screen: 'title', tool: 0, color: 0, coins: 0, carrying: null, won: false,
     pos: { x: PLAYER_START.x, z: PLAYER_START.z }, yaw: PLAYER_START.yaw, pitch: -0.08,
@@ -312,18 +318,19 @@ function run(mode) {
     onPlay: () => {
       // the first tap is the audio unlock: the menu music starts with the mode sheet
       Audio.initAudio(cfg.audio);
+      Audio.setVolumes({ music: prefs.music, sfx: prefs.sfx, muted: false });
       Audio.resume();
       Audio.startMusic();
       Audio.play('sfx_whoosh', { vol: 0.5 });
-      lib.haptics.play('tick');
+      haptic.play('tick');
       setScreen('modes');
     },
     onModeBack: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('title'); },
-    onSoon: () => { Audio.play('sfx_click', { vol: 0.4, rate: 0.7 }); lib.haptics.play('tick'); ui.showToast(tr('mode.soonToast')); },
+    onSoon: () => { Audio.play('sfx_click', { vol: 0.4, rate: 0.7 }); haptic.play('tick'); ui.showToast(tr('mode.soonToast')); },
     onStartMode: () => {
       if (state.screen !== 'modes') return;
       Audio.play('sfx_sparkle', { vol: 0.6 });
-      lib.haptics.play('tick');
+      haptic.play('tick');
       state.screen = 'starting';
       ui.fade(true);
       setTimeout(() => {
@@ -340,8 +347,17 @@ function run(mode) {
       }, 450);
     },
     onNewGame: () => { Audio.play('sfx_click', { vol: 0.5 }); dayPhase = playPhase; restartGame(); },
-    onSettings: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('settings'); },
-    onSettingsClose: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('title'); },
+    onSettings: () => { Audio.play('sfx_click', { vol: 0.5 }); syncSettings(); setScreen(state.screen === 'pause' ? 'psettings' : 'settings'); },
+    onSettingsClose: () => { Audio.play('sfx_click', { vol: 0.5 }); save(); setScreen(state.screen === 'psettings' ? 'pause' : 'title'); },
+    onTick: () => { Audio.play('sfx_click', { vol: 0.35 }); haptic.play('tick'); },
+    onPref: (key, v) => {
+      if (key === 'vibrate') { prefs.vibrate = !prefs.vibrate; Audio.play('sfx_click', { vol: 0.4 }); haptic.play('tick'); }
+      else prefs[key] = v;
+      if (key === 'music' || key === 'sfx') Audio.setVolumes({ music: prefs.music, sfx: prefs.sfx, muted: false });
+      if (key === 'sfx') Audio.play('sfx_click', { vol: 0.6, minGap: 0.12 });
+      syncSettings();
+      save();
+    },
     onHome: () => {
       Audio.play('sfx_click', { vol: 0.5 });
       save();
@@ -353,11 +369,11 @@ function run(mode) {
         setTimeout(() => ui.fade(false), 120);
       }, 450);
     },
-    onGfx: () => {
+    onGfx: (level) => {
       Audio.play('sfx_click', { vol: 0.5 });
-      const order = ['low', 'mid', 'high'];
-      applyQuality(order[(order.indexOf(gfx) + 1) % 3]);
-      ui.setGfx(gfx);
+      haptic.play('tick');
+      applyQuality(level);
+      syncSettings();
       save();
     },
     onLang: (code) => {
@@ -370,11 +386,6 @@ function run(mode) {
     },
     onSkipTutorial: () => endFtue(),
     onResume: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('play'); },
-    onSound: () => {
-      Audio.setVolumes({ muted: !Audio.isMuted() });
-      ui.soundBtn.textContent = Audio.isMuted() ? tr('ui.soundOff') : tr('ui.sound');
-    },
-    onReset: () => restartGame(),
     onWinClose: () => nextHouse(),
     onBoard: () => openBoard(),
     onBoardClose: () => ui.hideBoard(),
@@ -383,21 +394,22 @@ function run(mode) {
     onMarkers: () => {
       state.markersOn = !state.markersOn;
       H.markers.enabled = state.markersOn;
-      ui.markerBtn.textContent = state.markersOn ? tr('ui.markersOn') : tr('ui.markersOff');
+      Audio.play('sfx_click', { vol: 0.4 });
+      syncSettings();
+      save();
       markerT = 0;
     },
   });
   const input = new Input(ui.touch, ui.joyBase, ui.joyKnob);
   input.onKeyTool = (i) => selectTool(i);
   ui.relabel();
-  ui.setGfx(gfx);
+  const syncSettings = () => ui.syncSettings({ ...prefs, markers: state.markersOn, gfx });
+  syncSettings();
 
   /** Re-translate everything on screen in place (the UI is never rebuilt: input is bound to its elements). */
   function relabelAll() {
     ui.relabel();
-    ui.soundBtn.textContent = Audio.isMuted() ? tr('ui.soundOff') : tr('ui.sound');
-    ui.markerBtn.textContent = state.markersOn ? tr('ui.markersOn') : tr('ui.markersOff');
-    ui.setGfx(gfx);
+    syncSettings();
     ui.setTool(state.tool, TOOLS[state.tool]);
     H.world.setSold(state.won);
     refreshHud();
@@ -450,7 +462,7 @@ function run(mode) {
     if (i !== state.tool) Audio.play('sfx_click', { vol: 0.35 });
     state.tool = i;
     ui.setTool(i, TOOLS[i]);
-    lib.haptics.play('tick');
+    haptic.play('tick');
   }
   selectTool(0);
 
@@ -491,7 +503,7 @@ function run(mode) {
     H.beacon.position.set(best.x, 15, best.z);
     H.beacon.visible = true;
     beaconT = 8;
-    lib.haptics.play('tap');
+    haptic.play('tap');
   }
 
   let summary = summarize(H.tasks);
@@ -524,7 +536,7 @@ function run(mode) {
   function save() {
     clearTimeout(saveT);
     saveT = setTimeout(() => {
-      lib.saveUserGameState({ v: 2, house: state.house, tasks: serialize(H.tasks), coins: state.coins, won: state.won, colorIdx: state.color, gfx, lang: state.lang || null, ftue: ftue.done }).catch(() => {});
+      lib.saveUserGameState({ v: 2, house: state.house, tasks: serialize(H.tasks), coins: state.coins, won: state.won, colorIdx: state.color, gfx, lang: state.lang || null, ftue: ftue.done, prefs: { ...prefs, markers: state.markersOn } }).catch(() => {});
     }, 1200);
   }
 
@@ -566,7 +578,7 @@ function run(mode) {
       startCutscene(() => {
         Audio.play('sfx_fanfare');
         Audio.play('sfx_cash', { vol: 0.8 });
-        lib.haptics.play('success');
+        haptic.play('success');
         setScreen('win');
       });
     }
@@ -588,7 +600,9 @@ function run(mode) {
     if (!s || (s.v !== 1 && s.v !== 2)) return;
     // settings first: they apply even when the progress below starts a new harbor
     if (s.lang && STR[s.lang] && s.lang !== getLang()) { state.lang = s.lang; setLang(s.lang); relabelAll(); }
-    if (s.gfx && GFX[s.gfx] && s.gfx !== gfx) { applyQuality(s.gfx); ui.setGfx(gfx); }
+    if (s.gfx && GFX[s.gfx] && s.gfx !== gfx) applyQuality(s.gfx);
+    if (s.prefs) { for (const k of ['music', 'sfx', 'look']) if (typeof s.prefs[k] === 'number') prefs[k] = s.prefs[k]; if (typeof s.prefs.vibrate === 'boolean') prefs.vibrate = s.prefs.vibrate; if (typeof s.prefs.markers === 'boolean') { state.markersOn = s.prefs.markers; H.markers.enabled = state.markersOn; } }
+    syncSettings();
     // older saves with progress skip the tutorial
     if (s.ftue || (s.ftue == null && (s.coins > 0 || s.house > 1))) { ftue.done = true; if (ftue.step >= 0) endFtue(); }
     state.coins = s.coins || 0;
@@ -643,7 +657,7 @@ function run(mode) {
       state.markersOn = true;
       state.tips = {};
       ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
-      ui.markerBtn.textContent = tr('ui.markersOn');
+      syncSettings();
       enterHouse(1);
       selectTool(0);
       setScreen('play');
@@ -758,7 +772,7 @@ function run(mode) {
       : kind === 'zone' ? tr('share.zoneTitle', zoneName(moment.zone))
       : tr('share.winTitle', state.house);
     Audio.play('sfx_click', { vol: 0.5 });
-    lib.haptics.play('tick');
+    haptic.play('tick');
     Promise.resolve(lib.share({ image: card, title: title.slice(0, 48), description: tr('share.desc').slice(0, 120), text: tr('share.text').slice(0, 140) })).catch(() => {});
   }
 
@@ -797,7 +811,7 @@ function run(mode) {
       return;
     }
     // look
-    const sens = 0.0045 * (cfg.player.lookSensitivity || 1);
+    const sens = 0.0045 * (cfg.player.lookSensitivity || 1) * prefs.look;
     const l = input.consumeLook();
     state.yaw -= l.x * sens;
     state.pitch = Math.max(-1.35, Math.min(1.35, state.pitch - l.y * sens));
@@ -867,7 +881,7 @@ function run(mode) {
         ui.setCarry(partName(part));
         selectTool(TOOLS.indexOf('hammer'));
         Audio.play('sfx_box', { vol: 0.9 });
-        lib.haptics.play('tap');
+        haptic.play('tap');
         floatText(ui.floatLayer, `📦 ${partName(part)}`, 'part');
       }
     } else if (t) {
@@ -926,7 +940,7 @@ function run(mode) {
       if (res) {
         if (res.status === 'stepComplete') {
           addCoins(res.reward);
-          if (tool === 'hand') { Audio.play(t.v === 'leaves' ? 'sfx_leaves' : 'sfx_pickup'); lib.haptics.play('tap'); ui.grab(); }
+          if (tool === 'hand') { Audio.play(t.v === 'leaves' ? 'sfx_leaves' : 'sfx_pickup'); haptic.play('tap'); ui.grab(); }
           if (!res.done) {
             const next = neededTool(t, ctx);
             if (t.kind === 'part' && state.carrying !== t.part) ui.showToast(tr('toast.fetch', partName(t.part)));
@@ -935,7 +949,7 @@ function run(mode) {
           if (res.done) {
             Audio.play('sfx_sparkle', { vol: 0.6 });
             H.fx.burst(hit.point, 0xfff1a8, 40, { speed: 2, up: 3, gravity: 2, life: 1 });
-            if (tool !== 'hand') lib.haptics.play('success');
+            if (tool !== 'hand') haptic.play('success');
           }
           refreshHud();
           checkZones();
@@ -946,7 +960,7 @@ function run(mode) {
           save();
         } else if (res.status === 'wrongTool' || res.status === 'needPart') {
           ui.pulseChip();
-          lib.haptics.play('error');
+          haptic.play('error');
         }
       } else if (pressed && !need) {
         ui.pulseChip();
@@ -966,7 +980,7 @@ function run(mode) {
     if (working && tool === 'mower') {
       // keep the engine rumble alive without re-sending it every frame
       state.rumbleT = (state.rumbleT || 0) - dt;
-      if (!state.wasMowing || state.rumbleT <= 0) { lib.haptics.start({ intensity: 0.35, sharpness: 0.3 }); state.rumbleT = 1.5; }
+      if (!state.wasMowing || state.rumbleT <= 0) { haptic.start({ intensity: 0.35, sharpness: 0.3 }); state.rumbleT = 1.5; }
     } else if (state.wasMowing) lib.haptics.stop();
     state.wasMowing = working && tool === 'mower';
   });
@@ -988,11 +1002,11 @@ function run(mode) {
       Audio.play(k, { vol: 0.9, rate: 0.95 + Math.random() * 0.1 });
       if (t && t.part === 'window') Audio.play('sfx_glass', { vol: 0.4 });
       if (res.status === 'stepComplete') Audio.play('sfx_debris', { vol: 0.85 });
-      lib.haptics.play(res.status === 'stepComplete' ? 'thud' : 'tap');
+      haptic.play(res.status === 'stepComplete' ? 'thud' : 'tap');
       H.fx.burst(p, 0x8a6a48, res.status === 'stepComplete' ? 30 : 14, { speed: 2.2, up: 2.6 });
     } else {
       Audio.play('sfx_hammer');
-      lib.haptics.play(res.status === 'stepComplete' ? 'thud' : 'tap');
+      haptic.play(res.status === 'stepComplete' ? 'thud' : 'tap');
       H.fx.burst(p, 0xffe0a0, 8, { speed: 1.8, up: 1.5, life: 0.4 });
       H.fx.burst(p, 0xc9a27a, 6, { speed: 1.2, up: 1.2 });
     }

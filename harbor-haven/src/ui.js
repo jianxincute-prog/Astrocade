@@ -95,6 +95,7 @@ export class UI {
     this.buildTitle();
     this.buildModes();
     this.buildPause();
+    this.buildSettings();
     this.buildWin();
     this.buildBoard();
     this.buildCutscene();
@@ -201,64 +202,119 @@ export class UI {
     if (this.info) this.setTitleInfo(this.info.coins, this.info.house, this.info.pct);
   }
 
+  /** Pause: four big choices. Tasks open in place; settings and the leaderboard are their own sheets. */
   buildPause() {
-    const s = (this.pause = h('div', 'screen modal hidden', this.root));
-    const card = h('div', 'card', s);
-    h('h2', 'pause-only', card, T('ui.pause'));
-    h('h2', 'settings-only', card, T('ui.settings'));
+    const s = (this.pause = h('div', 'screen modal hidden pause-screen', this.root));
+    const card = h('div', 'card pause-card', s);
+    h('div', 'card-rivets', card);
+    h('h2', '', card, T('ui.pause'));
     this.pauseMain = h('div', 'menu-col', card);
-    const resume = h('button', 'big-btn pause-only', this.pauseMain, T('ui.resume'));
-    const tasks = h('button', 'menu-btn pause-only', this.pauseMain, T('ui.tasks'));
-    const board = h('button', 'menu-btn pause-only', this.pauseMain, T('ui.board'));
-    board.addEventListener('click', () => this.handlers.onBoard());
-    this.soundBtn = h('button', 'menu-btn', this.pauseMain, t('ui.sound'));
-    this.markerBtn = h('button', 'menu-btn', this.pauseMain, t('ui.markersOn'));
-    this.markerBtn.addEventListener('click', () => this.handlers.onMarkers());
-    this.gfxBtn = h('button', 'menu-btn', this.pauseMain, '');
-    this.gfxBtn.addEventListener('click', () => this.handlers.onGfx());
-    this.langBtn = h('button', 'menu-btn lang-btn', this.pauseMain, '');
-    this.langBtn.addEventListener('click', () => { this.pauseMain.classList.add('hidden'); this.langPanel.classList.remove('hidden'); });
-    const home = h('button', 'menu-btn pause-only', this.pauseMain, T('ui.home'));
+    const resume = h('button', 'big-btn', this.pauseMain, T('ui.resume'));
+    resume.addEventListener('click', () => this.handlers.onResume());
+    const tasks = h('button', 'menu-btn', this.pauseMain, T('ui.tasks'));
+    tasks.addEventListener('click', () => { this.pauseMain.classList.add('hidden'); this.taskList.classList.remove('hidden'); });
+    const st = h('button', 'menu-btn', this.pauseMain, T('ui.settings'));
+    st.addEventListener('click', () => this.handlers.onSettings());
+    const home = h('button', 'menu-btn', this.pauseMain, T('ui.home'));
     home.addEventListener('click', () => this.handlers.onHome());
-    this.resetBtn = h('button', 'menu-btn danger pause-only', this.pauseMain, T('ui.reset'));
-    const done = h('button', 'big-btn settings-only', this.pauseMain, T('ui.back'));
-    done.addEventListener('click', () => this.handlers.onSettingsClose());
-    // language picker: the globe opens a grid of languages, each written in its own script
-    this.langPanel = h('div', 'menu-col hidden', card);
-    h('div', 'lang-title', this.langPanel, '🌐');
-    const grid = h('div', 'lang-grid', this.langPanel);
-    for (const [code, name] of LANG_NAMES) {
-      const b = h('button', 'lang-opt', grid, name);
-      b.dataset.lang = code;
-      b.addEventListener('click', () => { this.handlers.onLang(code); this.langPanel.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); });
-    }
-    const langBack = h('button', 'menu-btn', this.langPanel, T('ui.back'));
-    langBack.addEventListener('click', () => { this.langPanel.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); });
-    this.taskList = h('div', 'menu-col hidden', card);
+
+    this.taskList = h('div', 'tasks-panel hidden', card);
+    this.tasksSum = h('div', 'tasks-sum', this.taskList, '');
     this.taskRows = h('div', 'task-rows', this.taskList);
     const back = h('button', 'menu-btn', this.taskList, T('ui.back'));
-    resume.addEventListener('click', () => this.handlers.onResume());
-    tasks.addEventListener('click', () => { this.pauseMain.classList.add('hidden'); this.taskList.classList.remove('hidden'); });
     back.addEventListener('click', () => { this.taskList.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); });
-    this.soundBtn.addEventListener('click', () => this.handlers.onSound());
-    // restart asks once, in plain view, with two big buttons
-    this.resetConfirm = h('div', 'menu-col hidden', card);
-    h('div', 'reset-warning', this.resetConfirm, T('ui.resetSure'));
-    const yes = h('button', 'menu-btn danger', this.resetConfirm, T('ui.reset'));
-    const no = h('button', 'menu-btn', this.resetConfirm, T('ui.back'));
-    this.resetBtn.addEventListener('click', () => {
-      this.pauseMain.classList.add('hidden');
-      this.resetConfirm.classList.remove('hidden');
-    });
-    no.addEventListener('click', () => {
-      this.resetConfirm.classList.add('hidden');
-      this.pauseMain.classList.remove('hidden');
-    });
-    yes.addEventListener('click', () => {
-      this.resetConfirm.classList.add('hidden');
-      this.pauseMain.classList.remove('hidden');
-      this.handlers.onReset();
-    });
+  }
+
+  /** A bottom sheet with a back arrow and a title (settings, leaderboard). */
+  sheet(cls, titleKey, onBack) {
+    const s = h('div', `screen mode-screen sheet-top hidden ${cls}`, this.root);
+    h('div', 'mode-backdrop', s).addEventListener('click', onBack);
+    const panel = h('div', 'mode-sheet', s);
+    const head = h('div', 'mode-head', panel);
+    h('button', 'icon-btn', head, '←').addEventListener('click', onBack);
+    h('h2', '', head, T(titleKey));
+    return { s, panel };
+  }
+
+  /** Settings: four tabs (audio, graphics, language, controls); every change applies at once. */
+  buildSettings() {
+    const { s, panel } = this.sheet('settings-screen', 'ui.settings', () => this.handlers.onSettingsClose());
+    this.settings = s;
+    const tabs = h('div', 'tabs', panel);
+    const body = h('div', 'tab-body', panel);
+    this.tabs = {};
+    for (const [id, ic, key] of [['audio', '🔊', 'set.audio'], ['gfx', '🖥', 'set.graphics'], ['lang', '🌐', 'set.language'], ['ctrl', '🎮', 'set.controls']]) {
+      const b = h('button', 'tab', tabs);
+      h('span', 'tab-ic', b, ic);
+      h('span', 'tab-lb', b, T(key));
+      b.addEventListener('click', () => { this.handlers.onTick(); this.setTab(id); });
+      this.tabs[id] = { b, pane: h('div', 'pane hidden', body) };
+    }
+    const P = (id) => this.tabs[id].pane;
+    this.sl = {};
+    this.sl.music = this.slider(P('audio'), '🎵', 'set.music', 0, 100, 5, (v) => this.handlers.onPref('music', v / 100), (v) => `${v}%`);
+    this.sl.sfx = this.slider(P('audio'), '🔔', 'set.sfx', 0, 100, 5, (v) => this.handlers.onPref('sfx', v / 100), (v) => `${v}%`);
+    const grid = h('div', 'gfx-grid', P('gfx'));
+    this.gfxCards = {};
+    for (const [lv, ic] of [['low', '🔋'], ['mid', '⚖️'], ['high', '✨']]) {
+      const c = h('button', 'gfx-card', grid);
+      h('div', 'gfx-ic', c, ic);
+      h('div', 'gfx-name', c, T(`gfx.${lv}`));
+      h('div', 'gfx-desc', c, T(`gfx.${lv}Desc`));
+      c.addEventListener('click', () => this.handlers.onGfx(lv));
+      this.gfxCards[lv] = c;
+    }
+    const lg = h('div', 'lang-grid', P('lang'));
+    for (const [code, name] of LANG_NAMES) {
+      const b = h('button', 'lang-opt', lg, name);
+      b.dataset.lang = code;
+      b.addEventListener('click', () => this.handlers.onLang(code));
+    }
+    this.tg = {};
+    this.tg.markers = this.toggle(P('ctrl'), '📍', 'set.markers', () => this.handlers.onMarkers());
+    this.sl.look = this.slider(P('ctrl'), '👀', 'set.look', 50, 200, 10, (v) => this.handlers.onPref('look', v / 100), (v) => `×${(v / 100).toFixed(1)}`);
+    this.tg.vibrate = this.toggle(P('ctrl'), '📳', 'set.vibrate', () => this.handlers.onPref('vibrate'));
+    this.setTab('audio');
+  }
+
+  setTab(id) {
+    for (const [k, t2] of Object.entries(this.tabs)) {
+      t2.b.classList.toggle('on', k === id);
+      t2.pane.classList.toggle('hidden', k !== id);
+    }
+  }
+
+  slider(parent, ic, key, min, max, step, onInput, fmt) {
+    const row = h('div', 'set-row', parent);
+    h('span', 'set-ic', row, ic);
+    h('span', 'set-lb', row, T(key));
+    const val = h('span', 'set-val', row, '');
+    const input = h('input', 'set-slider', row);
+    Object.assign(input, { type: 'range', min, max, step });
+    const paint = () => { val.textContent = fmt(+input.value); input.style.setProperty('--p', `${((input.value - min) / (max - min)) * 100}%`); };
+    input.addEventListener('input', () => { paint(); onInput(+input.value); });
+    input.addEventListener('pointerdown', (e) => e.stopPropagation());
+    return { set: (v) => { input.value = v; paint(); } };
+  }
+
+  toggle(parent, ic, key, onClick) {
+    const row = h('button', 'set-row toggle-row', parent);
+    h('span', 'set-ic', row, ic);
+    h('span', 'set-lb', row, T(key));
+    const sw = h('span', 'switch', row);
+    h('i', '', sw);
+    row.addEventListener('click', onClick);
+    return { set: (on) => row.classList.toggle('on', !!on) };
+  }
+
+  /** Reflect the current settings in every control. p: { music, sfx, look, vibrate, markers, gfx } */
+  syncSettings(p) {
+    this.sl.music.set(Math.round(p.music * 100));
+    this.sl.sfx.set(Math.round(p.sfx * 100));
+    this.sl.look.set(Math.round(p.look * 100));
+    this.tg.markers.set(p.markers);
+    this.tg.vibrate.set(p.vibrate);
+    this.setGfx(p.gfx);
   }
 
   buildWin() {
@@ -274,37 +330,67 @@ export class UI {
     this.confetti = h('div', 'confetti', s);
   }
 
+  /** Leaderboard: a podium for the top three, the rest below, and the player's own card pinned at the bottom. */
   buildBoard() {
-    const s = (this.board = h('div', 'screen modal hidden board-screen', this.root));
-    const card = h('div', 'card', s);
-    h('h2', '', card, T('ui.boardTitle'));
-    this.boardList = h('div', 'board-list', card);
-    this.boardYou = h('div', 'board-you', card);
-    const sh = h('button', 'share-btn', card, T('ui.share'));
+    const { s, panel } = this.sheet('board-screen', 'ui.boardTitle', () => this.handlers.onBoardClose());
+    this.board = s;
+    const tabs = h('div', 'tabs board-tabs', panel);
+    const g = h('button', 'tab on', tabs);
+    h('span', 'tab-ic', g, '🌍');
+    h('span', 'tab-lb', g, T('board.global'));
+    const f = h('button', 'tab soon-tab', tabs);
+    h('span', 'tab-ic', f, '👥');
+    h('span', 'tab-lb', f, T('board.friends'));
+    h('b', 'soon-chip', f, T('mode.soon'));
+    f.addEventListener('click', () => this.handlers.onSoon('friends'));
+    this.podium = h('div', 'podium', panel);
+    this.boardList = h('div', 'board-list', panel);
+    const you = h('div', 'board-you', panel);
+    this.youAvatar = h('span', 'board-avatar', you, '★');
+    const yt = h('div', 'you-text', you);
+    h('div', 'you-label', yt, T('ui.you'));
+    this.youLine = h('div', 'you-line', yt, '');
+    const sh = h('button', 'share-btn', you, T('ui.share'));
     sh.addEventListener('click', () => this.handlers.onShare('board'));
-    const back = h('button', 'menu-btn', card, T('ui.back'));
-    back.addEventListener('click', () => this.handlers.onBoardClose());
   }
 
   /** entries: [{ username, profilePicture, score }] | null while loading */
   showBoard(entries, userRank, myScore) {
     this.board.classList.remove('hidden');
-    if (!entries) { this.boardList.innerHTML = `<div class="board-empty">${t('ui.loading')}</div>`; this.boardYou.textContent = ''; return; }
-    this.boardList.innerHTML = entries.length ? '' : `<div class="board-empty">${t('ui.empty')}</div>`;
-    entries.forEach((e, i) => {
-      const row = h('div', 'board-row' + (i < 3 ? ` top${i + 1}` : ''), this.boardList);
-      h('span', 'board-rank', row, i < 3 ? ['🥇', '🥈', '🥉'][i] : `${i + 1}`);
-      const av = h('span', 'board-avatar', row);
-      if (e.profilePicture) av.style.backgroundImage = `url(${e.profilePicture})`;
-      else av.textContent = (e.username || '?').slice(0, 1).toUpperCase();
+    this.title.classList.add('dim', 'deep');
+    this.podium.innerHTML = '';
+    const avatar = (parent, e) => {
+      const av = h('span', 'board-avatar', parent);
+      if (e && e.profilePicture) av.style.backgroundImage = `url(${e.profilePicture})`;
+      else av.textContent = e ? (e.username || '?').slice(0, 1).toUpperCase() : '·';
+      return av;
+    };
+    this.youLine.innerHTML = `<b>${userRank ? `#${userRank}` : '—'}</b> · ${money(myScore)}`;
+    if (!entries) { this.boardList.innerHTML = `<div class="board-empty">${t('ui.loading')}</div>`; return; }
+    if (!entries.length) { this.boardList.innerHTML = `<div class="board-empty">${t('ui.empty')}</div>`; return; }
+    for (const i of [1, 0, 2]) {
+      const e = entries[i];
+      const col = h('div', `pod pod${i + 1}` + (e ? '' : ' empty'), this.podium);
+      h('div', 'pod-medal', col, ['🥇', '🥈', '🥉'][i]);
+      avatar(col, e);
+      h('div', 'pod-name', col).textContent = e ? e.username || '—' : '—';
+      h('div', 'pod-score', col, e ? money(e.score || 0) : '');
+      h('div', 'pod-block', col, `${i + 1}`);
+    }
+    this.boardList.innerHTML = '';
+    entries.slice(3).forEach((e, k) => {
+      const row = h('div', 'board-row', this.boardList);
+      h('span', 'board-rank', row, `${k + 4}`);
+      avatar(row, e);
       h('span', 'board-name', row).textContent = e.username || '—';
       h('span', 'board-score', row, money(e.score || 0));
     });
-    this.boardYou.textContent = `${t('ui.you')}: ${userRank ? `#${userRank}` : '—'} · ${money(myScore)}`;
   }
 
   hideBoard() {
     this.board.classList.add('hidden');
+    this.title.classList.remove('deep');
+    if (this.screen === 'title') this.title.classList.remove('dim');
   }
 
   buildCutscene() {
@@ -332,15 +418,13 @@ export class UI {
   relabel() {
     for (const el of this.root.querySelectorAll('[data-i18n]')) el.innerHTML = t(el.dataset.i18n);
     this.toolBtns.forEach((b, i) => { b.querySelector('img').alt = t(`tool.${TOOLS[i]}`); });
-    const cur = LANG_NAMES.find(([c]) => c === getLang());
-    this.langBtn.textContent = `🌐 ${cur ? cur[1] : 'English'}`;
     for (const b of this.root.querySelectorAll('.lang-opt')) b.classList.toggle('selected', b.dataset.lang === getLang());
     document.documentElement.lang = getLang();
     this.root.classList.toggle('rtl', getLang() === 'ar'); // Arabic reads right to left in menus and tips
   }
 
   setGfx(level) {
-    this.gfxBtn.textContent = `${t('ui.gfx')}: ${t(`gfx.${level}`)}`;
+    for (const [lv, c] of Object.entries(this.gfxCards)) c.classList.toggle('on', lv === level);
   }
 
   /** First-time coach bubble: text + optional highlighted element; null hides it. */
@@ -365,20 +449,22 @@ export class UI {
   showScreen(name) {
     const prev = this.screen;
     this.screen = name;
-    // the menu stays up behind its own sheets (modes, settings, leaderboard)
-    this.title.classList.toggle('hidden', name !== 'title' && name !== 'modes' && name !== 'settings');
+    // the menu stays up behind its own sheets (modes, settings); pause settings sit over the game instead
+    const menu = name === 'title' || name === 'modes' || name === 'settings';
+    this.title.classList.toggle('hidden', !menu);
     this.title.classList.toggle('dim', name !== 'title');
     if (name === 'title' && prev !== 'modes' && prev !== 'settings') { this.title.classList.remove('enter'); void this.title.offsetWidth; this.title.classList.add('enter'); }
     this.modes.classList.toggle('hidden', name !== 'modes');
     if (name === 'modes') this.modeConfirm.classList.add('hidden');
+    this.settings.classList.toggle('hidden', name !== 'settings' && name !== 'psettings');
+    if (name === 'settings' || name === 'psettings') this.setTab('audio');
     if (name !== 'play' && this.momentBtn) this.momentBtn.classList.add('hidden');
     if (this.coachEl) this.coachEl.style.visibility = name === 'play' ? '' : 'hidden';
-    this.hud.classList.toggle('hidden', name !== 'play' && name !== 'pause' && name !== 'win');
-    this.pause.classList.toggle('hidden', name !== 'pause' && name !== 'settings');
-    this.pause.classList.toggle('settings-mode', name === 'settings');
+    this.hud.classList.toggle('hidden', !['play', 'pause', 'win', 'psettings'].includes(name));
+    this.pause.classList.toggle('hidden', name !== 'pause');
     this.win.classList.toggle('hidden', name !== 'win');
     this.cut.classList.toggle('hidden', name !== 'cutscene');
-    if (name === 'pause' || name === 'settings') { this.taskList.classList.add('hidden'); this.resetConfirm.classList.add('hidden'); this.langPanel.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); }
+    if (name === 'pause') { this.taskList.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); }
     if (name === 'win') this.burstConfetti();
   }
 
@@ -418,18 +504,21 @@ export class UI {
     this.progText.textContent = `${sum.pct}%`;
     this.coins.textContent = money(coins);
     this.taskRows.innerHTML = '';
-    for (const [z, name] of Object.entries(ZONES)) {
+    this.tasksSum.innerHTML = `<span>${this.info ? t('mode.harborN', this.info.house) : ''}</span><b>${sum.pct}%</b>`;
+    const ZI = { depan: '⚓', belakang: '⛵', dalam: '🛋' };
+    for (const z of Object.keys(ZONES)) {
       const d = sum.byZone[z] || { done: 0, total: 0 };
-      const row = h('div', 'task-row' + (d.done === d.total ? ' complete' : ''), this.taskRows);
-      h('div', 'task-name', row, `${d.done === d.total ? '✅' : '🔨'} ${name}`);
-      h('div', 'task-count', row, `${d.done}/${d.total}`);
-      const left = zoneTools[z] || {};
-      const tools = TOOLS.filter((t) => left[t]);
-      if (tools.length) {
-        h('div', 'task-tools', row, tools.map((t) => `<span class="obj-item" style="border-color:${TOOL_COLORS[t]}"><img src="${icon(t)}">${left[t]}</span>`).join(''));
-      }
+      const done = d.done === d.total;
+      const row = h('div', 'task-zone' + (done ? ' complete' : ''), this.taskRows);
+      const head = h('div', 'tz-head', row);
+      h('span', 'tz-ic', head, ZI[z] || '📍');
+      h('span', 'tz-name', head, t(`zone.${z}`));
+      h('span', 'tz-count', head, done ? '✓' : `${d.done}/${d.total}`);
       const bar = h('div', 'task-bar', row);
       h('div', 'task-fill', bar).style.transform = `scaleX(${d.total ? d.done / d.total : 1})`;
+      const left = zoneTools[z] || {};
+      const tools = TOOLS.filter((x) => left[x]);
+      if (tools.length) h('div', 'task-tools', row, tools.map((x) => `<span class="obj-item" style="border-color:${TOOL_COLORS[x]}"><img src="${icon(x)}">${left[x]}</span>`).join(''));
     }
   }
 

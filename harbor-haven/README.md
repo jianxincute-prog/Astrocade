@@ -226,3 +226,18 @@ same task as the render. Titles, descriptions and messages are translated (`shar
   - Card art comes from the assets `mode_harbor`, `mode_workshop`, `mode_daily` and `mode_free`. In landscape the sheet becomes two columns.
 - **Settings from the menu.** ⚙️ reuses the pause card in `settings-mode`, which shows only the sound, markers, graphics and language buttons and a Back button. The pause menu gains 🏠 Main Menu, which saves, fades and returns to the live menu.
 - New strings (`ui.settings`, `ui.home`, `mode.*`) are in all 13 languages.
+
+## Feature pages (menu redesign, stage 3)
+
+- **Settings sheet** (`UI.buildSettings`). It has four tabs and every change applies at once and is saved under `prefs` in the save data:
+  - **Audio:** separate music and sound-effect sliders (replaces the old mute toggle).
+  - **Graphics:** Low/Mid/High cards, each with a one-line description and a ✓ on the active one.
+  - **Language:** a grid of 13 languages.
+  - **Controls:** a job-markers switch, a look-speed slider (×0.5–×2.0, multiplies `player.lookSensitivity`) and a vibration switch. Every haptic goes through `haptic.*` in `game.js` and respects that switch.
+  - Opened from the main menu the screen is `settings` (over the live menu). Opened from pause it is `psettings`, which sits over the frozen game, and Back returns to pause.
+- **Leaderboard sheet:** Global and Friends tabs; Friends is marked COMING SOON and shows a toast when tapped. Below the tabs:
+  - a podium (1st in the centre, with gold, silver and bronze blocks)
+  - ranks 4–10 in a scrolling list
+  - the player's own card pinned at the bottom with rank, money and Share
+- **Pause menu** cut from 9 buttons to 4: Resume, Tasks, Settings, Main Menu. Restart now lives on the mode sheet as "↺ New game".
+- **Tasks page:** a harbor-number and total-% header, then one card per zone. Each card has an icon, a done/total count (✓ when finished), a progress bar and the remaining jobs per tool.
