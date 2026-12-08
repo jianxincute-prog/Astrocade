@@ -1,0 +1,159 @@
+# Harbor Haven (redesign in progress)
+
+A cozy, first-person seaside restoration game in progress: gently bring a weathered pier and its boats back to life. Design goals: unhurried play, warm coastal atmosphere, gradual visual renewal, and no timers or failure state.
+
+**Preservation contract:** retain the existing first-person controls, tool interactions, work animations, touch/keyboard support, progress/save loop, and editor where practical. The current scene, task set, house-specific completion/sale loop, and models are still the original house-renovation implementation; later redesign steps must replace those rather than imply they are already nautical. The project uses Three.js r149 via CDN → global `THREE`.
+
+Current implementation: walk around the legacy house-shaped prototype, aim at broken or dirty objects, choose a tool and hold the action button. Trash and pried-off parts are sorted into cash. Reach 100% to finish the property. No timers, no losing; progress autosaves.
+
+## Redesign steps 3+4 — location and restoration jobs
+The play-space plan maps the main (+z) yard to the **Main Pier**, the rear (-z) yard to the **Outer Pier**, and the old central footprint to the **Boat Cabin** work area. The current task categories now read as nautical restoration jobs: railings, mooring posts, portholes, cabin hatch, buoy/fittings, deck boards, canopy, boat fittings, hull panels, sea grass, salt/algae stains, and harbor litter. Existing tool interactions and work animations still drive those jobs.
+
+This is a staged conversion: only the zone/task vocabulary and work-area mapping are updated in steps 3+4. The rendered geometry and task placement are still the legacy house scaffold; dock/boat models and a genuinely nautical scene are not yet implemented and are planned for steps 5+6.
+
+## Tools & jobs
+| Tool | Job |
+|---|---|
+| Tangan (hand) | pick up trash & dry-leaf piles (cash), take a replacement part from a supply crate |
+| Mesin Rumput | mow tall grass patches |
+| Spons | scrub stains |
+| Kerok | scrape peeling wall skins (step 1) |
+| Rol Cat | paint scraped walls with the chosen palette colour (step 2); repaint any time |
+| Linggis | pry off broken fence / post / window / door / decor / floor / ceiling / furniture (cash) |
+| Palu | install the carried replacement into an empty slot (ghost outline) |
+
+Supply crates (outside front, backyard, and inside the living room) hand out part types; a carried
+part stays in hand until another crate is used.
+
+## Supply crates & staging
+- A crate shrinks away once no task in the current house still needs its part (`world.updateCrates`), and a carried
+  part that is no longer needed is dropped. Crates already unneeded when a house starts are hidden.
+- Indoor layout: TV on the wall between the inner doors, sofa facing it, armchair aside; dining table and pendant
+  in the kitchen; bed with bedside tables. When the whole interior is restored, staging appears (`world.setStaged`):
+  rug, plants, floor lamp, wall art, pendant and bedside lamps.
+
+## Floors, ceilings & placement
+- Floor sections tile edge to edge at one height (`FLOOR_Y` 0.03) with world-space UVs, so planks run on across
+  sections; broken boards are a darker texture with a flush gap and a loose plank. Furniture, indoor crates and
+  staging stand on the boards; porch planters stand on the deck.
+- Broken ceiling panels hang from one edge (hinged), sagging into the room without poking through walls; the hole
+  is attached to the panel.
+
+## Before / after cutscene
+`src/cutscene.js`: on 100% a run-down copy of the same house (same variant and seed, all tasks at stage 0) is built
+into a second scene. Three camera glides (front yard, living room, backyard) render both scenes with a scissor
+wipe (left = before, right = after, `beforeShare`), letterboxed with BEFORE/AFTER labels and a skip button; then
+the sale card. The temporary scene is disposed afterwards.
+
+## Grounding & ceilings
+- Install animation per part (`INSTALL_MODE`): windows/doors/posts are pushed in; furniture, decor and fence panels
+  grow up from the floor (pivot at the foot); floor and ceiling boards spread across the room. Nothing hangs in the
+  air mid-install.
+- Broken pieces lean from their base (`leanBox`), the toppled TV lies on its cabinet, the wardrobe door rests against
+  the frame; fence boards sit on a bottom rail (broken ones lean out from their foot). TV has a stand, armchair legs.
+- The roof underside is lifted above the ceiling inside the rooms (it used to sit 23 cm below it and read as a dark
+  ceiling). New ceilings: white gypsum with two downlights and wall cornices; broken: water-stained, sagging on a
+  hinge with a hole, joists and a dangling bulb.
+
+## Pick-up & performance (latest)
+- Hand pick-up is a single tap (taps shorter than a frame are latched by `Input.endFrame`). The trash lifts, then
+  flies into the hand (`world.collectTo`, below-right of the view) while the viewmodel reaches toward the crosshair
+  and swaps to a gripping glove (`vm_hand_grip`) before pulling back (`ui.grab`, CSS `grab`).
+- Performance: wall cores are rendered merged but raycast as separate pieces (tight bounding spheres); the aim ray
+  is only re-cast when the view moved, the targets changed or the player is working; shadow map re-renders at most
+  4×/s; menus/cards render at half rate; foliage and ground use Lambert shading; tall-grass patches use 90 wider
+  clumps; all trash contact shadows are one InstancedMesh; crates are box + label only.
+
+## House finishing
+Outer walls run half a thickness past the corner lines (no corner slits); white corner boards, a charcoal plinth
+along the outer walls (between doorways) and walnut door thresholds tidy the seams.
+
+## Restart
+Pause → ↺ Restart opens a confirm panel (warning + Restart / Back). Confirming restarts in place (`restartGame`):
+coins, palette, markers and tips reset, house 1 is rebuilt and the fresh state overwrites the save. It never
+reloads the page (a sandboxed frame may refuse) and never waits on the network.
+
+## Languages
+`src/i18n.js`: 12 languages (en, id, es, pt, fr, de, it, ru, ja, ko, zh, tr) auto-detected from
+`navigator.languages` (English fallback). `t(key, x)` for every UI string, crate label and the yard sign;
+`money()` formats with the player's locale.
+
+## Endless properties & leaderboard
+- Selling a house (100%) pays a sale price into lifetime earnings and offers "Next house": the screen fades and
+  a new property is built (`houseVariant(n)` + `buildTaskSpecs(seed, n)`): its own roof/wall colours, time of
+  day, neighbourhood trees, and a different random set of broken parts, peeling walls, weeds, stains and trash
+  (slightly more work as n grows). House 1 is the original hand-made layout. Undamaged slots render as new.
+- Save v2 stores `house`; a save on a sold house continues with the next one. v1 saves load as house 1.
+- Global leaderboard (`persistent_storage_config.leaderboard`, descending): score = lifetime earnings,
+  submitted on every 25% milestone and each sale; 🏆 on the title screen and in the pause menu.
+
+## Controls
+Touch: left half = floating joystick, right half = drag to look, big orange button = hold to work,
+toolbar at the bottom, the target chip under the crosshair shows the needed tool (tap it to switch).
+🔍 shows a beacon over the nearest unfinished job. Desktop: WASD, mouse (pointer lock or drag),
+hold click / Space / E to work, keys 1–7 for tools.
+
+## Code
+- `game.js` — entry; boots renderer, play loop (movement, aiming raycast, work feedback, saving, win) or the editor.
+- `src/logic/tasks.js` — pure task state machine (steps, tools, rewards, summary, save/restore).
+- `src/logic/layout.js` — pure layout data: house walls/openings, fence panels, every task spec, crates, colliders.
+- `src/logic/collide.js` — circle-vs-box collision.
+- `src/world/materials.js` — textures (generated assets + canvas), shared materials.
+- `src/world/models.js` — procedural broken/new models for every part type, crates; 2D-asset props: trash/leaf sprites (`trash_*`) with blob shadows, star billboards (3–4 crossed quads) for grass clumps (`grass_a/b`, 120 per patch), trees (`tree_a/b/c`) and shrubs (`bush_a`); tree lines and shrub rows hug the fences. Mowed grass: cut clumps vanish and a masked striped-turf decal (`T.mowed`) appears along the mower's path (whole patch when done).
+- `src/world/world.js` — scene, lighting, house shell with paintable wall skins, task visuals, raycast targets.
+- First-person held-tool art is DOM images `vm_<tool>` (bottom-right; mower bottom-centre) with CSS bob/work animations.
+- `src/audio.js` — WebAudio: two music tracks (`music`, `music_b`) alternate with 3 s crossfades, silence trimmed,
+  scheduled ahead by a 0.5 s watchdog that also resumes the context after interruptions (any tap / returning to the
+  app); falls back to a looping <audio> element if decoding fails. SFX: scrape, scrub, paint, hammer, four crowbar pry variants (`sfx_pry_a..d`: creak/crack, nail squeak +
+  snap, clunk, groan + crunch; picked at random, never twice in a row, slight pitch variation) with falling
+  `sfx_debris` when a piece comes off, glass,
+  mower loop, cash, pickup, leaves, box, sparkle, fanfare, whoosh, click. Area tools play seamless loops
+  (`loop_scrape`, `loop_scrub`, `loop_roller`, `Audio.loop`) while they bite, with a one-shot accent on first touch;
+  music dips 30% while a loop runs. Footsteps (grass / wood) on each head-bob step; yard ambience (`amb_yard`)
+  fades low indoors. `status()` for diagnostics.
+- `src/ui.js`, `src/input.js`, `src/fx.js` — DOM HUD/menus, input, WebAudio, particles.
+- `src/editor.js` — edit mode: orbit overview, drag supply crates (saved to `gameConfig.crates`).
+- `tests/logic.test.mjs` — `node tests/logic.test.mjs`.
+
+## Config (`game_config.json`)
+`player.moveSpeed`, `player.lookSensitivity`, `work.speed`, `audio.music`, `audio.sfx`,
+`paintColors[6]`, `crates` (`{ key: [x, z] }` overrides).
+
+## Clear objectives
+- `src/world/markers.js`: a pin with the needed tool's icon floats over every unfinished job (one `THREE.Points`
+  batch per tool, colour-coded, refreshed every 0.4 s, shown within 24 m and hidden within ~2 m where the target chip takes over).
+  Toggle in the pause menu (📍 Penanda).
+- HUD strip under the progress bar: remaining jobs per tool in the zone the player stands in (`remainingByTool`,
+  `zoneAt`); tap it to beacon the nearest job. The pause task list shows the same per zone.
+
+## Clear finished state
+- Finished parts and mowed patches stay aimable: the chip turns green ("✓ Jendela terpasang", "✓ Rumput sudah rapi"),
+  so the ray never shows a job hidden behind something already done. A finished wall reads "✓ Dinding sudah rapi";
+  only a roller with a different colour offers "🎨 Cat ulang?".
+
+## Performance notes
+- Adaptive resolution: pixel ratio drops (to 0.6) when frames average slower than ~42 fps, recovers above ~57 fps.
+- Only parts/trash re-render the shadow map; tall grass, shrubs and far trees don't cast shadows.
+- Static scenery (roads, path, fences, trees, roof, neighbour houses, intact floors/ceilings) is baked into
+  one mesh per material by `mergeStatic`; wall cores are merged into the ray-blocker mesh.
+- Every part model (broken + new) and crate is compacted with `compactGroup` (one mesh per material).
+- Shadow map renders only when something changed (`world.shadowDirty`, throttled to ~8/s), 1024² PCF.
+- One interior point light (no lamp lights), no physical materials, pixel ratio ≤ 1.25, particles idle-skip,
+  HUD DOM writes only when values change.
+
+## Hands-on work (where you aim, step by step)
+- Step modes in `src/logic/tasks.js`: `time` (hand pickup), `area` (mower, scraper, roller, sponge),
+  `strike` (crowbar, hammer: `STRIKES` blows per part).
+- Area work only happens under the crosshair: `src/logic/coverage.js` keeps a wear grid per surface
+  (openings excluded) and the step completes at a coverage threshold (`areaDone`: walls 60% for scraping and painting, stains 70%, grass 75%), then tidies the rest. Scraper and roller radius 0.95 m, sponge 0.5 m, mower 1.2 m.
+  Walls/stains use a low-res greyscale mask canvas (`src/world/surfaces.js`) as an alphaMap read through
+  its own UV scale (`useMask`, onBeforeCompile), so the sharp peel texture is scraped away in a band along
+  the sweep and paint builds up stroke by stroke. Grass clumps are cut individually around the aim point.
+- Every part slot has an invisible hit box (the ghost's size), so aiming into gaps between broken pieces still targets the part.
+- Crowbar: each blow knocks one chunk of the broken model off (models are split into `strikes` compacted
+  chunks that fly away). Hammer: each blow knocks the new part a step further into its slot (windows/doors pushed in from outside along the wall normal, posts slid in from the yard, fences/floors/furniture lowered, ceilings pushed up).
+- Touch: drag the held action button to sweep the aim while working.
+- Easy mode by default: pressing work with the wrong tool just swaps to the right one (blue chip, no error);
+  hammering without the replacement part shows a beacon over the nearest crate that has it. Hand pickup 0.2 s,
+  2–3 blows per part, a blow every 0.4 s, reach 5 m.
+- The target chip shows step dots + a progress bar; toasts give the next step and 25/50/75% milestones.

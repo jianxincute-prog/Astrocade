@@ -1,0 +1,726 @@
+/**
+ * Harbor Haven — a cozy first-person dock and boat restoration toy (redesign in progress).
+ *
+ * Design direction: restore a weathered seaside pier and its little boats at an unhurried pace.
+ * Preserve the existing first-person controls, tool interactions, work animations, progress,
+ * and no-timer/no-fail comfort loop while the scene, jobs, models, and presentation are converted.
+ *
+ * Modules: src/logic (pure rules + layout, unit-tested), src/world (Three.js scene and models),
+ * src/input.js, src/ui.js, src/audio.js, src/fx.js, src/editor.js.
+ */
+import { TOOLS, ZONES, makeTask, workOn, neededTool, summarize, serialize, restore, isDone, stepsOf, check, strike, cover, remainingByTool } from './src/logic/tasks.js';
+import { buildTaskSpecs, buildColliders, LOT, PLAYER_START, zoneAt, houseVariant } from './src/logic/layout.js';
+import { Markers } from './src/world/markers.js';
+import { resolveCircle, clampToRect } from './src/logic/collide.js';
+import { World } from './src/world/world.js';
+import { UI } from './src/ui.js';
+import { Input } from './src/input.js';
+import { Particles, floatText } from './src/fx.js';
+import * as Audio from './src/audio.js';
+import { runEditor } from './src/editor.js';
+import { Cutscene } from './src/cutscene.js';
+import { t as tr, setLang, detectLang, money } from './src/i18n.js';
+
+const EYE = 1.62;
+const REACH = 5;
+const partName = (p) => tr(`part.${p}`);
+const toolName = (x) => tr(`tool.${x}`);
+const zoneName = (z) => tr(`zone.${z}`);
+// brush radius is in the world module; rate = wear per second at the brush centre
+const BRUSH_RATE = { mower: 4.2, scraper: 6, roller: 6, sponge: 4.5 };
+const PRY_SOUNDS = ['sfx_pry_a', 'sfx_pry_b', 'sfx_pry_c', 'sfx_pry_d'];
+const SWING = 0.4; // seconds between crowbar / hammer blows while held
+const PARTICLE_COLOR = { mower: 0x6fae45, scraper: 0xe8e2d4, sponge: 0xd9f3ff, crowbar: 0x8a6a48, hammer: 0xc9a27a, hand: 0xdddddd };
+
+let booted = false;
+
+function run(mode) {
+  if (booted) return; // the scene is persistent; config changes apply live
+  booted = true;
+  setLang(detectLang());
+  const cfg = window.gameConfig || {};
+  cfg.player ||= { moveSpeed: 3.6, lookSensitivity: 1 };
+  cfg.work ||= { speed: 1 };
+  cfg.audio ||= { music: 0.5, sfx: 0.8 };
+  cfg.paintColors ||= ['#f4efe6', '#9cc3d5', '#d08a68', '#7f9c76', '#4a505c', '#e6c574'];
+  cfg.crates ||= {};
+
+  const root = document.createElement('div');
+  root.id = 'app';
+  document.body.appendChild(root);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const MAX_PR = Math.min(window.devicePixelRatio || 1, 1.25);
+  const MIN_PR = 0.6;
+  let pixelRatio = MAX_PR;
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  // the scene is mostly static: re-render the shadow map only after something changed
+  renderer.shadowMap.autoUpdate = false;
+  root.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(80, window.innerWidth / window.innerHeight, 0.05, 320);
+  camera.rotation.order = 'YXZ';
+  window.addEventListener('resize', () => {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  });
+
+  // The current property. Selling it swaps in the next one: a fresh scene with its own look and damage.
+  let H = null;
+  function buildHouse(n) {
+    if (H) {
+      H.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      renderer.renderLists.dispose();
+    }
+    const variant = houseVariant(n);
+    const scene = new THREE.Scene();
+    const world = new World(scene, variant);
+    const tasks = buildTaskSpecs(variant.seed, n).map(makeTask);
+    world.addTasks(tasks);
+    world.placeCrates(cfg.crates);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 30, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd25a, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }));
+    beacon.visible = false;
+    scene.add(beacon);
+    H = {
+      n, scene, world, tasks, beacon,
+      byId: new Map(tasks.map((t) => [t.id, t])),
+      fx: new Particles(scene),
+      markers: new Markers(scene),
+      colliders: [...buildColliders(), world.shedBox, ...world.treeBoxes],
+      crateBoxes: world.crateBoxes(),
+    };
+    return H;
+  }
+  buildHouse(1);
+  THREE.DefaultLoadingManager.onProgress = () => { H.world.shadowDirty = true; };
+
+  const frameHooks = [];
+  let last = performance.now();
+  let frameN = 0;
+  let state = null;
+  let cut = null;
+  let cutDone = null;
+  let ui = null;
+  let shadowT = 0;
+  // adaptive resolution: drop render resolution when frames run slow, recover when there is headroom
+  let perfT = 0;
+  let perfN = 0;
+  function adaptResolution(raw) {
+    if (raw > 0.25) return; // tab switch / hitch: ignore
+    perfT += raw;
+    perfN++;
+    if (perfT < 1.5) return;
+    const avg = perfT / perfN;
+    perfT = perfN = 0;
+    let next = pixelRatio;
+    if (avg > 1 / 42) next = Math.max(MIN_PR, pixelRatio - 0.15);
+    else if (avg < 1 / 57) next = Math.min(MAX_PR, pixelRatio + 0.1);
+    if (Math.abs(next - pixelRatio) > 0.01) {
+      pixelRatio = next;
+      renderer.setPixelRatio(pixelRatio);
+    }
+  }
+
+  function loop(now) {
+    const raw = (now - last) / 1000;
+    const dt = Math.min(0.11, raw);
+    last = now;
+    adaptResolution(raw);
+    for (const f of frameHooks) f(dt);
+    if (cut) {
+      // before/after: both houses render, split by the wipe
+      const shot = cut.shot;
+      if (cut.update(dt)) {
+        if (cut.shot !== shot) Audio.play('sfx_whoosh', { vol: 0.7 });
+        ui.setCutSplit(cut.split);
+        cut.render(renderer);
+      } else endCutscene();
+      requestAnimationFrame(loop);
+      return;
+    }
+    H.world.update(dt);
+    H.fx.update(dt);
+    shadowT -= dt;
+    if (H.world.shadowDirty && shadowT <= 0) {
+      renderer.shadowMap.needsUpdate = true;
+      H.world.shadowDirty = false;
+      shadowT = 0.25; // at most 4 shadow re-renders a second while things move
+    }
+    // menus and cards sit over a still scene: draw it at half rate
+    const still = state && (state.screen === 'pause' || state.screen === 'win');
+    frameN++;
+    if (!still || frameN % 2 === 0) renderer.render(H.scene, camera);
+    requestAnimationFrame(loop);
+  }
+
+  if (mode === 'edit') {
+    lib.showGameParameters({
+      name: 'Harbor Haven',
+      params: {
+        'Kecepatan Jalan': { key: 'player.moveSpeed', type: 'slider', min: 1.5, max: 7, step: 0.1 },
+        'Sensitivitas Lihat': { key: 'player.lookSensitivity', type: 'slider', min: 0.3, max: 2.5, step: 0.1 },
+        'Kecepatan Kerja': { key: 'work.speed', type: 'slider', min: 0.5, max: 4, step: 0.1 },
+        'Volume Musik': { key: 'audio.music', type: 'slider', min: 0, max: 1, step: 0.05 },
+        'Volume Efek': { key: 'audio.sfx', type: 'slider', min: 0, max: 1, step: 0.05 },
+        'Warna Cat 1': { key: 'paintColors.0', type: 'color' },
+        'Warna Cat 2': { key: 'paintColors.1', type: 'color' },
+        'Warna Cat 3': { key: 'paintColors.2', type: 'color' },
+        'Warna Cat 4': { key: 'paintColors.3', type: 'color' },
+        'Warna Cat 5': { key: 'paintColors.4', type: 'color' },
+        'Warna Cat 6': { key: 'paintColors.5', type: 'color' },
+      },
+    });
+    runEditor({ camera, renderer, world: H.world, root, config: cfg, onFrame: (f) => frameHooks.push(f) });
+    requestAnimationFrame(loop);
+    return;
+  }
+
+  // ---------------- play mode ----------------
+  state = {
+    screen: 'title', tool: 0, color: 0, coins: 0, carrying: null, won: false,
+    pos: { x: PLAYER_START.x, z: PLAYER_START.z }, yaw: PLAYER_START.yaw, pitch: -0.08,
+    house: 1, markersOn: true, bob: 0, target: null, targetCrate: null, wasAction: false, sfxT: 0, fxT: 0, zonesDone: new Set(), milestone: 0, swingT: 0, tips: {},
+  };
+
+  ui = new UI(root, {
+    onTool: (i) => selectTool(i),
+    onAction: (on) => { input.actionButton = on; if (on) input.tapLatch = true; },
+    onActionDrag: (dx, dy) => { input.look.x += dx; input.look.y += dy; },
+    onChip: () => {
+      const t = state.target;
+      if (!t) return;
+      const need = neededTool(t, { color: paintColor() });
+      if (need) selectTool(TOOLS.indexOf(need));
+    },
+    onMenu: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('pause'); },
+    onFind: () => findNearest(),
+    onPlay: () => {
+      Audio.initAudio(cfg.audio);
+      Audio.resume();
+      Audio.startMusic();
+      setScreen('play');
+      if (!state.tips.markers) {
+        state.tips.markers = true;
+        setTimeout(() => ui.showToast(tr('tip.markers')), 600);
+      }
+    },
+    onResume: () => { Audio.play('sfx_click', { vol: 0.5 }); setScreen('play'); },
+    onSound: () => {
+      Audio.setVolumes({ muted: !Audio.isMuted() });
+      ui.soundBtn.textContent = Audio.isMuted() ? tr('ui.soundOff') : tr('ui.sound');
+    },
+    onReset: () => restartGame(),
+    onWinClose: () => nextHouse(),
+    onBoard: () => openBoard(),
+    onBoardClose: () => ui.hideBoard(),
+    onSkipCut: () => cut && cut.skip(),
+    onMarkers: () => {
+      state.markersOn = !state.markersOn;
+      H.markers.enabled = state.markersOn;
+      ui.markerBtn.textContent = state.markersOn ? tr('ui.markersOn') : tr('ui.markersOff');
+      markerT = 0;
+    },
+  });
+  const input = new Input(ui.touch, ui.joyBase, ui.joyKnob);
+  input.onKeyTool = (i) => selectTool(i);
+
+  const paintColor = () => cfg.paintColors[state.color] || '#f4efe6';
+  ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
+
+  function selectTool(i) {
+    if (i < 0) return;
+    if (i !== state.tool) Audio.play('sfx_click', { vol: 0.35 });
+    state.tool = i;
+    ui.setTool(i, TOOLS[i]);
+    lib.haptics.play('tick');
+  }
+  selectTool(0);
+
+  function setScreen(name) {
+    state.screen = name;
+    ui.showScreen(name);
+    input.enabled = name === 'play';
+    if (name !== 'play') { input.reset(); Audio.stopLoops(); lib.haptics.stop(); ui.setWorking(false); }
+  }
+
+  // beacon to guide the player to the nearest unfinished task
+  let beaconT = 0;
+  function showCrate(part) {
+    let best = null;
+    let bd = Infinity;
+    for (const [key, g] of Object.entries(H.world.crates)) {
+      if (key.split('_')[1] !== part) continue;
+      const d = Math.hypot(g.position.x - state.pos.x, g.position.z - state.pos.z);
+      if (d < bd) { bd = d; best = g.position; }
+    }
+    if (!best) return;
+    H.beacon.position.set(best.x, 15, best.z);
+    H.beacon.visible = true;
+    beaconT = 8;
+  }
+
+  function findNearest() {
+    let best = null;
+    let bd = Infinity;
+    for (const t of H.tasks) {
+      if (isDone(t)) continue;
+      const p = H.world.taskAnchor(t);
+      const d = Math.hypot(p.x - state.pos.x, p.z - state.pos.z);
+      if (d < bd) { bd = d; best = p; }
+    }
+    if (!best) return;
+    H.beacon.position.set(best.x, 15, best.z);
+    H.beacon.visible = true;
+    beaconT = 8;
+    lib.haptics.play('tap');
+  }
+
+  let summary = summarize(H.tasks);
+  let initialHud = true;
+  let lastSubmitted = 0;
+  let markerT = 0;
+  const refreshHud = () => {
+    summary = summarize(H.tasks);
+    const zoneTools = {};
+    for (const z of Object.keys(ZONES)) zoneTools[z] = remainingByTool(H.tasks, z);
+    ui.setProgress(summary, state.coins, zoneTools);
+    markerT = 0;
+    // supply crates leave once nothing in this house needs their part; staging appears with a finished interior
+    if (H.world.updateCrates(H.tasks, initialHud)) {
+      H.crateBoxes = H.world.crateBoxes();
+      if (state && state.carrying && !H.tasks.some((t) => t.part === state.carrying && t.stage < 2)) {
+        state.carrying = null;
+        ui.setCarry(null);
+      }
+    }
+    const inside = summary.byZone.dalam;
+    H.world.setStaged(!!inside && inside.done === inside.total, initialHud);
+    initialHud = false;
+    const ceil = H.tasks.filter((t) => t.part === 'ceiling');
+    H.world.setInteriorLight(ceil.filter(isDone).length / ceil.length);
+  };
+
+  let saveT = null;
+  function save() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => {
+      lib.saveUserGameState({ v: 2, house: state.house, tasks: serialize(H.tasks), coins: state.coins, won: state.won, colorIdx: state.color }).catch(() => {});
+    }, 1200);
+  }
+
+  function checkZones() {
+    for (const z of Object.keys(ZONES)) {
+      const d = summary.byZone[z];
+      if (d && d.done === d.total && !state.zonesDone.has(z)) {
+        state.zonesDone.add(z);
+        ui.showToast(tr('toast.zone', zoneName(z)));
+      }
+    }
+    const m = Math.floor(summary.pct / 25) * 25;
+    if (m > state.milestone && summary.pct < 100) {
+      state.milestone = m;
+      ui.showToast(tr('toast.milestone', m));
+      submitScore();
+      Audio.play('sfx_sparkle', { vol: 0.8, rate: 1.2 });
+    }
+    if (summary.pct === 100 && !state.won) {
+      state.won = true;
+      H.world.setSold(true);
+      // sold: the proceeds join the player's lifetime earnings (the leaderboard score)
+      const sale = 300 + H.tasks.length * 12 + state.house * 40;
+      state.coins += sale;
+      refreshHud();
+      ui.winValue.innerHTML = `${tr('win.sale')}: <b>${money(sale)}</b><br>${tr('win.total')}: <b>${money(state.coins)}</b>`;
+      save();
+      submitScore();
+      // before / after showcase, then the sale card
+      Audio.play('sfx_sparkle', { vol: 0.8 });
+      startCutscene(() => {
+        Audio.play('sfx_fanfare');
+        Audio.play('sfx_cash', { vol: 0.8 });
+        lib.haptics.play('success');
+        setScreen('win');
+      });
+    }
+  }
+
+  function addCoins(n) {
+    if (!n) return;
+    state.coins += n;
+    floatText(ui.floatLayer, `+$${n}`);
+    Audio.play('sfx_cash', { vol: 0.7 });
+    ui.coins.classList.remove('bump');
+    void ui.coins.offsetWidth;
+    ui.coins.classList.add('bump');
+  }
+
+  // load saved progress
+  lib.getUserGameState().then((r) => {
+    const s = r && r.state;
+    if (!s || (s.v !== 1 && s.v !== 2)) return;
+    state.coins = s.coins || 0;
+    lastSubmitted = state.coins;
+    if (s.colorIdx != null) state.color = s.colorIdx;
+    ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
+    const house = s.v === 2 ? s.house || 1 : 1;
+    if (s.won) {
+      // the last property was already sold: carry on with the next one
+      enterHouse(house + 1);
+      save();
+      return;
+    }
+    if (house !== state.house) enterHouse(house);
+    restore(H.tasks, s.tasks);
+    for (const t of H.tasks) H.world.refresh(t, true);
+    initialHud = true;
+    refreshHud();
+    for (const [z] of Object.entries(ZONES)) if (summary.byZone[z]?.done === summary.byZone[z]?.total) state.zonesDone.add(z);
+    state.milestone = Math.floor(summary.pct / 25) * 25;
+  }).catch(() => {});
+
+  /** Switch to property n and put the player at its gate. */
+  function enterHouse(n) {
+    state.house = n;
+    buildHouse(n);
+    H.markers.enabled = state.markersOn;
+    state.won = false;
+    state.zonesDone = new Set();
+    state.milestone = 0;
+    state.carrying = null;
+    state.target = null;
+    state.pos = { x: PLAYER_START.x, z: PLAYER_START.z };
+    state.yaw = PLAYER_START.yaw;
+    state.pitch = -0.08;
+    ui.setCarry(null);
+    initialHud = true;
+    refreshHud();
+  }
+
+  /**
+   * Start over right here, without reloading the page (a sandboxed frame may refuse to reload) and without waiting
+   * on the network: wipe progress, rebuild the first house, and save the fresh state over the old one.
+   */
+  function restartGame() {
+    ui.fade(true);
+    setTimeout(() => {
+      state.coins = 0;
+      state.color = 0;
+      state.markersOn = true;
+      state.tips = {};
+      ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
+      ui.markerBtn.textContent = tr('ui.markersOn');
+      enterHouse(1);
+      selectTool(0);
+      setScreen('play');
+      save(); // overwrites the old save with the fresh start
+      setTimeout(() => ui.fade(false), 120);
+    }, 450);
+  }
+
+  // after a sale the screen fades and the next property is waiting at the gate
+  function nextHouse() {
+    ui.fade(true);
+    setTimeout(() => {
+      enterHouse(state.house + 1);
+      setScreen('play');
+      save();
+      setTimeout(() => ui.fade(false), 120);
+    }, 650);
+  }
+
+  /** Build the run-down version of the current house beside the restored one and play the wipe. */
+  function startCutscene(done) {
+    const variant = houseVariant(state.house);
+    const scene = new THREE.Scene();
+    const world = new World(scene, variant);
+    world.addTasks(buildTaskSpecs(variant.seed, state.house).map(makeTask));
+    H.world.update(1); // settle any running pop / fly-off animations in the finished house
+    cut = new Cutscene(camera, scene, H.scene);
+    cutDone = () => {
+      scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      renderer.renderLists.dispose();
+      done();
+    };
+    renderer.shadowMap.autoUpdate = true; // two scenes, two suns: keep both shadow maps live while it plays
+    setScreen('cutscene');
+    Audio.play('sfx_whoosh', { vol: 0.7 });
+  }
+
+  function endCutscene() {
+    cut = null;
+    renderer.shadowMap.autoUpdate = false;
+    H.world.shadowDirty = true;
+    const d = cutDone;
+    cutDone = null;
+    if (d) d();
+  }
+
+  // global leaderboard: score = lifetime earnings
+  async function submitScore() {
+    const score = Math.floor(state.coins);
+    if (score <= lastSubmitted) return;
+    lastSubmitted = score;
+    try { await lib.addPlayerScoreToLeaderboard(score, 10); } catch (e) { /* not saved / offline */ }
+  }
+  async function openBoard() {
+    ui.showBoard(null);
+    try {
+      await submitScore();
+      const r = await lib.getTopNEntriesFromLeaderboard(10);
+      ui.showBoard((r && r.entries) || [], r && r.userRank, state.coins);
+    } catch (e) {
+      ui.showBoard([], null, state.coins);
+    }
+  }
+
+  let lastAimKey = '';
+  let lastHit = null;
+  let lastAimHouse = null;
+  const ray = new THREE.Raycaster();
+  ray.far = REACH;
+  const center = new THREE.Vector2(0, 0);
+
+  frameHooks.push((dt) => {
+    if (H.beacon.visible) {
+      beaconT -= dt;
+      H.beacon.material.opacity = 0.25 + Math.sin(performance.now() / 200) * 0.12;
+      if (beaconT <= 0) H.beacon.visible = false;
+    }
+    if (state.screen !== 'play' && state.screen !== 'title') return;
+    if (state.screen === 'title') {
+      // slow cinematic drift behind the title screen
+      const k = performance.now() / 9000;
+      camera.position.set(Math.sin(k) * 9, 2.4, 15 + Math.cos(k) * 2);
+      camera.lookAt(0, 1.8, 0);
+      return;
+    }
+    // look
+    const sens = 0.0045 * (cfg.player.lookSensitivity || 1);
+    const l = input.consumeLook();
+    state.yaw -= l.x * sens;
+    state.pitch = Math.max(-1.35, Math.min(1.35, state.pitch - l.y * sens));
+    // move
+    const mv = input.moveVector();
+    const speed = cfg.player.moveSpeed || 3.6;
+    const sy = Math.sin(state.yaw);
+    const cy = Math.cos(state.yaw);
+    state.pos.x += (-sy * mv.y + cy * mv.x) * speed * dt;
+    state.pos.z += (-cy * mv.y - sy * mv.x) * speed * dt;
+    resolveCircle(state.pos, 0.3, H.colliders);
+    resolveCircle(state.pos, 0.3, H.crateBoxes);
+    clampToRect(state.pos, LOT, 0.45);
+    const moving = Math.hypot(mv.x, mv.y) > 0.1;
+    if (moving) {
+      const before = Math.sin(state.bob);
+      state.bob += dt * 9 * Math.hypot(mv.x, mv.y);
+      // a footstep at each low point of the head bob: grass outside, boards indoors
+      if (before > 0 !== Math.sin(state.bob) > 0) {
+        const inside = zoneAt(state.pos.x, state.pos.z) === 'dalam';
+        Audio.play(inside ? 'sfx_step_wood' : 'sfx_step_grass', { vol: inside ? 0.35 : 0.45, minGap: 0.18 });
+      }
+    }
+    Audio.ambience(zoneAt(state.pos.x, state.pos.z) === 'dalam' ? 0.3 : 1);
+    ui.setWalking(moving);
+    camera.position.set(state.pos.x, EYE + Math.sin(state.bob) * 0.035, state.pos.z);
+    camera.rotation.set(state.pitch, state.yaw, 0);
+    camera.updateMatrixWorld();
+
+    // job markers & the "what's left here" strip
+    markerT -= dt;
+    H.markers.animate(performance.now() / 1000);
+    if (markerT <= 0) {
+      markerT = 0.4;
+      H.markers.update(H.tasks, H.world, state.pos, state.target && state.target.id);
+      const zone = zoneAt(state.pos.x, state.pos.z);
+      ui.setObjectives(zoneName(zone), remainingByTool(H.tasks, zone));
+    }
+
+    // picked-up items fly to just below and right of the view, where the hand is
+    H.world.collectTo.set(0.35, -0.55, -0.6).applyQuaternion(camera.quaternion).add(camera.position);
+
+    // aim: only re-cast when the view moved, something changed, or the player is working
+    const aimKey = `${state.pos.x.toFixed(3)},${state.pos.z.toFixed(3)},${state.yaw.toFixed(4)},${state.pitch.toFixed(4)},${state.bob.toFixed(2)}`;
+    if (aimKey !== lastAimKey || input.action || H.world.targetsDirty || H !== lastAimHouse) {
+      ray.setFromCamera(center, camera);
+      lastHit = ray.intersectObjects(H.world.getTargets(H.tasks), false)[0];
+      lastAimKey = aimKey;
+      lastAimHouse = H;
+    }
+    const hit = lastHit;
+    const t = hit && hit.object.userData.taskId ? H.byId.get(hit.object.userData.taskId) : null;
+    const crateKey = hit && !t ? hit.object.userData.crate : null;
+    state.target = t;
+    const tool = TOOLS[state.tool];
+    const action = input.action;
+    const pressed = action && !state.wasAction;
+    state.wasAction = action;
+    let working = false;
+
+    if (crateKey) {
+      const part = crateKey.split('_')[1];
+      ui.setTarget({ label: `📦 ${partName(part)}`, tool: null, state: 'crate' });
+      if (pressed) {
+        state.carrying = part;
+        ui.setCarry(partName(part));
+        selectTool(TOOLS.indexOf('hammer'));
+        Audio.play('sfx_box', { vol: 0.9 });
+        lib.haptics.play('tap');
+        floatText(ui.floatLayer, `📦 ${partName(part)}`, 'part');
+      }
+    } else if (t) {
+      const ctx = { carrying: state.carrying, color: paintColor(), speed: cfg.work.speed || 1 };
+      const need = neededTool(t, ctx);
+      const label = t.kind === 'part' ? partName(t.part) : tr(`target.${t.v === 'leaves' ? 'leaves' : t.kind}`);
+      let st = need === tool ? 'ok' : 'swap';
+      if (need === 'hammer' && tool === 'hammer' && state.carrying !== t.part) st = 'needPart';
+      if (!need) {
+        // finished jobs say so plainly; only a roller loaded with a different colour offers a repaint
+        const repaint = t.kind === 'wall' && tool === 'roller' && paintColor() !== t.color;
+        if (repaint) ui.setTarget({ label: tr('repaint'), tool: 'roller', state: 'ok', progress: t.progress });
+        else ui.setTarget({ label: t.kind === 'part' ? tr('done.part', partName(t.part)) : tr(`done.${t.kind}`), tool: null, state: 'done' });
+      } else ui.setTarget({ label: st === 'needPart' ? `📦 ${partName(t.part)}?` : label, tool: need, state: st, progress: t.progress, step: Math.min(t.stage, stepsOf(t).length - 1), steps: stepsOf(t).length });
+      const c = check(t, tool, ctx);
+      let res = null;
+      if (action && (c.status === 'ok' || c.status === 'repaint')) {
+        const speed = cfg.work.speed || 1;
+        if (c.mode === 'area') {
+          // the surface is only worked where the player aims: sweep across it to finish
+          const amount = dt * speed * BRUSH_RATE[tool];
+          let cov = 0;
+          if (t.kind === 'grass') cov = H.world.mowAt(t, groundPoint(hit.point, ray.ray.direction), 1.2, amount);
+          else if (t.kind === 'stain') cov = H.world.brushStain(t, hit.uv, amount);
+          else cov = H.world.brushWall(t, hit.uv, tool, amount, paintColor());
+          res = cover(t, cov, ctx);
+          working = true;
+          feedback(tool, hit.point, dt, pressed);
+          if (!state.tips.area && t.progress > 0.04) {
+            state.tips.area = true;
+            ui.showToast(tr('tip.sweep'));
+          }
+        } else if (c.mode === 'strike') {
+          // one blow per swing; holding keeps swinging
+          state.swingT -= dt * speed;
+          if (pressed || state.swingT <= 0) {
+            state.swingT = SWING;
+            res = strike(t, ctx);
+            strikeFx(tool, hit.point, res, t);
+          }
+        } else {
+          res = workOn(t, tool, dt, ctx);
+          working = true;
+        }
+        H.world.refresh(t, false, paintColor());
+      } else if (action && pressed && c.status === 'wrongTool') {
+        // wrong tool in hand: just swap to the right one, keep holding to work
+        selectTool(TOOLS.indexOf(c.need));
+      } else if (action && pressed && c.status === 'needPart') {
+        // no replacement in hand: point at the nearest crate that has one
+        res = c;
+        showCrate(t.part);
+        ui.showToast(tr('toast.fetch', partName(t.part)));
+      }
+      if (res) {
+        if (res.status === 'stepComplete') {
+          addCoins(res.reward);
+          if (tool === 'hand') { Audio.play(t.v === 'leaves' ? 'sfx_leaves' : 'sfx_pickup'); lib.haptics.play('tap'); ui.grab(); }
+          if (!res.done) {
+            const next = neededTool(t, ctx);
+            if (t.kind === 'part' && state.carrying !== t.part) ui.showToast(tr('toast.fetch', partName(t.part)));
+            else if (next) ui.showToast(tr('toast.next', toolName(next)));
+          }
+          if (res.done) {
+            Audio.play('sfx_sparkle', { vol: 0.6 });
+            H.fx.burst(hit.point, 0xfff1a8, 40, { speed: 2, up: 3, gravity: 2, life: 1 });
+            if (tool !== 'hand') lib.haptics.play('success');
+          }
+          refreshHud();
+          checkZones();
+          save();
+        } else if (res.status === 'repainted') {
+          Audio.play('sfx_sparkle', { vol: 0.5 });
+          H.fx.burst(hit.point, paintColor(), 30, { speed: 2, up: 2.5 });
+          save();
+        } else if (res.status === 'wrongTool' || res.status === 'needPart') {
+          ui.pulseChip();
+          lib.haptics.play('error');
+        }
+      } else if (pressed && !need) {
+        ui.pulseChip();
+      }
+    } else {
+      ui.setTarget(null);
+    }
+    H.world.flushSurfaces();
+    input.endFrame();
+    ui.setWorking(working || (action && !t && !crateKey && !['crowbar', 'hammer'].includes(tool)));
+    // continuous work sounds follow the tool actually biting into a surface
+    Audio.mower(working && tool === 'mower');
+    Audio.loop('loop_scrape', working && tool === 'scraper', 0.55);
+    Audio.loop('loop_scrub', working && tool === 'sponge', 0.6);
+    Audio.loop('loop_roller', working && tool === 'roller', 0.9);
+    if (working && tool === 'mower') {
+      // keep the engine rumble alive without re-sending it every frame
+      state.rumbleT = (state.rumbleT || 0) - dt;
+      if (!state.wasMowing || state.rumbleT <= 0) { lib.haptics.start({ intensity: 0.35, sharpness: 0.3 }); state.rumbleT = 1.5; }
+    } else if (state.wasMowing) lib.haptics.stop();
+    state.wasMowing = working && tool === 'mower';
+  });
+
+  // continue the aim ray down to clump height so mowing follows where the player looks
+  function groundPoint(p, dir) {
+    if (dir.y > -0.05) return p;
+    const k = (0.3 - p.y) / dir.y;
+    return { x: p.x + dir.x * k, z: p.z + dir.z * k };
+  }
+
+  function strikeFx(tool, p, res, t) {
+    ui.swing();
+    if (tool === 'crowbar') {
+      // a different creak / crack each blow, and debris falling when the piece finally comes off
+      let k;
+      do { k = PRY_SOUNDS[Math.floor(Math.random() * PRY_SOUNDS.length)]; } while (k === state.lastPry && PRY_SOUNDS.length > 1);
+      state.lastPry = k;
+      Audio.play(k, { vol: 0.9, rate: 0.95 + Math.random() * 0.1 });
+      if (t && t.part === 'window') Audio.play('sfx_glass', { vol: 0.4 });
+      if (res.status === 'stepComplete') Audio.play('sfx_debris', { vol: 0.85 });
+      lib.haptics.play(res.status === 'stepComplete' ? 'thud' : 'tap');
+      H.fx.burst(p, 0x8a6a48, res.status === 'stepComplete' ? 30 : 14, { speed: 2.2, up: 2.6 });
+    } else {
+      Audio.play('sfx_hammer');
+      lib.haptics.play(res.status === 'stepComplete' ? 'thud' : 'tap');
+      H.fx.burst(p, 0xffe0a0, 8, { speed: 1.8, up: 1.5, life: 0.4 });
+      H.fx.burst(p, 0xc9a27a, 6, { speed: 1.2, up: 1.2 });
+    }
+  }
+
+  function feedback(tool, p, dt, first) {
+    state.fxT -= dt;
+    state.sfxT -= dt;
+    if (state.fxT <= 0) {
+      state.fxT = 0.06;
+      const col = tool === 'roller' ? paintColor() : PARTICLE_COLOR[tool] || 0xffffff;
+      H.fx.burst(p, col, tool === 'mower' ? 6 : 3, { speed: tool === 'mower' ? 2 : 1, up: tool === 'mower' ? 2.5 : 1 });
+    }
+    // a crisp accent on the first touch; the steady sound is the tool's loop
+    if (first) {
+      const s = { scraper: ['sfx_scrape', 0.6], sponge: ['sfx_scrub', 0.6], roller: ['sfx_paint', 1.2] }[tool];
+      if (s) Audio.play(s[0], { vol: s[1] });
+    }
+  }
+
+  refreshHud();
+  setScreen('title');
+  requestAnimationFrame(loop);
+}
+
+// The platform boots the game by calling window.run(mode); publishing bundles
+// game.js into an IIFE, so run must be assigned to window explicitly.
+window.run = run;

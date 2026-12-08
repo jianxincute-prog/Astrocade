@@ -1,0 +1,27 @@
+{
+  "player": {
+    "moveSpeed": 3.6,
+    "lookSensitivity": 1.0
+  },
+  "work": {
+    "speed": 1.0
+  },
+  "audio": {
+    "music": 0.5,
+    "sfx": 0.8
+  },
+  "paintColors": [
+    "#f4efe6",
+    "#9cc3d5",
+    "#d08a68",
+    "#7f9c76",
+    "#4a505c",
+    "#e6c574"
+  ],
+  "crates": {},
+  "persistent_storage_config": {
+    "leaderboard": {
+      "sort_ascending": false
+    }
+  }
+}

@@ -1,0 +1,370 @@
+// DOM overlay: HUD, toolbar, palette, menus and screens.
+import { TOOLS, ZONES } from './logic/tasks.js';
+import { t, money } from './i18n.js';
+import { TOOL_COLORS } from './world/markers.js';
+
+const icon = (tool) => lib.getAsset(`icon_${tool}`)?.url || '';
+
+const h = (tag, cls, parent, html) => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (html != null) el.innerHTML = html;
+  if (parent) parent.appendChild(el);
+  return el;
+};
+
+export class UI {
+  constructor(root, handlers) {
+    this.root = root;
+    this.handlers = handlers;
+    this.touch = h('div', 'touch-surface', root);
+    this.joyBase = h('div', 'joy-base', root);
+    this.joyKnob = h('div', 'joy-knob', this.joyBase);
+
+    this.hud = h('div', 'hud hidden', root);
+    const top = h('div', 'hud-top', this.hud);
+    const prog = h('div', 'progress-pill', top);
+    h('div', 'progress-house', prog, '🏠');
+    const bar = h('div', 'progress-bar', prog);
+    this.progFill = h('div', 'progress-fill', bar);
+    this.progText = h('div', 'progress-text', prog, '0%');
+    this.coins = h('div', 'coin-pill', top, '$0');
+    this.findBtn = h('button', 'round-btn', top, '🔍');
+    this.menuBtn = h('button', 'round-btn', top, '☰');
+    // what's left to do where the player stands; tap to point at the nearest job
+    this.objectives = h('button', 'objective-strip', this.hud);
+    this.objectives.addEventListener('pointerdown', (e) => { e.stopPropagation(); handlers.onFind(); });
+    this.carry = h('div', 'carry-chip hidden', this.hud);
+
+    this.viewmodel = h('img', 'viewmodel', this.hud);
+    this.crosshair = h('div', 'crosshair', this.hud);
+    this.chip = h('button', 'target-chip hidden', this.hud);
+    this.chipRing = h('div', 'chip-ring', this.chip);
+    this.chipIcon = h('img', 'chip-icon', this.chip);
+    this.chipLabel = h('span', 'chip-label', this.chip);
+    this.chipSteps = h('span', 'chip-steps', this.chip);
+    this.chipBar = h('div', 'chip-bar', this.chip);
+    this.chipFill = h('div', 'chip-fill', this.chipBar);
+    this.ui = {};
+
+    this.palette = h('div', 'palette hidden', this.hud);
+    this.actionBtn = h('button', 'action-btn', this.hud);
+    this.actionIcon = h('img', '', this.actionBtn);
+    this.toolbar = h('div', 'toolbar', this.hud);
+    this.toolBtns = TOOLS.map((tool, i) => {
+      const b = h('button', 'tool-btn', this.toolbar);
+      const img = h('img', '', b);
+      img.src = icon(tool);
+      img.alt = t(`tool.${tool}`);
+      b.addEventListener('pointerdown', (e) => { e.stopPropagation(); handlers.onTool(i); });
+      return b;
+    });
+    this.floatLayer = h('div', 'float-layer', root);
+    // warm the cache so the gripping hand never flickers on the first pick-up
+    const grip = lib.getAsset('vm_hand_grip');
+    if (grip) new Image().src = grip.url;
+    this.toast = h('div', 'toast hidden', root);
+    this.beaconHint = null;
+
+    // hold to work; drag the held thumb to sweep the aim across a surface
+    let act = null;
+    this.actionBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      act = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      try { this.actionBtn.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      handlers.onAction(true);
+    });
+    this.actionBtn.addEventListener('pointermove', (e) => {
+      if (!act || e.pointerId !== act.id) return;
+      handlers.onActionDrag(e.clientX - act.x, e.clientY - act.y);
+      act.x = e.clientX;
+      act.y = e.clientY;
+    });
+    const release = (e) => { if (act && e.pointerId === act.id) { act = null; handlers.onAction(false); } };
+    this.actionBtn.addEventListener('pointerup', release);
+    this.actionBtn.addEventListener('pointercancel', release);
+    this.actionBtn.addEventListener('lostpointercapture', release);
+    this.chip.addEventListener('pointerdown', (e) => { e.stopPropagation(); handlers.onChip(); });
+    this.menuBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); handlers.onMenu(); });
+    this.findBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); handlers.onFind(); });
+
+    this.buildTitle();
+    this.buildPause();
+    this.buildWin();
+    this.buildBoard();
+    this.buildCutscene();
+    this.fader = h('div', 'fader', root);
+  }
+
+  buildTitle() {
+    const s = (this.title = h('div', 'screen title-screen', this.root));
+    const bg = lib.getAsset('menu_bg');
+    if (bg) s.style.backgroundImage = `url(${bg.url})`;
+    h('div', 'title-shade', s);
+    const logo = h('img', 'title-logo', s);
+    logo.src = lib.getAsset('logo')?.url || '';
+    const tools = h('div', 'title-tools', s);
+    for (const tool of TOOLS) h('img', '', tools).src = icon(tool);
+    const row = h('div', 'title-row', s);
+    this.playBtn = h('button', 'big-btn play-btn', row, t('ui.play'));
+    this.playBtn.addEventListener('click', () => this.handlers.onPlay());
+    const lb = h('button', 'round-btn big-round', row, '🏆');
+    lb.addEventListener('click', () => this.handlers.onBoard());
+  }
+
+  buildPause() {
+    const s = (this.pause = h('div', 'screen modal hidden', this.root));
+    const card = h('div', 'card', s);
+    h('h2', '', card, t('ui.pause'));
+    this.pauseMain = h('div', 'menu-col', card);
+    const resume = h('button', 'big-btn', this.pauseMain, t('ui.resume'));
+    const tasks = h('button', 'menu-btn', this.pauseMain, t('ui.tasks'));
+    const board = h('button', 'menu-btn', this.pauseMain, t('ui.board'));
+    board.addEventListener('click', () => this.handlers.onBoard());
+    this.soundBtn = h('button', 'menu-btn', this.pauseMain, t('ui.sound'));
+    this.markerBtn = h('button', 'menu-btn', this.pauseMain, t('ui.markersOn'));
+    this.markerBtn.addEventListener('click', () => this.handlers.onMarkers());
+    this.resetBtn = h('button', 'menu-btn danger', this.pauseMain, t('ui.reset'));
+    this.taskList = h('div', 'menu-col hidden', card);
+    this.taskRows = h('div', 'task-rows', this.taskList);
+    const back = h('button', 'menu-btn', this.taskList, t('ui.back'));
+    resume.addEventListener('click', () => this.handlers.onResume());
+    tasks.addEventListener('click', () => { this.pauseMain.classList.add('hidden'); this.taskList.classList.remove('hidden'); });
+    back.addEventListener('click', () => { this.taskList.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); });
+    this.soundBtn.addEventListener('click', () => this.handlers.onSound());
+    // restart asks once, in plain view, with two big buttons
+    this.resetConfirm = h('div', 'menu-col hidden', card);
+    h('div', 'reset-warning', this.resetConfirm, t('ui.resetSure'));
+    const yes = h('button', 'menu-btn danger', this.resetConfirm, t('ui.reset'));
+    const no = h('button', 'menu-btn', this.resetConfirm, t('ui.back'));
+    this.resetBtn.addEventListener('click', () => {
+      this.pauseMain.classList.add('hidden');
+      this.resetConfirm.classList.remove('hidden');
+    });
+    no.addEventListener('click', () => {
+      this.resetConfirm.classList.add('hidden');
+      this.pauseMain.classList.remove('hidden');
+    });
+    yes.addEventListener('click', () => {
+      this.resetConfirm.classList.add('hidden');
+      this.pauseMain.classList.remove('hidden');
+      this.handlers.onReset();
+    });
+  }
+
+  buildWin() {
+    const s = (this.win = h('div', 'screen modal hidden', this.root));
+    const card = h('div', 'card win-card', s);
+    h('div', 'sold-stamp', card, t('win.stamp'));
+    h('h2', '', card, t('win.title'));
+    this.winValue = h('div', 'win-value', card, '');
+    const go = h('button', 'big-btn', card, t('win.next'));
+    go.addEventListener('click', () => this.handlers.onWinClose());
+    this.confetti = h('div', 'confetti', s);
+  }
+
+  buildBoard() {
+    const s = (this.board = h('div', 'screen modal hidden board-screen', this.root));
+    const card = h('div', 'card', s);
+    h('h2', '', card, t('ui.boardTitle'));
+    this.boardList = h('div', 'board-list', card);
+    this.boardYou = h('div', 'board-you', card);
+    const back = h('button', 'menu-btn', card, t('ui.back'));
+    back.addEventListener('click', () => this.handlers.onBoardClose());
+  }
+
+  /** entries: [{ username, profilePicture, score }] | null while loading */
+  showBoard(entries, userRank, myScore) {
+    this.board.classList.remove('hidden');
+    if (!entries) { this.boardList.innerHTML = `<div class="board-empty">${t('ui.loading')}</div>`; this.boardYou.textContent = ''; return; }
+    this.boardList.innerHTML = entries.length ? '' : `<div class="board-empty">${t('ui.empty')}</div>`;
+    entries.forEach((e, i) => {
+      const row = h('div', 'board-row' + (i < 3 ? ` top${i + 1}` : ''), this.boardList);
+      h('span', 'board-rank', row, i < 3 ? ['🥇', '🥈', '🥉'][i] : `${i + 1}`);
+      const av = h('span', 'board-avatar', row);
+      if (e.profilePicture) av.style.backgroundImage = `url(${e.profilePicture})`;
+      else av.textContent = (e.username || '?').slice(0, 1).toUpperCase();
+      h('span', 'board-name', row).textContent = e.username || '—';
+      h('span', 'board-score', row, money(e.score || 0));
+    });
+    this.boardYou.textContent = `${t('ui.you')}: ${userRank ? `#${userRank}` : '—'} · ${money(myScore)}`;
+  }
+
+  hideBoard() {
+    this.board.classList.add('hidden');
+  }
+
+  buildCutscene() {
+    const s = (this.cut = h('div', 'cutscene hidden', this.root));
+    h('div', 'cut-bar top', s);
+    h('div', 'cut-bar bottom', s);
+    this.cutLine = h('div', 'cut-line', s);
+    h('div', 'cut-label before', s, t('cut.before'));
+    h('div', 'cut-label after', s, t('cut.after'));
+    const skip = h('button', 'round-btn cut-skip', s, '⏭');
+    skip.addEventListener('click', () => this.handlers.onSkipCut());
+  }
+
+  setCutSplit(k) {
+    this.cutLine.style.left = `${(k * 100).toFixed(2)}%`;
+    this.cutLine.style.opacity = k > 0.005 && k < 0.995 ? 1 : 0;
+  }
+
+  /** Full-screen fade used while the next property is prepared. */
+  fade(on) {
+    this.fader.classList.toggle('on', on);
+  }
+
+  showScreen(name) {
+    this.title.classList.toggle('hidden', name !== 'title');
+    this.hud.classList.toggle('hidden', name !== 'play' && name !== 'pause' && name !== 'win');
+    this.pause.classList.toggle('hidden', name !== 'pause');
+    this.win.classList.toggle('hidden', name !== 'win');
+    this.cut.classList.toggle('hidden', name !== 'cutscene');
+    if (name === 'pause') { this.taskList.classList.add('hidden'); this.resetConfirm.classList.add('hidden'); this.pauseMain.classList.remove('hidden'); }
+    if (name === 'win') this.burstConfetti();
+  }
+
+  setTool(i, tool) {
+    this.toolBtns.forEach((b, k) => b.classList.toggle('selected', k === i));
+    this.actionIcon.src = icon(tool);
+    this.viewmodel.src = lib.getAsset(`vm_${tool}`)?.url || icon(tool);
+    this.viewmodel.dataset.tool = tool;
+    this.palette.classList.toggle('hidden', tool !== 'roller');
+  }
+
+  buildPalette(colors, selected, onPick) {
+    this.palette.innerHTML = '';
+    colors.forEach((c, i) => {
+      const b = h('button', 'swatch' + (i === selected ? ' selected' : ''), this.palette);
+      b.style.background = c;
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        [...this.palette.children].forEach((x, k) => x.classList.toggle('selected', k === i));
+        onPick(i);
+      });
+    });
+  }
+
+  /** counts: { tool: n } for the current zone */
+  setObjectives(zoneName, counts) {
+    const key = zoneName + JSON.stringify(counts);
+    if (key === this.ui.obj) return;
+    this.ui.obj = key;
+    const items = TOOLS.filter((t) => counts[t]);
+    this.objectives.innerHTML = `<span class="obj-zone">${items.length ? zoneName : `✓ ${zoneName}`}</span>` +
+      items.map((t) => `<span class="obj-item" style="border-color:${TOOL_COLORS[t]}"><img src="${icon(t)}">${counts[t]}</span>`).join('');
+  }
+
+  setProgress(sum, coins, zoneTools = {}) {
+    this.progFill.style.transform = `scaleX(${sum.pct / 100})`;
+    this.progText.textContent = `${sum.pct}%`;
+    this.coins.textContent = money(coins);
+    this.taskRows.innerHTML = '';
+    for (const [z, name] of Object.entries(ZONES)) {
+      const d = sum.byZone[z] || { done: 0, total: 0 };
+      const row = h('div', 'task-row' + (d.done === d.total ? ' complete' : ''), this.taskRows);
+      h('div', 'task-name', row, `${d.done === d.total ? '✅' : '🔨'} ${name}`);
+      h('div', 'task-count', row, `${d.done}/${d.total}`);
+      const left = zoneTools[z] || {};
+      const tools = TOOLS.filter((t) => left[t]);
+      if (tools.length) {
+        h('div', 'task-tools', row, tools.map((t) => `<span class="obj-item" style="border-color:${TOOL_COLORS[t]}"><img src="${icon(t)}">${left[t]}</span>`).join(''));
+      }
+      const bar = h('div', 'task-bar', row);
+      h('div', 'task-fill', bar).style.transform = `scaleX(${d.total ? d.done / d.total : 1})`;
+    }
+  }
+
+  setCarry(name) {
+    this.carry.classList.toggle('hidden', !name);
+    this.carry.innerHTML = name ? `📦 ${name}` : '';
+  }
+
+  /** info: null | { label, tool, state: 'ok'|'wrong'|'needPart'|'crate', progress } */
+  setTarget(info) {
+    // DOM writes only when something visible changed (this runs every frame)
+    const key = info ? `${info.label}|${info.tool}|${info.state}|${Math.round((info.progress || 0) * 50)}|${info.step}` : '';
+    if (key === this.ui.target) return;
+    this.ui.target = key;
+    if (!info) { this.chip.classList.add('hidden'); this.crosshair.classList.remove('active'); return; }
+    this.chip.classList.remove('hidden');
+    this.crosshair.classList.add('active');
+    this.chip.className = `target-chip state-${info.state}`;
+    this.chipLabel.textContent = info.label;
+    if (info.tool) { this.chipIcon.style.display = ''; if (this.chipIcon.dataset.tool !== info.tool) { this.chipIcon.src = icon(info.tool); this.chipIcon.dataset.tool = info.tool; } }
+    else this.chipIcon.style.display = 'none';
+    const p = Math.round((info.progress || 0) * 100);
+    this.chipRing.style.background = p > 0 ? `conic-gradient(#ffd25a ${p}%, transparent ${p}%)` : 'transparent';
+    this.chipBar.style.visibility = p > 0 ? 'visible' : 'hidden';
+    this.chipFill.style.transform = `scaleX(${p / 100})`;
+    const n = info.steps || 0;
+    this.chipSteps.innerHTML = n > 1 ? Array.from({ length: n }, (_, i) => `<i class="${i < info.step ? 'done' : i === info.step ? 'cur' : ''}"></i>`).join('') : '';
+  }
+
+  pulseChip() {
+    this.chip.classList.remove('pulse');
+    void this.chip.offsetWidth;
+    this.chip.classList.add('pulse');
+  }
+
+  setWorking(on) {
+    if (this.ui.working === on) return;
+    this.ui.working = on;
+    this.viewmodel.classList.toggle('working', on);
+    this.actionBtn.classList.toggle('pressed', on);
+  }
+
+  /** Pick-up: the open hand reaches toward the crosshair, closes on the item and pulls it back down. */
+  grab() {
+    const vm = this.viewmodel;
+    const open = lib.getAsset('vm_hand')?.url;
+    const grip = lib.getAsset('vm_hand_grip')?.url;
+    vm.classList.remove('grab');
+    void vm.offsetWidth;
+    vm.classList.add('grab');
+    clearTimeout(this.grabT1);
+    clearTimeout(this.grabT2);
+    if (grip) this.grabT1 = setTimeout(() => { if (vm.dataset.tool === 'hand') vm.src = grip; }, 150);
+    this.grabT2 = setTimeout(() => {
+      if (vm.dataset.tool === 'hand' && open) vm.src = open;
+      vm.classList.remove('grab');
+    }, 470);
+  }
+
+  swing() {
+    this.viewmodel.classList.remove('swing');
+    void this.viewmodel.offsetWidth;
+    this.viewmodel.classList.add('swing');
+  }
+
+  setWalking(on) {
+    if (this.ui.walking === on) return;
+    this.ui.walking = on;
+    this.viewmodel.classList.toggle('walking', on);
+  }
+
+  showToast(text) {
+    this.toast.textContent = text;
+    this.toast.classList.remove('hidden');
+    this.toast.classList.remove('show');
+    void this.toast.offsetWidth;
+    this.toast.classList.add('show');
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => this.toast.classList.add('hidden'), 2600);
+  }
+
+  burstConfetti() {
+    this.confetti.innerHTML = '';
+    const colors = ['#ffd25a', '#ff7a59', '#5ad1ff', '#7be07b', '#ff9de2', '#fff'];
+    for (let i = 0; i < 70; i++) {
+      const c = h('i', '', this.confetti);
+      c.style.left = `${Math.random() * 100}%`;
+      c.style.background = colors[i % colors.length];
+      c.style.animationDelay = `${Math.random() * 0.8}s`;
+      c.style.animationDuration = `${2 + Math.random() * 1.8}s`;
+      c.style.transform = `rotate(${Math.random() * 360}deg)`;
+    }
+  }
+}

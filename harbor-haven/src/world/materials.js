@@ -1,0 +1,242 @@
+// Shared textures and materials. THREE is the global from the CDN script tag.
+
+const loader = new THREE.TextureLoader();
+loader.setCrossOrigin('anonymous');
+
+function tex(id, repeat = 1, srgb = true) {
+  const a = lib.getAsset(id);
+  if (!a) return null;
+  const t = loader.load(a.url);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  if (srgb) t.encoding = THREE.sRGBEncoding;
+  t.anisotropy = 4;
+  return t;
+}
+
+function canvasTex(w, h, draw, srgb = true) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.encoding = THREE.sRGBEncoding;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+import { t } from '../i18n.js';
+
+const std = (o) => new THREE.MeshStandardMaterial(o);
+
+/**
+ * Blotchy greyscale noise, histogram-equalised so values are uniform in 0..1.
+ * Used as an alphaMap with a rising alphaTest: work then spreads across a surface in patches.
+ */
+function noiseTexture() {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 1100; i++) {
+    const x = Math.random() * S;
+    const y = Math.random() * S;
+    const r = 5 + Math.random() * 30;
+    const v = Math.floor(Math.random() * 255);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(${v},${v},${v},0.55)`);
+    gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
+    g.fillStyle = gr;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  const img = g.getImageData(0, 0, S, S);
+  const d = img.data;
+  const n = S * S;
+  const order = new Uint32Array(n);
+  for (let i = 0; i < n; i++) order[i] = i;
+  order.sort((a, b) => d[a * 4] - d[b * 4]);
+  for (let k = 0; k < n; k++) {
+    const v = Math.round(4 + (k / n) * 247);
+    const i = order[k] * 4;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+export const M = {};
+export const T = {};
+
+export function initMaterials() {
+  T.grass = tex('tex_grass', 1);
+  T.floor = tex('tex_floor', 1);
+  T.floorOld = tex('tex_floor_old', 1);
+  T.peel = tex('tex_peel', 1);
+  T.stain = tex('stain', 1);
+  T.cardboard = tex('tex_cardboard', 1);
+  T.noise = noiseTexture();
+  // freshly mowed turf: light/dark mower stripes with fine blade speckle
+  T.mowed = canvasTex(256, 256, (g, w, h) => {
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = i % 2 ? '#56862f' : '#6a9a3a';
+      g.fillRect((i * w) / 4, 0, w / 4, h);
+    }
+    for (let k = 0; k < 5000; k++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(40,70,20,0.25)' : 'rgba(200,230,140,0.2)';
+      g.fillRect(Math.random() * w, Math.random() * h, 1, 2 + Math.random() * 3);
+    }
+  });
+  T.noise.repeat.set(0.4, 0.4);
+
+  // horizontal slat fence, gaps via alpha
+  const slats = (base, broken) => canvasTex(256, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const y = (i * h) / n;
+      const shade = 0.85 + Math.random() * 0.3;
+      g.fillStyle = base;
+      g.globalAlpha = 1;
+      g.fillRect(0, y + 2, w, h / n - 5);
+      g.fillStyle = `rgba(0,0,0,${0.25 - shade * 0.15})`;
+      g.fillRect(0, y + 2, w, h / n - 5);
+      for (let k = 0; k < 40; k++) {
+        g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},0.06)`;
+        g.fillRect(Math.random() * w, y + 3 + Math.random() * (h / n - 8), 20 + Math.random() * 60, 1);
+      }
+    }
+    if (broken) {
+      g.globalCompositeOperation = 'destination-out';
+      for (let k = 0; k < 4; k++) {
+        g.beginPath();
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        g.moveTo(x, y);
+        for (let j = 0; j < 6; j++) g.lineTo(x + (Math.random() - 0.5) * 90, y + (Math.random() - 0.5) * 60);
+        g.fill();
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
+  });
+  T.fenceNew = slats('#6e4a2f', false);
+  T.fenceOld = slats('#6b6458', true);
+
+  M._floorMap = T.floor;
+  M._floorOldMap = T.floorOld;
+  M.lawn = std({ map: T.grass, roughness: 1 });
+  M.dirt = std({ color: 0x6d5a45, roughness: 1 });
+  M.walnut = std({ color: 0x7a5236, roughness: 0.6 });
+  M.oldWood = std({ color: 0x6b6152, roughness: 1 });
+  M.white = std({ color: 0xf2f0ea, roughness: 0.55 });
+  M.offWhite = std({ color: 0xd9d4c8, roughness: 0.9 });
+  M.charcoal = std({ color: 0x34373c, roughness: 0.5 });
+  M.metal = std({ color: 0xa4aab0, roughness: 0.35, metalness: 0.7 });
+  M.rust = std({ color: 0x7a4a2c, roughness: 0.95, metalness: 0.2 });
+  M.glass = new THREE.MeshStandardMaterial({ color: 0xbfe3f2, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.32, depthWrite: false });
+  M.glassBroken = std({ color: 0x6c7c80, roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
+  M.fabric = std({ color: 0x5f6670, roughness: 0.95 });
+  M.fabricLight = std({ color: 0xd8d2c6, roughness: 0.95 });
+  M.fabricOld = std({ color: 0x6d5e48, roughness: 1 });
+  M.green = std({ color: 0x4d7a35, roughness: 0.9 });
+  M.deadPlant = std({ color: 0x6b5a3a, roughness: 1 });
+  M.terracotta = std({ color: 0xb8673f, roughness: 0.85 });
+  M.concrete = std({ color: 0x8e8b85, roughness: 1 });
+  M.stone = std({ color: 0x77716a, roughness: 0.95 });
+  M.roof = std({ color: 0x3b3f45, roughness: 0.85 });
+  M.plaster = std({ color: 0xcfc6b8, roughness: 0.95 });
+  M.lampGlow = std({ color: 0xfff2c8, emissive: 0xffd98a, emissiveIntensity: 1.2 });
+  // fresh gypsum: faint board seams and a touch of self-light so it reads clean white even in shade
+  T.ceiling = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#f7f5f0';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(0,0,0,0.05)';
+    g.lineWidth = 2;
+    g.strokeRect(1, 1, w - 2, h - 2);
+  });
+  T.ceiling.repeat.set(1, 1);
+  // old ceiling: yellowed board with brown water rings and cracks
+  T.ceilingOld = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#cbbfa6';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 7; i++) {
+      const x = Math.random() * w;
+      const y = Math.random() * h;
+      const r = 40 + Math.random() * 110;
+      const gr = g.createRadialGradient(x, y, r * 0.3, x, y, r);
+      gr.addColorStop(0, 'rgba(120,85,45,0.10)');
+      gr.addColorStop(0.85, 'rgba(110,75,35,0.35)');
+      gr.addColorStop(1, 'rgba(110,75,35,0)');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(60,45,30,0.55)';
+    g.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      g.beginPath();
+      let x = Math.random() * w;
+      let y = Math.random() * h;
+      g.moveTo(x, y);
+      for (let k = 0; k < 8; k++) { x += (Math.random() - 0.5) * 70; y += (Math.random() - 0.5) * 70; g.lineTo(x, y); }
+      g.stroke();
+    }
+  });
+  M.ceilingNew = std({ map: T.ceiling, emissiveMap: T.ceiling, color: 0xffffff, emissive: 0x96948e, roughness: 0.9, side: THREE.DoubleSide });
+  M.ceilingOld = std({ map: T.ceilingOld, emissiveMap: T.ceilingOld, color: 0xffffff, emissive: 0x6a665e, roughness: 1, side: THREE.DoubleSide });
+  M.trim = std({ color: 0xf2f0ea, emissive: 0x8e8c87, roughness: 0.6 });
+  M.downlight = std({ color: 0xfff6dd, emissive: 0xffe9b8, emissiveIntensity: 1.3 });
+  M.hole = std({ color: 0x15120f, roughness: 1 });
+  M.fenceNew = std({ map: T.fenceNew, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 });
+  M.fenceOld = std({ map: T.fenceOld, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 });
+  M.cardboard = std({ map: T.cardboard, roughness: 0.95 });
+  M.ghost = new THREE.MeshBasicMaterial({ color: 0x7fe0ff, transparent: true, opacity: 0.25, depthWrite: false });
+  M.ghostWire = new THREE.MeshBasicMaterial({ color: 0x9feaff, wireframe: true, transparent: true, opacity: 0.6 });
+  M.trashBag = std({ color: 0x1d1f22, roughness: 0.35 });
+  M.can = std({ color: 0xc23b2e, roughness: 0.3, metalness: 0.7 });
+  M.bottle = std({ color: 0x2f6a3a, roughness: 0.1, transparent: true, opacity: 0.85 });
+  M.rubber = std({ color: 0x1c1c1c, roughness: 0.9 });
+}
+
+/** A plane texture with label text + icon, for supply crates. */
+export function labelTexture(text, color = '#ffb347') {
+  return canvasTex(512, 160, (g, w, h) => {
+    g.fillStyle = 'rgba(20,24,30,0.85)';
+    const r = 40;
+    g.beginPath();
+    g.moveTo(r, 0); g.arcTo(w, 0, w, h, r); g.arcTo(w, h, 0, h, r); g.arcTo(0, h, 0, 0, r); g.arcTo(0, 0, w, 0, r);
+    g.fill();
+    g.strokeStyle = color;
+    g.lineWidth = 10;
+    g.stroke();
+    g.fillStyle = '#fff';
+    let size = 76;
+    do { g.font = `bold ${size}px system-ui, sans-serif`; size -= 4; } while (g.measureText(text).width > w - 40 && size > 24);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 4);
+  });
+}
+
+export function signTexture(text, color) {
+  return canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#fbfaf6';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = color;
+    g.fillRect(0, 0, w, 56);
+    g.fillRect(0, h - 26, w, 26);
+    g.fillStyle = '#fff';
+    g.font = 'bold 38px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(t('sign.house'), w / 2, 42);
+    g.fillStyle = color;
+    let size = 110;
+    do { g.font = `bold ${size}px system-ui, sans-serif`; size -= 6; } while (g.measureText(text).width > w - 30 && size > 30);
+    g.fillText(text, w / 2, 170);
+  });
+}
