@@ -220,3 +220,57 @@ test('day / night: keys loop, night is dark but lit, golden hour matches the ori
   // continuous: no jumps between neighbouring samples
   for (let p = 0; p < 1; p += 0.01) assert.ok(Math.abs(sampleDay(p).power - sampleDay(p + 0.01).power) < 0.12);
 });
+
+test('meta: daily streak, rank, badges, shop and legacy saves', async () => {
+  const M = await import('../src/meta.js');
+  const m = M.newMeta();
+  const day = (d) => new Date(2026, 11, d, 10);
+  assert.equal(M.claimDaily(m, day(1)), M.DAILY[0]);
+  assert.equal(M.claimDaily(m, day(1)), 0, 'one claim per day');
+  assert.equal(M.dailyState(m, day(1)).due, false);
+  M.claimDaily(m, day(2));
+  M.claimDaily(m, day(3));
+  assert.equal(m.streak, 3);
+  assert.equal(M.dailyState(m, day(5)).streak, 1, 'a missed day resets the streak');
+  assert.equal(m.best, 3);
+  // month boundary counts as consecutive
+  const n2 = M.newMeta();
+  M.claimDaily(n2, new Date(2026, 10, 30, 23));
+  assert.equal(M.dailyState(n2, new Date(2026, 11, 1, 1)).streak, 2);
+  // 8th day starts the reward cycle again
+  const c = M.newMeta();
+  for (let i = 1; i <= 8; i++) M.claimDaily(c, day(i));
+  assert.equal(c.streak, 8);
+  assert.equal(M.dailyState(c, day(8)).amount, M.DAILY[0]);
+  // rank and rank unlocks
+  assert.equal(M.rankOf(0).id, 'deckhand');
+  assert.equal(M.rankOf(1).id, 'sailor');
+  assert.equal(M.rankOf(2).left, 1);
+  assert.equal(M.rankOf(99).next, null);
+  const s = M.newMeta();
+  let up = null;
+  for (let h = 1; h <= 10; h++) { const r = M.recordSale(s, h, 500); if (r.rankUp) up = r; }
+  assert.equal(up.rankUp, 'captain');
+  assert.ok(s.paints.includes('gold') && s.plates.includes('captain'));
+  assert.equal(s.log.length, 10);
+  // badges pay once
+  const got = M.evalBadges(s, 20000).map((b) => b.id);
+  assert.ok(got.includes('first') && got.includes('ten') && got.includes('rich'));
+  assert.equal(M.evalBadges(s, 20000).length, 0);
+  // shop
+  const b = M.newMeta();
+  assert.equal(M.buy(b, 'paint', 'coral'), 'poor');
+  b.shells = 100;
+  assert.equal(M.buy(b, 'paint', 'coral'), 'ok');
+  assert.equal(b.shells, 40);
+  assert.equal(M.buy(b, 'paint', 'coral'), 'owned');
+  assert.equal(M.buy(b, 'plate', 'gold'), 'rank');
+  assert.deepEqual(M.paletteOf(b, ['#fff']), ['#fff', '#e2574c']);
+  // older saves: rank from the harbors already sold; junk is dropped
+  assert.equal(M.loadMeta(null, { house: 4, won: true }).sold, 4);
+  const L = M.loadMeta({ shells: -5, paints: ['coral', 'nope'], plate: 'pearl', log: [{ h: 1, s: 2 }, 'x'] });
+  assert.equal(L.shells, 0);
+  assert.deepEqual(L.paints, ['coral']);
+  assert.equal(L.plate, 'rope', 'cannot equip a plate you do not own');
+  assert.equal(L.log.length, 1);
+});

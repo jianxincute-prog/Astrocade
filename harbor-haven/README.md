@@ -87,7 +87,7 @@ coins, palette, markers and tips reset, house 1 is rebuilt and the fresh state o
 reloads the page (a sandboxed frame may refuse) and never waits on the network.
 
 ## Languages
-`src/i18n.js`: 12 languages (en, id, es, pt, fr, de, it, ru, ja, ko, zh, tr) auto-detected from
+`src/i18n.js`: 13 languages (en, id, ar, es, pt, fr, de, it, ru, ja, ko, zh, tr) auto-detected from
 `navigator.languages` (English fallback). `t(key, x)` for every UI string, crate label and the yard sign;
 `money()` formats with the player's locale.
 
@@ -264,3 +264,25 @@ same task as the render. Titles, descriptions and messages are translated (`shar
   - 24 instead of 70 confetti pieces
   - a faster count-up
 - **Title font:** still the system font with CSS outline and shadow. No web font is loaded, to avoid an extra external request on the platform.
+
+## Career progression (menu redesign, stage 5)
+All rules live in `src/meta.js` (pure, unit-tested); the save gains a `meta` object and a `paint` hex.
+- **Shells 🐚**: a cosmetic-only currency. Coins and the leaderboard (lifetime earnings) are untouched.
+  Earned from the daily reward, each sale (30 + 2×harbor, max 60) and badges.
+- **Rank** by harbors sold: Deckhand 0 → Sailor 1 → Bosun 3 → First Mate 6 → Captain 10 → Harbor Master 15 →
+  Admiral 25. Shown as a plate under the logo and on the leaderboard card; a rank-up is announced on the win card.
+- **Daily reward**: 20/25/30/40/50/60/100 shells over a 7-day cycle; missing a local calendar day resets the streak.
+  The pop-up opens by itself once a session on the main menu, and only after the tutorial is done (new players go
+  straight to play). A red dot on 📖 means today's reward is waiting.
+- **Harbor Logbook (📖)**: Log tab (rank progress, streak strip, stats, the last 40 sales), Badges tab (8 badges,
+  each paying shells once), Locker tab (6 extra paints and 6 name plates; gold paint and the captain/golden plates
+  unlock by rank). Bought paints join the in-game palette.
+- Career data survives "New game". Saves from before stage 5 get a rank from the harbors already sold and the
+  badges they already earned.
+
+## Release checklist
+- `node tests/logic.test.mjs` passes (19 tests, includes the meta rules).
+- Every string key exists in all 13 languages (checked with a script over `STR`).
+- Headless runs in portrait 720×1280 and landscape 1280×720: fresh player, returning player with a due daily
+  reward, logbook tabs, buying, rank-up win card. No console errors.
+- Still to check on a real phone before publishing: slider drag, vibration, daily reward after midnight.

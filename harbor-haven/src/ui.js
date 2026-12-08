@@ -2,6 +2,7 @@
 import { TOOLS, ZONES } from './logic/tasks.js';
 import { getLang, t, money, LANG_NAMES } from './i18n.js';
 import { TOOL_COLORS } from './world/markers.js';
+import { DAILY, PAINTS, PLATES, BADGES, RANKS } from './meta.js';
 
 const icon = (tool) => lib.getAsset(`icon_${tool}`)?.url || '';
 
@@ -98,6 +99,8 @@ export class UI {
     this.buildSettings();
     this.buildWin();
     this.buildBoard();
+    this.buildLog();
+    this.buildDaily();
     this.buildCutscene();
     this.fader = h('div', 'fader', root);
   }
@@ -110,7 +113,11 @@ export class UI {
     const chips = h('div', 'title-chips', top);
     this.titleCoins = h('div', 'title-chip coin', chips, '$0');
     this.titleHarbor = h('div', 'title-chip harbor', chips, '⚓ #1');
+    this.titleShells = h('div', 'title-chip shell', chips, '🐚 0');
     const icons = h('div', 'title-icons', top);
+    const lg = h('button', 'icon-btn log-btn', icons, '📖');
+    this.logDot = h('i', 'dot hidden', lg);
+    lg.addEventListener('click', () => this.handlers.onLog());
     const lb = h('button', 'icon-btn', icons, '🏆');
     lb.addEventListener('click', () => this.handlers.onBoard());
     const st = h('button', 'icon-btn', icons, '⚙️');
@@ -119,12 +126,14 @@ export class UI {
     h('span', 'tn-1', logo, 'HARBOR');
     h('span', 'tn-2', logo, 'HAVEN');
     h('b', 'sub-badge', logo, 'BOAT RESTORER 3D');
+    this.titlePlate = h('button', 'rank-plate plate-rope', s, '');
+    this.titlePlate.addEventListener('click', () => this.handlers.onLog());
     const bottom = h('div', 'title-bottom', s);
     this.playBtn = h('button', 'big-btn play-btn', bottom, T('ui.play'));
     h('i', 'shine', this.playBtn);
     this.playBtn.addEventListener('click', () => this.handlers.onPlay());
-    for (const b of [lb, st, this.playBtn]) b.addEventListener('pointerdown', () => b.classList.add('press'));
-    for (const b of [lb, st, this.playBtn]) for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => b.classList.remove('press'));
+    for (const b of [lg, lb, st, this.playBtn]) b.addEventListener('pointerdown', () => b.classList.add('press'));
+    for (const b of [lg, lb, st, this.playBtn]) for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => b.classList.remove('press'));
   }
 
   /** Chips on the main menu and the continue card on the mode sheet. */
@@ -337,6 +346,7 @@ export class UI {
     const r2 = h('div', 'win-stat', stats);
     h('span', '', r2, T('win.total'));
     this.winTotal = h('b', '', r2, '$0');
+    this.winExtra = h('div', 'win-extra', card);
     const row = h('div', 'win-row', card);
     const go = h('button', 'big-btn', row, T('win.next'));
     h('i', 'shine', go);
@@ -347,8 +357,13 @@ export class UI {
   }
 
   /** Fill the win card. shot: a canvas grabbed mid-wipe (or null); split: where the wipe stood in it (0..1). */
-  setWin({ sale, total, shot, split }) {
+  setWin({ sale, total, shot, split, shells = 0, rankUp = null, badges = [] }) {
     this.winData = { sale, total };
+    this.winExtra.innerHTML = '';
+    if (rankUp) h('div', 'win-rankup', this.winExtra, `⬆ ${t('rank.up')} <b>${t('rank.' + rankUp)}</b>`);
+    if (shells) h('span', 'win-chip shell', this.winExtra, `+${shells} 🐚`);
+    for (const b of badges) h('span', 'win-chip badge', this.winExtra, `${b.ic} ${t('badge.' + b.id)}`);
+    this.winExtra.classList.toggle('hidden', !this.winExtra.children.length);
     this.winSale.textContent = money(0);
     this.winTotal.textContent = money(total - sale);
     this.winBA.classList.toggle('hidden', !shot);
@@ -403,6 +418,7 @@ export class UI {
     this.youAvatar = h('span', 'board-avatar', you, '★');
     const yt = h('div', 'you-text', you);
     h('div', 'you-label', yt, T('ui.you'));
+    this.youPlate = h('span', 'rank-plate small plate-rope', yt, '');
     this.youLine = h('div', 'you-line', yt, '');
     const sh = h('button', 'share-btn', you, T('ui.share'));
     sh.addEventListener('click', () => this.handlers.onShare('board'));
@@ -441,6 +457,179 @@ export class UI {
     });
   }
 
+  /** Title plate, shell chip, logbook dot and (when open) the logbook itself. v: { meta, daily, rank, coins, palette } */
+  setMeta(v) {
+    this.metaView = v;
+    const { meta, rank, daily } = v;
+    this.titleShells.textContent = `🐚 ${meta.shells}`;
+    this.titlePlate.className = `rank-plate plate-${meta.plate}`;
+    this.titlePlate.innerHTML = `<i>⚓</i>${t('rank.' + rank.id)}`;
+    this.logDot.classList.toggle('hidden', !daily.due);
+    if (this.youPlate) { this.youPlate.className = `rank-plate small plate-${meta.plate}`; this.youPlate.textContent = t('rank.' + rank.id); }
+    if (!this.log.classList.contains('hidden')) this.renderLog();
+    if (!this.daily.classList.contains('hidden')) this.renderDaily();
+  }
+
+  /** Harbor Logbook: career log with rank and daily streak, badges, and the shell locker. */
+  buildLog() {
+    const { s, panel } = this.sheet('log-screen', 'log.title', () => this.handlers.onLogClose());
+    this.log = s;
+    const tabs = h('div', 'tabs', panel);
+    const body = h('div', 'tab-body', panel);
+    this.logTabs = {};
+    for (const [id, ic, key] of [['log', '📜', 'log.tabLog'], ['badges', '🏅', 'log.tabBadges'], ['locker', '🎨', 'log.tabLocker']]) {
+      const b = h('button', 'tab', tabs);
+      h('span', 'tab-ic', b, ic);
+      h('span', 'tab-lb', b, T(key));
+      b.addEventListener('click', () => { this.handlers.onTick(); this.logTab = id; this.renderLog(); });
+      this.logTabs[id] = { b, pane: h('div', 'pane hidden', body) };
+    }
+    this.logTab = 'log';
+  }
+
+  showLog(tab) {
+    if (tab) this.logTab = tab;
+    this.log.classList.remove('hidden');
+    this.title.classList.add('dim', 'deep');
+    this.renderLog();
+  }
+
+  hideLog() {
+    this.log.classList.add('hidden');
+    this.title.classList.remove('deep');
+    if (this.screen === 'title') this.title.classList.remove('dim');
+  }
+
+  streakStrip(parent, daily) {
+    const strip = h('div', 'streak-strip', parent);
+    // claimed days of the current 7-day cycle are ticked, today's is lit
+    const doneUpTo = daily.due ? daily.day - 1 : daily.day;
+    DAILY.forEach((amt, i) => {
+      const d = h('div', 'streak-day' + (i <= doneUpTo ? ' got' : '') + (daily.due && i === daily.day ? ' today' : '') + (i === 6 ? ' big' : ''), strip);
+      h('span', 'sd-n', d, t('daily.day', i + 1));
+      h('span', 'sd-ic', d, i <= doneUpTo ? '✔' : i === 6 ? '🎁' : '🐚');
+      h('b', 'sd-amt', d, `${amt}`);
+    });
+    return strip;
+  }
+
+  renderLog() {
+    const v = this.metaView;
+    if (!v) return;
+    const { meta, rank, daily, coins } = v;
+    for (const [k, x] of Object.entries(this.logTabs)) { x.b.classList.toggle('on', k === this.logTab); x.pane.classList.toggle('hidden', k !== this.logTab); }
+    const P = this.logTabs[this.logTab].pane;
+    P.innerHTML = '';
+    if (this.logTab === 'log') {
+      const rc = h('div', 'rank-card', P);
+      h('div', `rank-plate big plate-${meta.plate}`, rc, `<i>⚓</i>${t('rank.' + rank.id)}`);
+      const steps = h('div', 'rank-steps', rc);
+      RANKS.forEach((r, i) => h('i', i <= rank.i ? 'on' : '', steps));
+      const bar = h('div', 'mode-bar rank-bar', rc);
+      h('div', 'mode-fill', bar).style.transform = `scaleX(${rank.prog})`;
+      h('div', 'rank-next', rc, rank.next ? t('rank.next', t('rank.' + rank.next)).replace('{n}', rank.left) : t('rank.max'));
+      const dc = h('div', 'daily-card', P);
+      const dh = h('div', 'daily-head', dc);
+      h('b', '', dh, `🔥 ${t('daily.streak', daily.streak)}`);
+      if (daily.due) {
+        const cb = h('button', 'big-btn small claim-btn', dh, `${t('daily.claim')} +${daily.amount} 🐚`);
+        cb.addEventListener('click', () => this.handlers.onClaim());
+      } else h('span', 'daily-later', dh, t('daily.later'));
+      this.streakStrip(dc, daily);
+      const st = h('div', 'log-stats', P);
+      for (const [ic, key, val] of [['⚓', 'log.harbors', meta.sold], ['💰', 'log.earned', money(coins)], ['🧽', 'log.jobs', meta.tasks], ['🔥', 'log.best', meta.best]]) {
+        const c = h('div', 'log-stat', st);
+        h('span', 'ls-ic', c, ic);
+        h('b', '', c, `${val}`);
+        h('span', 'ls-lb', c, t(key));
+      }
+      const list = h('div', 'log-list', P);
+      if (!meta.log.length) h('div', 'log-empty', list, t('log.empty'));
+      for (const e of [...meta.log].reverse()) {
+        const row = h('div', 'log-row', list);
+        h('span', 'lr-n', row, t('mode.harborN', e.h));
+        h('span', 'lr-d', row, e.d || '');
+        h('b', '', row, money(e.s));
+      }
+    } else if (this.logTab === 'badges') {
+      h('div', 'log-sub', P, t('log.badgeCount').replace('{n}', meta.badges.length).replace('{m}', BADGES.length));
+      const g = h('div', 'badge-grid', P);
+      for (const b of BADGES) {
+        const got = meta.badges.includes(b.id);
+        const c = h('div', 'badge-card' + (got ? ' got' : ''), g);
+        h('div', 'bc-ic', c, got ? b.ic : '🔒');
+        h('b', '', c, t('badge.' + b.id));
+        h('span', 'bc-desc', c, t('badge.' + b.id + 'D'));
+        h('span', 'bc-reward', c, got ? '✔' : `+${b.shells} 🐚`);
+      }
+    } else {
+      h('div', 'locker-bal', P, `🐚 <b>${meta.shells}</b>`);
+      h('h3', 'locker-h', P, t('lock.paints'));
+      const pg = h('div', 'locker-grid', P);
+      for (const p of PAINTS) this.lockerItem(pg, 'paint', p, meta, `<i class="li-swatch" style="background:${p.c}"></i>`);
+      h('h3', 'locker-h', P, t('lock.plates'));
+      const lg = h('div', 'locker-grid plates', P);
+      for (const p of PLATES) this.lockerItem(lg, 'plate', p, meta, `<i class="rank-plate small plate-${p.id}">${t('plate.' + p.id)}</i>`);
+    }
+  }
+
+  lockerItem(parent, kind, item, meta, art) {
+    const owned = (kind === 'paint' ? meta.paints : meta.plates).includes(item.id);
+    const c = h('div', 'locker-item' + (owned ? ' owned' : ''), parent);
+    h('div', 'li-art', c, art);
+    let label, cls = 'li-btn', on = null;
+    if (kind === 'plate' && meta.plate === item.id) { label = t('lock.inUse'); cls += ' using'; }
+    else if (owned) { label = kind === 'paint' ? t('lock.inPalette') : t('lock.use'); if (kind === 'plate') on = () => this.handlers.onEquip(item.id); else cls += ' using'; }
+    else if (item.rank != null) { label = `🔒 ${t('rank.' + RANKS[item.rank].id)}`; cls += ' locked'; }
+    else { label = `${item.cost} 🐚`; cls += meta.shells >= item.cost ? ' buy' : ' poor'; on = () => this.handlers.onBuy(kind, item.id); }
+    const b = h('button', cls, c, label);
+    if (on) b.addEventListener('click', on);
+  }
+
+  /** Daily reward pop-up: the 7-day strip and one CLAIM button. */
+  buildDaily() {
+    const s = (this.daily = h('div', 'screen modal hidden daily-screen', this.root));
+    h('div', 'mode-backdrop', s).addEventListener('click', () => this.handlers.onDailyClose());
+    const card = h('div', 'card daily-pop', s);
+    h('div', 'card-rivets', card);
+    h('div', 'daily-gift', card, '🎁');
+    h('h2', '', card, T('daily.title'));
+    this.dailyBody = h('div', 'daily-body', card);
+  }
+
+  renderDaily() {
+    const v = this.metaView;
+    if (!v) return;
+    const { daily } = v;
+    const B = this.dailyBody;
+    B.innerHTML = '';
+    h('div', 'daily-sub', B, `🔥 ${t('daily.streak', daily.streak)}`);
+    this.streakStrip(B, daily);
+    if (this.dailyClaimed) {
+      h('div', 'daily-got', B, `+${this.dailyClaimed} 🐚`);
+      h('div', 'daily-later', B, t('daily.later'));
+      const ok = h('button', 'big-btn', B, t('daily.ok'));
+      ok.addEventListener('click', () => this.handlers.onDailyClose());
+    } else {
+      const cb = h('button', 'big-btn claim-btn', B, `${t('daily.claim')} +${daily.amount} 🐚`);
+      h('i', 'shine', cb);
+      cb.addEventListener('click', () => this.handlers.onClaim());
+    }
+  }
+
+  showDaily(claimed = 0) {
+    this.dailyClaimed = claimed;
+    this.daily.classList.remove('hidden');
+    this.title.classList.add('dim', 'deep');
+    this.renderDaily();
+  }
+
+  hideDaily() {
+    this.daily.classList.add('hidden');
+    this.title.classList.remove('deep');
+    if (this.screen === 'title') this.title.classList.remove('dim');
+  }
+
   hideBoard() {
     this.board.classList.add('hidden');
     this.title.classList.remove('deep');
@@ -471,6 +660,7 @@ export class UI {
   /** Re-translate every static label after a language switch (dynamic text refreshes itself). */
   relabel() {
     for (const el of this.root.querySelectorAll('[data-i18n]')) el.innerHTML = t(el.dataset.i18n);
+    if (this.metaView) this.setMeta(this.metaView);
     this.toolBtns.forEach((b, i) => { b.querySelector('img').alt = t(`tool.${TOOLS[i]}`); });
     for (const b of this.root.querySelectorAll('.lang-opt')) b.classList.toggle('selected', b.dataset.lang === getLang());
     document.documentElement.lang = getLang();

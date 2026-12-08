@@ -21,6 +21,7 @@ import * as Audio from './src/audio.js';
 import { runEditor } from './src/editor.js';
 import { Cutscene } from './src/cutscene.js';
 import { grabFrame, makeCard } from './src/share.js';
+import { newMeta, loadMeta, rankOf, dailyState, claimDaily, recordSale, evalBadges, buy, paletteOf } from './src/meta.js';
 import { t as tr, setLang, getLang, detectLang, money, STR } from './src/i18n.js';
 
 const EYE = 1.62;
@@ -292,6 +293,10 @@ function run(mode) {
   // ---------------- play mode ----------------
   // player settings (saved): volumes, look speed, vibration
   const prefs = { music: cfg.audio?.music ?? 0.5, sfx: cfg.audio?.sfx ?? 0.8, look: 1, vibrate: true };
+  // career progression (stage 5): shells, rank, daily streak, badges, unlocks; survives "new game"
+  let meta = newMeta();
+  let dailyShown = false;
+  const pendingBadges = [];
   const haptic = {
     play: (k) => { if (prefs.vibrate) lib.haptics.play(k); },
     start: (o) => { if (prefs.vibrate) lib.haptics.start(o); },
@@ -367,6 +372,7 @@ function run(mode) {
         ui.hideBoard();
         setScreen('title');
         setTimeout(() => ui.fade(false), 120);
+        maybeDaily(700);
       }, 450);
     },
     onGfx: (level) => {
@@ -389,6 +395,51 @@ function run(mode) {
     onWinClose: () => nextHouse(),
     onBoard: () => { Audio.play('sfx_whoosh', { vol: 0.35 }); openBoard(); },
     onBoardClose: () => ui.hideBoard(),
+    onLog: () => { Audio.play('sfx_whoosh', { vol: 0.35 }); pushMeta(); ui.showLog(); },
+    onLogClose: () => ui.hideLog(),
+    onDailyClose: () => {
+      Audio.play('sfx_click', { vol: 0.4 });
+      ui.hideDaily();
+      // badges earned by the claim wait until the pop-up is gone
+      pendingBadges.splice(0).forEach((b, i) => setTimeout(() => badgeToast(b), 300 + i * 2700));
+    },
+    onClaim: () => {
+      const amt = claimDaily(meta);
+      if (!amt) return;
+      Audio.play('sfx_cash', { vol: 0.8 });
+      Audio.play('sfx_sparkle', { vol: 0.6, rate: 1.2 });
+      haptic.play('success');
+      const nb = evalBadges(meta, state.coins);
+      pushMeta();
+      if (!ui.daily.classList.contains('hidden')) { ui.showDaily(amt); pendingBadges.push(...nb); return save(); }
+      ui.showToast(tr('daily.got', amt));
+      nb.forEach((b, i) => setTimeout(() => badgeToast(b), 900 + i * 2700));
+      save();
+    },
+    onBuy: (kind, id) => {
+      const r = buy(meta, kind, id);
+      if (r === 'ok') {
+        Audio.play('sfx_cash', { vol: 0.7 });
+        Audio.play('sfx_sparkle', { vol: 0.5 });
+        haptic.play('success');
+        ui.showToast(tr('lock.got'));
+        if (kind === 'paint') rebuildPalette();
+        pushMeta();
+        save();
+      } else if (r === 'poor') {
+        Audio.play('sfx_click', { vol: 0.4, rate: 0.7 });
+        haptic.play('tick');
+        ui.showToast(tr('lock.poor'));
+      }
+    },
+    onEquip: (id) => {
+      if (!meta.plates.includes(id)) return;
+      meta.plate = id;
+      Audio.play('sfx_click', { vol: 0.5 });
+      haptic.play('tick');
+      pushMeta();
+      save();
+    },
     onShare: (kind) => shareMoment(kind),
     onSkipCut: () => cut && cut.skip(),
     onMarkers: () => {
@@ -454,8 +505,26 @@ function run(mode) {
     else if (s === 4 && ftue.t > 6) ftueGo(5);
   }
 
-  const paintColor = () => cfg.paintColors[state.color] || '#e8f1f2';
-  ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
+  const palette = () => paletteOf(meta, cfg.paintColors);
+  const paintColor = () => palette()[state.color] || '#e8f1f2';
+  function rebuildPalette() {
+    if (state.color >= palette().length) state.color = 0;
+    ui.buildPalette(palette(), state.color, (i) => { state.color = i; save(); });
+  }
+  rebuildPalette();
+  function pushMeta() {
+    ui.setMeta({ meta, daily: dailyState(meta), rank: rankOf(meta.sold), coins: state.coins });
+  }
+  function badgeToast(b) {
+    ui.showToast(`${b.ic} ${tr('badge.' + b.id)} · +${b.shells} 🐚`);
+    Audio.play('sfx_sparkle', { vol: 0.6, rate: 1.3 });
+  }
+  /** The daily reward pops up by itself once a session, on the main menu, once the tutorial is behind the player. */
+  function maybeDaily(delay) {
+    if (dailyShown || !ftue.done || !dailyState(meta).due) return;
+    dailyShown = true;
+    setTimeout(() => { if (state.screen === 'title') { Audio.play('sfx_whoosh', { vol: 0.35 }); ui.showDaily(); } else dailyShown = false; }, delay);
+  }
 
   function selectTool(i) {
     if (i < 0) return;
@@ -536,7 +605,7 @@ function run(mode) {
   function save() {
     clearTimeout(saveT);
     saveT = setTimeout(() => {
-      lib.saveUserGameState({ v: 2, house: state.house, tasks: serialize(H.tasks), coins: state.coins, won: state.won, colorIdx: state.color, gfx, lang: state.lang || null, ftue: ftue.done, prefs: { ...prefs, markers: state.markersOn } }).catch(() => {});
+      lib.saveUserGameState({ v: 2, house: state.house, tasks: serialize(H.tasks), coins: state.coins, won: state.won, colorIdx: state.color, paint: paintColor(), meta, gfx, lang: state.lang || null, ftue: ftue.done, prefs: { ...prefs, markers: state.markersOn } }).catch(() => {});
     }, 1200);
   }
 
@@ -571,6 +640,10 @@ function run(mode) {
       state.coins += sale;
       refreshHud();
       const winSale = sale;
+      const career = recordSale(meta, state.house, sale);
+      const winBadges = evalBadges(meta, state.coins);
+      if (career.unlocked.some((u) => u.kind === 'paint')) rebuildPalette();
+      pushMeta();
       save();
       submitScore();
       // before / after showcase, then the sale card
@@ -579,7 +652,7 @@ function run(mode) {
         Audio.play('sfx_fanfare');
         Audio.play('sfx_cash', { vol: 0.8 });
         haptic.play('success');
-        ui.setWin({ sale: winSale, total: state.coins, shot: winShot, split: winSplit });
+        ui.setWin({ sale: winSale, total: state.coins, shot: winShot, split: winSplit, shells: career.shells + winBadges.reduce((a, b) => a + b.shells, 0), rankUp: career.rankUp, badges: winBadges });
         setScreen('win');
       });
     }
@@ -608,8 +681,13 @@ function run(mode) {
     if (s.ftue || (s.ftue == null && (s.coins > 0 || s.house > 1))) { ftue.done = true; if (ftue.step >= 0) endFtue(); }
     state.coins = s.coins || 0;
     lastSubmitted = state.coins;
+    meta = loadMeta(s.meta, { house: s.house, won: s.won });
+    evalBadges(meta, state.coins); // older saves earn what they already deserve, quietly
     if (s.colorIdx != null) state.color = s.colorIdx;
-    ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
+    if (s.paint) { const k = palette().indexOf(s.paint); if (k >= 0) state.color = k; }
+    rebuildPalette();
+    pushMeta();
+    maybeDaily(900);
     const house = s.v === 2 ? s.house || 1 : 1;
     if (s.won) {
       // the last property was already sold: carry on with the next one
@@ -657,7 +735,7 @@ function run(mode) {
       state.color = 0;
       state.markersOn = true;
       state.tips = {};
-      ui.buildPalette(cfg.paintColors, state.color, (i) => { state.color = i; });
+      rebuildPalette();
       syncSettings();
       enterHouse(1);
       selectTool(0);
@@ -948,6 +1026,8 @@ function run(mode) {
             else if (next) ui.showToast(tr('toast.next', toolName(next)));
           }
           if (res.done) {
+            meta.tasks++;
+            for (const b of evalBadges(meta, state.coins)) setTimeout(() => badgeToast(b), 1400);
             Audio.play('sfx_sparkle', { vol: 0.6 });
             H.fx.burst(hit.point, 0xfff1a8, 40, { speed: 2, up: 3, gravity: 2, life: 1 });
             if (tool !== 'hand') haptic.play('success');
@@ -1038,6 +1118,7 @@ function run(mode) {
   }
 
   refreshHud();
+  pushMeta();
   setScreen('title');
   requestAnimationFrame(loop);
 }
