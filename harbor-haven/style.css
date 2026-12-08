@@ -547,3 +547,54 @@ button { font-family: inherit; cursor: pointer; border: none; -webkit-tap-highli
   .badge-grid { grid-template-columns: repeat(4, 1fr); }
   .locker-grid { grid-template-columns: repeat(6, 1fr); }
 }
+
+/* ---------- Controls layout: always-visible stick + tool rail ---------- */
+/* stick: rests bottom-left; a thumb landing elsewhere on the left half pulls it under the thumb (input.js) */
+.joy-base { display: block; left: 34px; top: auto; bottom: 64px; width: 220px; height: 220px; box-sizing: border-box; opacity: .78;
+  background: radial-gradient(circle, rgba(18,34,62,.35) 0 55%, rgba(18,34,62,.6) 56%); border: 4px solid rgba(217,164,65,.85);
+  box-shadow: inset 0 0 0 6px rgba(255,255,255,.08), 0 8px 18px rgba(0,0,0,.3); transition: opacity .15s; z-index: 2; }
+.joy-base.hidden { display: none; }
+.joy-base.active { opacity: 1; transition: none; }
+.joy-knob { left: 50%; top: 50%; width: 96px; height: 96px; margin: -48px 0 0 -48px; background: radial-gradient(circle at 40% 32%, #fff3c4, #ffd25a 45%, #d9a441); border: 4px solid #fff3c4; box-shadow: 0 6px 0 #8a6420, 0 10px 18px rgba(0,0,0,.35); }
+.joy-base.active .joy-knob { box-shadow: 0 3px 0 #8a6420, 0 6px 12px rgba(0,0,0,.35); }
+.joy-arrow { position: absolute; width: 0; height: 0; border: 12px solid transparent; opacity: .75; }
+.joy-arrow.up { left: 50%; top: 10px; margin-left: -12px; border-bottom: 14px solid #ffe08a; border-top: 0; }
+.joy-arrow.down { left: 50%; bottom: 10px; margin-left: -12px; border-top: 14px solid #ffe08a; border-bottom: 0; }
+.joy-arrow.left { top: 50%; left: 10px; margin-top: -12px; border-right: 14px solid #ffe08a; border-left: 0; }
+.joy-arrow.right { top: 50%; right: 10px; margin-top: -12px; border-left: 14px solid #ffe08a; border-right: 0; }
+.desktop .joy-base { display: none; }
+
+/* portrait: tools stand in a column on the right edge, right above the action button */
+.action-btn { right: 30px; bottom: 64px; width: 184px; height: 184px; }
+.action-btn img { width: 116px; height: 116px; }
+.toolbar { left: auto; right: 20px; bottom: 272px; flex-direction: column-reverse; justify-content: flex-start; gap: 8px; padding: 8px; border-radius: 30px; }
+.tool-btn { position: relative; width: 84px; height: 84px; border-radius: 22px; }
+.tool-btn img { width: 66px; height: 66px; }
+.tool-btn.selected { transform: translateX(-8px) scale(1.08); }
+.tool-name { position: absolute; right: calc(100% + 18px); top: 50%; transform: translate(10px, -50%); padding: 8px 16px; border-radius: 16px; white-space: nowrap; font-size: 22px; font-weight: 900; color: #3a2400; background: linear-gradient(180deg, #ffe08a, #d9a441); border: 3px solid #fff3c4; box-shadow: 0 4px 10px rgba(0,0,0,.3); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.tool-btn.selected .tool-name { opacity: 1; transform: translate(0, -50%); animation: nameFade 1.8s 1.2s forwards; }
+@keyframes nameFade { to { opacity: 0; } }
+.tool-key { display: none; position: absolute; left: 4px; top: 2px; font-size: 16px; color: #ffe08a; }
+.desktop .tool-key { display: block; }
+/* paint swatches sit in a strip above the stick, left of the tool column */
+.palette { left: 20px; right: 136px; bottom: 300px; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px; max-width: none; }
+.palette .swatch { width: 54px; height: 54px; }
+.target-chip { max-width: calc(100% - 260px); }
+.desktop .palette { left: 24px; }
+
+/* landscape: plenty of width, so the tools lie in one row at the bottom centre */
+@media (min-aspect-ratio: 1/1) {
+  .joy-base { left: 40px; bottom: 40px; width: 190px; height: 190px; }
+  .joy-knob { width: 84px; height: 84px; margin: -42px 0 0 -42px; }
+  .action-btn { right: 40px; bottom: 40px; width: 160px; height: 160px; }
+  .action-btn img { width: 100px; height: 100px; }
+  .toolbar { right: auto; left: 50%; bottom: 16px; transform: translateX(-50%); flex-direction: row; }
+  .tool-btn { width: 76px; height: 76px; }
+  .tool-btn img { width: 60px; height: 60px; }
+  .tool-btn.selected { transform: translateY(-8px) scale(1.08); }
+  .tool-name { right: auto; left: 50%; top: auto; bottom: calc(100% + 14px); transform: translate(-50%, 10px); }
+  .tool-btn.selected .tool-name { transform: translate(-50%, 0); }
+  .palette { left: 50%; right: auto; bottom: 178px; transform: translateX(-50%); flex-wrap: nowrap; }
+  .palette .swatch { width: 48px; height: 48px; }
+  .target-chip { max-width: 60%; }
+}

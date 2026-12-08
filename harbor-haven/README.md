@@ -286,3 +286,11 @@ All rules live in `src/meta.js` (pure, unit-tested); the save gains a `meta` obj
 - Headless runs in portrait 720×1280 and landscape 1280×720: fresh player, returning player with a due daily
   reward, logbook tabs, buying, rank-up win card. No console errors.
 - Still to check on a real phone before publishing: slider drag, vibration, daily reward after midnight.
+
+## Controls layout (visible stick + tool rail)
+- The stick always sits bottom-left during play (navy ring, brass knob, direction arrows). A thumb that lands
+  away from it on the left half pulls the stick under the thumb; on release it slides home. Hidden on
+  mouse-and-keyboard devices (`lib.shouldUseTouchControls()` false), where WASD moves.
+- Portrait: tools form a column on the right edge above a larger action button; the paint palette sits above
+  the stick. Landscape: tools form one row at the bottom centre with the palette above it.
+- The selected tool shows its name in a brass tag for about two seconds; desktop shows the 1–7 hotkeys.

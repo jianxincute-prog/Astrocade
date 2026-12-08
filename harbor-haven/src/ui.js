@@ -23,7 +23,10 @@ export class UI {
     this.handlers = handlers;
     this.touch = h('div', 'touch-surface', root);
     this.joyBase = h('div', 'joy-base', root);
+    for (const d of ['up', 'right', 'down', 'left']) h('i', `joy-arrow ${d}`, this.joyBase);
     this.joyKnob = h('div', 'joy-knob', this.joyBase);
+    // mouse-and-keyboard players move with WASD: no stick for them
+    if (lib.shouldUseTouchControls && !lib.shouldUseTouchControls()) root.classList.add('desktop');
 
     this.hud = h('div', 'hud hidden', root);
     const top = h('div', 'hud-top', this.hud);
@@ -60,6 +63,8 @@ export class UI {
       const img = h('img', '', b);
       img.src = icon(tool);
       img.alt = t(`tool.${tool}`);
+      h('span', 'tool-name', b, T(`tool.${tool}`));
+      h('b', 'tool-key', b, `${i + 1}`);
       b.addEventListener('pointerdown', (e) => { e.stopPropagation(); handlers.onTool(i); });
       return b;
     });
@@ -707,6 +712,7 @@ export class UI {
     if (name !== 'play' && this.momentBtn) this.momentBtn.classList.add('hidden');
     if (this.coachEl) this.coachEl.style.visibility = name === 'play' ? '' : 'hidden';
     this.hud.classList.toggle('hidden', !['play', 'pause', 'win', 'psettings'].includes(name));
+    this.joyBase.classList.toggle('hidden', name !== 'play');
     this.pause.classList.toggle('hidden', name !== 'pause');
     this.win.classList.toggle('hidden', name !== 'win');
     this.cut.classList.toggle('hidden', name !== 'cutscene');

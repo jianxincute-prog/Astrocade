@@ -70,10 +70,16 @@ export class Input {
     const rect = this.surface.getBoundingClientRect();
     const x = (e.clientX - rect.left) / rect.width;
     if (x < 0.5 && !this.joy) {
-      this.joy = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      this.joyBase.style.display = 'block';
-      this.joyBase.style.transform = `translate(${e.clientX - rect.left - 80}px, ${e.clientY - rect.top - 80}px)`;
-      this.joyKnob.style.transform = 'translate(0px, 0px)';
+      // the stick always sits bottom-left; a thumb that lands away from it pulls the whole stick under the thumb
+      this.joyBase.style.transform = '';
+      const b = this.joyBase.getBoundingClientRect();
+      const hx = b.left + b.width / 2, hy = b.top + b.height / 2;
+      const near = Math.hypot(e.clientX - hx, e.clientY - hy) <= b.width * 0.6;
+      const ox = near ? hx : e.clientX, oy = near ? hy : e.clientY;
+      if (!near) this.joyBase.style.transform = `translate(${ox - hx}px, ${oy - hy}px)`;
+      this.joy = { id: e.pointerId, x: ox, y: oy, r: b.width * 0.36 };
+      this.joyBase.classList.add('active');
+      this.moveEv(e);
     } else if (this.lookId === null) {
       this.lookId = e.pointerId;
       this.lx = e.clientX; this.ly = e.clientY;
@@ -85,7 +91,7 @@ export class Input {
       let dx = e.clientX - this.joy.x;
       let dy = e.clientY - this.joy.y;
       const d = Math.hypot(dx, dy);
-      const R = 70;
+      const R = this.joy.r;
       if (d > R) { dx = (dx / d) * R; dy = (dy / d) * R; }
       this.move.x = dx / R;
       this.move.y = -dy / R;
@@ -101,9 +107,16 @@ export class Input {
     if (this.joy && e.pointerId === this.joy.id) {
       this.joy = null;
       this.move.x = this.move.y = 0;
-      this.joyBase.style.display = 'none';
+      this.homeStick();
     }
     if (e.pointerId === this.lookId) this.lookId = null;
+  }
+
+  /** Send the stick back to its resting place, knob centred. */
+  homeStick() {
+    this.joyBase.classList.remove('active');
+    this.joyBase.style.transform = '';
+    this.joyKnob.style.transform = '';
   }
 
   /** Combined movement vector (joystick + keys). */
@@ -131,7 +144,7 @@ export class Input {
     this.lookId = null;
     this.move.x = this.move.y = 0;
     this.actionButton = false;
-    this.joyBase.style.display = 'none';
+    this.homeStick();
     if (document.exitPointerLock && this.locked) document.exitPointerLock();
   }
 }
