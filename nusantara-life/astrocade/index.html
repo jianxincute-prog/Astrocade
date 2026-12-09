@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Nusantara Life</title>
+<style>
+:root{--maroon:#7a1f2b;--red:#d7263d;--cream:#fff3dc;--gold:#f2b632;--teal:#1f7a6d;--dark:#2a1a12;--s:1}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#24131a;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+ font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Naskh Arabic","Cairo",sans-serif;color:var(--dark)}
+body{background:radial-gradient(circle at 50% 30%,#5a2230,#1c0f14 70%)}
+#stage{position:absolute;left:50%;top:50%;width:720px;height:1280px;transform:translate(-50%,-50%) scale(var(--s));overflow:hidden;background:var(--cream);box-shadow:0 0 60px #0008}
+canvas{position:absolute;left:0;top:0;width:720px;height:1280px}
+#fx{pointer-events:none;z-index:60}
+.screen{position:absolute;inset:0;display:none}
+.screen.on{display:block}
+button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid #2b6cff;outline-offset:2px}
+.hidden{display:none!important}
+/* loading */
+#loading{background:linear-gradient(#ffb46b,#ffe0a3);z-index:5}
+.logo{position:absolute;left:0;right:0;text-align:center}
+.logo .em{font-size:150px;line-height:1;filter:drop-shadow(0 8px 0 #0002)}
+.logo h1{margin:10px 0 0;font-size:76px;font-weight:900;color:var(--maroon);letter-spacing:1px;text-shadow:0 5px 0 #fff,0 9px 0 #0002}
+.logo p{margin:6px 0 0;font-size:30px;font-weight:700;color:#7a3b1f}
+#ldBar{position:absolute;left:110px;right:110px;top:900px;height:34px;border-radius:20px;background:#fff8;border:4px solid var(--maroon);overflow:hidden}
+#ldBar i{display:block;height:100%;width:0;background:repeating-linear-gradient(45deg,var(--red) 0 22px,#e8485c 22px 44px);transition:width .2s}
+#ldTxt{position:absolute;left:0;right:0;top:950px;text-align:center;font-size:28px;font-weight:700;color:#7a3b1f}
+/* menu */
+#menu{z-index:5}
+#mDaily{position:absolute;left:60px;right:60px;top:520px;text-align:center;background:#fffd;border:4px solid var(--gold);border-radius:24px;padding:12px;font-size:26px;font-weight:800;color:#7a3b1f;animation:pop .5s}
+.big{display:flex;flex-direction:column;align-items:center;justify-content:center;position:absolute;left:90px;right:90px;border-radius:36px;font-weight:900;box-shadow:0 10px 0 #0003;transition:transform .08s}
+.big:active{transform:translateY(5px);box-shadow:0 5px 0 #0003}
+#mPlay{top:820px;height:140px;background:linear-gradient(#ff4d5e,var(--red));color:#fff;font-size:44px;border:5px solid #fff;animation:breathe 1.8s ease-in-out infinite}
+#mCont{top:668px;height:124px;background:linear-gradient(#2fb39f,var(--teal));color:#fff;font-size:38px;border:5px solid #fff}
+#mCont small{font-size:24px;font-weight:700;opacity:.95}
+#mBest{position:absolute;left:0;right:0;top:982px;text-align:center;font-size:28px;font-weight:800;color:#fff;text-shadow:0 3px 0 #0006}
+.irow{position:absolute;left:0;right:0;top:1060px;display:flex;justify-content:center;gap:28px}
+.ib{width:104px;height:104px;border-radius:30px;background:#fffe;font-size:50px;box-shadow:0 7px 0 #0003;display:flex;align-items:center;justify-content:center}
+.ib:active{transform:translateY(4px);box-shadow:0 3px 0 #0003}
+@keyframes breathe{50%{transform:scale(1.04)}}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+/* game */
+#game{background:var(--cream);background-image:radial-gradient(circle at 20px 20px,#f3dcb5 3px,transparent 4px),radial-gradient(circle at 60px 60px,#f6e3c2 3px,transparent 4px);background-size:80px 80px}
+.top{position:absolute;left:0;right:0;top:0;height:96px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--maroon)}
+.top .ib{width:96px;height:76px;font-size:40px;border-radius:22px;box-shadow:none;background:#ffffff22}
+.chip{flex:1;height:68px;border-radius:34px;background:#ffffff22;color:#fff;font-weight:900;font-size:32px;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.chip.money{flex:1.3;color:#ffe08a}
+.profile{position:absolute;left:18px;right:18px;top:110px;height:150px;display:flex;gap:18px;align-items:center;background:#fff;border-radius:28px;padding:12px 18px;box-shadow:0 6px 0 #0001;border:3px solid #f1d7aa}
+.ava{width:120px;height:120px;border-radius:60px;background:linear-gradient(#ffe3a3,#ffc36b);font-size:80px;display:flex;align-items:center;justify-content:center;flex:none;transition:transform .2s}
+.ava.bump{animation:pop .4s}
+.pinfo{flex:1;min-width:0}
+.pname{font-size:36px;font-weight:900;color:var(--maroon);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psub{font-size:25px;font-weight:700;color:#6b4a35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.gossip{position:absolute;left:18px;right:18px;top:272px;height:52px;display:flex;align-items:center;gap:12px;font-size:24px;font-weight:800;color:#6b4a35}
+.gossip span{white-space:nowrap}
+.gbar{flex:1;height:24px;border-radius:12px;background:#0001;overflow:hidden;border:2px solid #0002}
+.gbar i{display:block;height:100%;width:10%;background:linear-gradient(90deg,#ffb347,#e63946);transition:width .4s}
+.gossip.hot{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.log{position:absolute;left:18px;right:18px;top:334px;height:496px;overflow-y:auto;background:#fffaf0;border-radius:24px;border:3px solid #f1d7aa;padding:10px 18px;scroll-behavior:smooth}
+.yr{padding:10px 0;border-bottom:2px dashed #f0dcbc;font-size:25px;line-height:1.35}
+.yr b{color:var(--maroon);font-size:26px}
+.yr div{margin-top:2px}
+.yr .ch{color:var(--teal);font-weight:700}
+.stats{position:absolute;left:18px;right:18px;top:840px;height:162px;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;background:#fff;border-radius:24px;padding:16px 18px;border:3px solid #f1d7aa}
+.st{display:flex;flex-direction:column;justify-content:center}
+.st .lb{display:flex;justify-content:space-between;font-size:24px;font-weight:800;color:#6b4a35}
+.st .bar{height:22px;border-radius:11px;background:#0001;overflow:hidden;margin-top:6px}
+.st .bar i{display:block;height:100%;border-radius:11px;transition:width .4s}
+.energy{position:absolute;left:0;right:0;top:1008px;height:40px;text-align:center;font-size:30px;letter-spacing:6px}
+.bottom{position:absolute;left:0;right:0;bottom:0;height:192px;display:flex;align-items:center;justify-content:space-around;padding:0 10px;background:var(--maroon);border-radius:40px 40px 0 0}
+.tab{width:112px;height:130px;border-radius:26px;background:#ffffff1c;color:#fff;font-size:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.tab span{font-size:19px;font-weight:800;max-width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab:active{background:#ffffff33}
+.tab.pulse{animation:breathe .9s infinite;background:#ffd16655}
+.age{width:176px;height:176px;margin-top:-70px;border-radius:88px;background:radial-gradient(circle at 40% 35%,#ffe28a,var(--gold) 60%,#d18e00);border:8px solid #fff;box-shadow:0 10px 0 #0004;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--maroon)}
+.age b{font-size:60px;line-height:1}
+.age span{font-size:24px;font-weight:900}
+.age:active{transform:translateY(5px);box-shadow:0 5px 0 #0004}
+.hand{position:absolute;left:330px;top:900px;font-size:80px;pointer-events:none;animation:hand 1s infinite;z-index:20}
+@keyframes hand{50%{transform:translateY(-26px)}}
+/* overlays */
+.ov{position:absolute;inset:0;background:#1a0b0fb8;display:flex;align-items:center;justify-content:center;z-index:40}
+#sheet{z-index:35;align-items:flex-end}
+.card{width:640px;max-height:1160px;overflow-y:auto;background:var(--cream);border-radius:36px;padding:30px;border:6px solid var(--gold);box-shadow:0 14px 0 #0005;animation:pop .3s;text-align:center}
+#sheet .card{width:720px;border-radius:40px 40px 0 0;border-bottom:0;max-height:1000px;animation:up .25s;text-align:start}
+@keyframes up{from{transform:translateY(300px)}}
+.card h2{margin:0 0 16px;font-size:40px;color:var(--maroon);text-align:center}
+.card .em{font-size:110px;line-height:1.1}
+.card p{font-size:31px;font-weight:700;line-height:1.35;margin:12px 0 22px}
+.choice{display:block;width:100%;min-height:100px;margin:14px 0 0;padding:14px 22px;border-radius:26px;background:#fff;border:4px solid var(--maroon);font-size:30px;font-weight:800;color:var(--maroon);box-shadow:0 6px 0 #0002;text-align:center}
+.choice:active{transform:translateY(3px);box-shadow:0 3px 0 #0002}
+.choice:disabled{opacity:.45}
+.choice small{display:block;font-size:22px;font-weight:700;color:#7a5a45;margin-top:4px}
+.choice.prim{background:var(--red);color:#fff;border-color:#fff}
+.choice.ok{background:var(--teal);color:#fff;border-color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.it{min-height:150px;border-radius:24px;background:#fff;border:3px solid #ecd0a2;padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;font-weight:800;font-size:24px;color:var(--dark)}
+.it .e{font-size:52px;line-height:1}
+.it small{font-size:20px;color:#7a5a45;font-weight:700}
+.it:disabled{opacity:.42}
+.it.got{border-color:var(--teal);background:#e8fff9}
+.row{display:flex;align-items:center;gap:14px;background:#fff;border:3px solid #ecd0a2;border-radius:24px;padding:12px 16px;margin-top:12px}
+.row .e{font-size:54px;flex:none;width:70px;text-align:center}
+.row .tx{flex:1;min-width:0;font-weight:800;font-size:26px}
+.row .tx small{display:block;font-size:21px;color:#7a5a45;font-weight:700}
+.row .act{flex:none;min-width:150px;height:96px;border-radius:22px;background:var(--teal);color:#fff;font-weight:900;font-size:24px;padding:0 12px}
+.row .act:disabled{background:#bbb}
+.seg{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.seg button{min-width:96px;height:96px;padding:0 12px;border-radius:20px;background:#fff;border:3px solid #ecd0a2;font-weight:800;font-size:22px}
+.seg button.sel{background:var(--teal);color:#fff;border-color:var(--teal)}
+.sec{font-size:26px;font-weight:900;color:var(--maroon);margin:22px 4px 4px}
+.hint{font-size:24px;font-weight:700;color:#7a5a45;text-align:center;margin:8px 0}
+/* mini games */
+.timer{height:20px;border-radius:10px;background:#0001;overflow:hidden;margin:10px 0}
+.timer i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--teal),var(--gold))}
+.q{font-size:76px;font-weight:900;color:var(--maroon);margin:20px 0}
+.pole{position:relative;height:620px;width:100%;margin:10px 0;border-radius:24px;background:linear-gradient(#9fd8ff,#e6f6ff);overflow:hidden}
+.pole .stick{position:absolute;left:50%;top:90px;bottom:0;width:44px;margin-left:-22px;border-radius:22px;background:repeating-linear-gradient(0deg,#b5651d 0 30px,#cf7f33 30px 60px);box-shadow:inset -8px 0 0 #0002}
+.pole .prize{position:absolute;left:0;right:0;top:12px;font-size:58px;text-align:center;letter-spacing:10px}
+.pole .who{position:absolute;left:50%;font-size:84px;margin-left:-46px;transition:bottom .05s linear}
+.pole .slip{position:absolute;left:20px;bottom:20px;font-size:44px}
+/* floats & toast */
+#floats{position:absolute;inset:0;pointer-events:none;z-index:70}
+.fl{position:absolute;font-size:34px;font-weight:900;text-shadow:0 3px 0 #fff,0 0 8px #fff;animation:fl 1.3s ease-out forwards;white-space:nowrap}
+@keyframes fl{0%{transform:translateY(0) scale(.6);opacity:0}15%{transform:translateY(-10px) scale(1.1);opacity:1}100%{transform:translateY(-150px) scale(1);opacity:0}}
+#toast{position:absolute;left:50px;right:50px;top:120px;z-index:80;background:#2a1a12ee;color:#fff;border-radius:24px;padding:18px 22px;font-size:27px;font-weight:800;text-align:center;pointer-events:none;transition:opacity .3s;opacity:0}
+#toast.show{opacity:1}
+[dir=rtl] .yr,[dir=rtl] .row .tx{text-align:right}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg"></canvas>
+  <section id="loading" class="screen on">
+    <div class="logo" style="top:300px"><div class="em">🏡</div><h1>Nusantara Life</h1><p data-t="tagline"></p></div>
+    <div id="ldBar"><i></i></div>
+    <div id="ldTxt"></div>
+  </section>
+  <section id="menu" class="screen">
+    <div class="logo" style="top:250px"><h1 style="font-size:84px">Nusantara Life</h1><p data-t="tagline" style="color:#5a2a12"></p></div>
+    <div id="mDaily" class="hidden"></div>
+    <button id="mCont" class="big hidden"><span data-t="cont"></span><small id="mContSub"></small></button>
+    <button id="mPlay" class="big"><span data-t="play"></span></button>
+    <div id="mBest"></div>
+    <div class="irow">
+      <button class="ib" id="mSet" aria-label="settings">⚙️</button>
+      <button class="ib" id="mSnd" aria-label="sound">🔊</button>
+      <button class="ib" id="mHelp" aria-label="help">❓</button>
+      <button class="ib" id="mAlb" aria-label="album">🏆</button>
+    </div>
+  </section>
+  <section id="game" class="screen">
+    <div class="top">
+      <button class="ib" id="gSet" aria-label="settings">⚙️</button>
+      <div class="chip" id="gAge"></div>
+      <div class="chip money" id="gMoney"></div>
+    </div>
+    <div class="profile">
+      <div class="ava" id="gAva">👶</div>
+      <div class="pinfo"><div class="pname" id="gName"></div><div class="psub" id="gSub"></div><div class="psub" id="gFam"></div></div>
+    </div>
+    <div class="gossip" id="gGos"><span>🗣️ <span data-t="gossip"></span></span><div class="gbar"><i id="gGossip"></i></div></div>
+    <div class="log" id="gLog"></div>
+    <div class="stats" id="gStats"></div>
+    <div class="energy" id="gEnergy"></div>
+    <div class="bottom">
+      <button class="tab" id="tAct">🎯<span data-t="acts"></span></button>
+      <button class="tab" id="tCar">💼<span data-t="career"></span></button>
+      <button class="age" id="bAge"><b dir="ltr">+1</b><span data-t="ageUpS"></span></button>
+      <button class="tab" id="tAst">🏠<span data-t="assets"></span></button>
+      <button class="tab" id="tAlb">🏆<span data-t="album"></span></button>
+    </div>
+    <div class="hand hidden" id="hand">👆</div>
+  </section>
+  <div id="sheet" class="ov hidden"><div class="card" id="sheetC"></div></div>
+  <div id="modal" class="ov hidden"><div class="card" id="modalC"></div></div>
+  <canvas id="fx"></canvas>
+  <div id="floats"></div>
+  <div id="toast"></div>
+</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
