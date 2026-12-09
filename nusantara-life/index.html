@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Nusantara Life</title>
+<style>
+:root{--maroon:#7a1f2b;--red:#d7263d;--cream:#fff3dc;--gold:#f2b632;--teal:#1f7a6d;--dark:#2a1a12;--s:1}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#24131a;touch-action:manipulation;user-select:none;-webkit-user-select:none;
+ font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Naskh Arabic","Cairo",sans-serif;color:var(--dark)}
+body{background:radial-gradient(circle at 50% 30%,#5a2230,#1c0f14 70%)}
+#stage{position:absolute;left:50%;top:50%;width:720px;height:1280px;transform:translate(-50%,-50%) scale(var(--s));overflow:hidden;background:var(--cream);box-shadow:0 0 60px #0008}
+canvas{position:absolute;left:0;top:0;width:720px;height:1280px}
+#fx{pointer-events:none;z-index:60}
+.screen{position:absolute;inset:0;display:none}
+.screen.on{display:block}
+button{font-family:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid #2b6cff;outline-offset:2px}
+.hidden{display:none!important}
+/* loading */
+#loading{background:linear-gradient(#ffb46b,#ffe0a3);z-index:5}
+.logo{position:absolute;left:0;right:0;text-align:center}
+.logo .em{font-size:150px;line-height:1;filter:drop-shadow(0 8px 0 #0002)}
+.logo h1{margin:10px 0 0;font-size:76px;font-weight:900;color:var(--maroon);letter-spacing:1px;text-shadow:0 5px 0 #fff,0 9px 0 #0002}
+.logo p{margin:6px 0 0;font-size:30px;font-weight:700;color:#7a3b1f}
+#ldBar{position:absolute;left:110px;right:110px;top:900px;height:34px;border-radius:20px;background:#fff8;border:4px solid var(--maroon);overflow:hidden}
+#ldBar i{display:block;height:100%;width:0;background:repeating-linear-gradient(45deg,var(--red) 0 22px,#e8485c 22px 44px);transition:width .2s}
+#ldTxt{position:absolute;left:0;right:0;top:950px;text-align:center;font-size:28px;font-weight:700;color:#7a3b1f}
+/* menu */
+#menu{z-index:5}
+#mDaily{position:absolute;left:60px;right:60px;top:520px;text-align:center;background:#fffd;border:4px solid var(--gold);border-radius:24px;padding:12px;font-size:26px;font-weight:800;color:#7a3b1f;animation:pop .5s}
+.big{display:flex;flex-direction:column;align-items:center;justify-content:center;position:absolute;left:90px;right:90px;border-radius:36px;font-weight:900;box-shadow:0 10px 0 #0003;transition:transform .08s}
+.big:active{transform:translateY(5px);box-shadow:0 5px 0 #0003}
+#mPlay{top:820px;height:140px;background:linear-gradient(#ff4d5e,var(--red));color:#fff;font-size:44px;border:5px solid #fff;animation:breathe 1.8s ease-in-out infinite}
+#mCont{top:668px;height:124px;background:linear-gradient(#2fb39f,var(--teal));color:#fff;font-size:38px;border:5px solid #fff}
+#mCont small{font-size:24px;font-weight:700;opacity:.95}
+#mBest{position:absolute;left:0;right:0;top:982px;text-align:center;font-size:28px;font-weight:800;color:#fff;text-shadow:0 3px 0 #0006}
+.irow{position:absolute;left:0;right:0;top:1060px;display:flex;justify-content:center;gap:28px}
+.ib{width:104px;height:104px;border-radius:30px;background:#fffe;font-size:50px;box-shadow:0 7px 0 #0003;display:flex;align-items:center;justify-content:center}
+.ib:active{transform:translateY(4px);box-shadow:0 3px 0 #0003}
+@keyframes breathe{50%{transform:scale(1.04)}}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+/* game */
+#game{background:var(--cream);background-image:radial-gradient(circle at 20px 20px,#f3dcb5 3px,transparent 4px),radial-gradient(circle at 60px 60px,#f6e3c2 3px,transparent 4px);background-size:80px 80px}
+.top{position:absolute;left:0;right:0;top:0;height:96px;display:flex;align-items:center;gap:14px;padding:0 18px;background:var(--maroon)}
+.top .ib{width:96px;height:76px;font-size:40px;border-radius:22px;box-shadow:none;background:#ffffff22}
+.chip{flex:1;height:68px;border-radius:34px;background:#ffffff22;color:#fff;font-weight:900;font-size:32px;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.chip.money{flex:1.3;color:#ffe08a}
+.profile{position:absolute;left:18px;right:18px;top:110px;height:150px;display:flex;gap:18px;align-items:center;background:#fff;border-radius:28px;padding:12px 18px;box-shadow:0 6px 0 #0001;border:3px solid #f1d7aa}
+.ava{width:120px;height:120px;border-radius:60px;background:linear-gradient(#ffe3a3,#ffc36b);font-size:80px;display:flex;align-items:center;justify-content:center;flex:none;transition:transform .2s}
+.ava.bump{animation:pop .4s}
+.pinfo{flex:1;min-width:0}
+.pname{font-size:36px;font-weight:900;color:var(--maroon);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.psub{font-size:25px;font-weight:700;color:#6b4a35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.gossip{position:absolute;left:18px;right:18px;top:272px;height:52px;display:flex;align-items:center;gap:12px;font-size:24px;font-weight:800;color:#6b4a35}
+.gossip span{white-space:nowrap}
+.gbar{flex:1;height:24px;border-radius:12px;background:#0001;overflow:hidden;border:2px solid #0002}
+.gbar i{display:block;height:100%;width:10%;background:linear-gradient(90deg,#ffb347,#e63946);transition:width .4s}
+.gossip.hot{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.log{position:absolute;left:18px;right:18px;top:334px;height:496px;overflow-y:auto;background:#fffaf0;border-radius:24px;border:3px solid #f1d7aa;padding:10px 18px;scroll-behavior:smooth}
+.yr{padding:10px 0;border-bottom:2px dashed #f0dcbc;font-size:25px;line-height:1.35}
+.yr b{color:var(--maroon);font-size:26px}
+.yr div{margin-top:2px}
+.yr .ch{color:var(--teal);font-weight:700}
+.stats{position:absolute;left:18px;right:18px;top:840px;height:162px;display:grid;grid-template-columns:1fr 1fr;gap:10px 18px;background:#fff;border-radius:24px;padding:16px 18px;border:3px solid #f1d7aa}
+.st{display:flex;flex-direction:column;justify-content:center}
+.st .lb{display:flex;justify-content:space-between;font-size:24px;font-weight:800;color:#6b4a35}
+.st .bar{height:22px;border-radius:11px;background:#0001;overflow:hidden;margin-top:6px}
+.st .bar i{display:block;height:100%;border-radius:11px;transition:width .4s}
+.energy{position:absolute;left:0;right:0;top:1008px;height:40px;text-align:center;font-size:30px;letter-spacing:6px}
+.bottom{position:absolute;left:0;right:0;bottom:0;height:192px;display:flex;align-items:center;justify-content:space-around;padding:0 10px;background:var(--maroon);border-radius:40px 40px 0 0}
+.tab{width:112px;height:130px;border-radius:26px;background:#ffffff1c;color:#fff;font-size:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.tab span{font-size:19px;font-weight:800;max-width:108px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab:active{background:#ffffff33}
+.tab.pulse{animation:breathe .9s infinite;background:#ffd16655}
+.age{width:176px;height:176px;margin-top:-70px;border-radius:88px;background:radial-gradient(circle at 40% 35%,#ffe28a,var(--gold) 60%,#d18e00);border:8px solid #fff;box-shadow:0 10px 0 #0004;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--maroon)}
+.age b{font-size:60px;line-height:1}
+.age span{font-size:24px;font-weight:900}
+.age:active{transform:translateY(5px);box-shadow:0 5px 0 #0004}
+.hand{position:absolute;left:330px;top:900px;font-size:80px;pointer-events:none;animation:hand 1s infinite;z-index:20}
+@keyframes hand{50%{transform:translateY(-26px)}}
+/* overlays */
+.ov{position:absolute;inset:0;background:#1a0b0fb8;display:flex;align-items:center;justify-content:center;z-index:40}
+#sheet{z-index:35;align-items:flex-end}
+.card{width:640px;max-height:1160px;overflow-y:auto;background:var(--cream);border-radius:36px;padding:30px;border:6px solid var(--gold);box-shadow:0 14px 0 #0005;animation:pop .3s;text-align:center}
+#sheet .card{width:720px;border-radius:40px 40px 0 0;border-bottom:0;max-height:1000px;animation:up .25s;text-align:start}
+@keyframes up{from{transform:translateY(300px)}}
+.card h2{margin:0 0 16px;font-size:40px;color:var(--maroon);text-align:center}
+.card .em{font-size:110px;line-height:1.1}
+.card p{font-size:31px;font-weight:700;line-height:1.35;margin:12px 0 22px}
+.choice{display:block;width:100%;min-height:100px;margin:14px 0 0;padding:14px 22px;border-radius:26px;background:#fff;border:4px solid var(--maroon);font-size:30px;font-weight:800;color:var(--maroon);box-shadow:0 6px 0 #0002;text-align:center}
+.choice:active{transform:translateY(3px);box-shadow:0 3px 0 #0002}
+.choice:disabled{opacity:.45}
+.choice small{display:block;font-size:22px;font-weight:700;color:#7a5a45;margin-top:4px}
+.choice.prim{background:var(--red);color:#fff;border-color:#fff}
+.choice.ok{background:var(--teal);color:#fff;border-color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.it{min-height:150px;border-radius:24px;background:#fff;border:3px solid #ecd0a2;padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;font-weight:800;font-size:24px;color:var(--dark)}
+.it .e{font-size:52px;line-height:1}
+.it small{font-size:20px;color:#7a5a45;font-weight:700}
+.it:disabled{opacity:.42}
+.it.got{border-color:var(--teal);background:#e8fff9}
+.row{display:flex;align-items:center;gap:14px;background:#fff;border:3px solid #ecd0a2;border-radius:24px;padding:12px 16px;margin-top:12px}
+.row .e{font-size:54px;flex:none;width:70px;text-align:center}
+.row .tx{flex:1;min-width:0;font-weight:800;font-size:26px}
+.row .tx small{display:block;font-size:21px;color:#7a5a45;font-weight:700}
+.row .act{flex:none;min-width:150px;height:96px;border-radius:22px;background:var(--teal);color:#fff;font-weight:900;font-size:24px;padding:0 12px}
+.row .act:disabled{background:#bbb}
+.seg{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.seg button{min-width:96px;height:96px;padding:0 12px;border-radius:20px;background:#fff;border:3px solid #ecd0a2;font-weight:800;font-size:22px}
+.seg button.sel{background:var(--teal);color:#fff;border-color:var(--teal)}
+.sec{font-size:26px;font-weight:900;color:var(--maroon);margin:22px 4px 4px}
+.hint{font-size:24px;font-weight:700;color:#7a5a45;text-align:center;margin:8px 0}
+/* mini games */
+.timer{height:20px;border-radius:10px;background:#0001;overflow:hidden;margin:10px 0}
+.timer i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--teal),var(--gold))}
+.q{font-size:76px;font-weight:900;color:var(--maroon);margin:20px 0}
+.pole{position:relative;height:620px;width:100%;margin:10px 0;border-radius:24px;background:linear-gradient(#9fd8ff,#e6f6ff);overflow:hidden}
+.pole .stick{position:absolute;left:50%;top:90px;bottom:0;width:44px;margin-left:-22px;border-radius:22px;background:repeating-linear-gradient(0deg,#b5651d 0 30px,#cf7f33 30px 60px);box-shadow:inset -8px 0 0 #0002}
+.pole .prize{position:absolute;left:0;right:0;top:12px;font-size:58px;text-align:center;letter-spacing:10px}
+.pole .who{position:absolute;left:50%;font-size:84px;margin-left:-46px;transition:bottom .05s linear}
+.pole .slip{position:absolute;left:20px;bottom:20px;font-size:44px}
+/* floats & toast */
+#floats{position:absolute;inset:0;pointer-events:none;z-index:70}
+.fl{position:absolute;font-size:34px;font-weight:900;text-shadow:0 3px 0 #fff,0 0 8px #fff;animation:fl 1.3s ease-out forwards;white-space:nowrap}
+@keyframes fl{0%{transform:translateY(0) scale(.6);opacity:0}15%{transform:translateY(-10px) scale(1.1);opacity:1}100%{transform:translateY(-150px) scale(1);opacity:0}}
+#toast{position:absolute;left:50px;right:50px;top:120px;z-index:80;background:#2a1a12ee;color:#fff;border-radius:24px;padding:18px 22px;font-size:27px;font-weight:800;text-align:center;pointer-events:none;transition:opacity .3s;opacity:0}
+#toast.show{opacity:1}
+[dir=rtl] .yr,[dir=rtl] .row .tx{text-align:right}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="bg"></canvas>
+  <section id="loading" class="screen on">
+    <div class="logo" style="top:300px"><div class="em">🏡</div><h1>Nusantara Life</h1><p data-t="tagline"></p></div>
+    <div id="ldBar"><i></i></div>
+    <div id="ldTxt"></div>
+  </section>
+  <section id="menu" class="screen">
+    <div class="logo" style="top:250px"><h1 style="font-size:84px">Nusantara Life</h1><p data-t="tagline" style="color:#5a2a12"></p></div>
+    <div id="mDaily" class="hidden"></div>
+    <button id="mCont" class="big hidden"><span data-t="cont"></span><small id="mContSub"></small></button>
+    <button id="mPlay" class="big"><span data-t="play"></span></button>
+    <div id="mBest"></div>
+    <div class="irow">
+      <button class="ib" id="mSet" aria-label="settings">⚙️</button>
+      <button class="ib" id="mSnd" aria-label="sound">🔊</button>
+      <button class="ib" id="mHelp" aria-label="help">❓</button>
+      <button class="ib" id="mAlb" aria-label="album">🏆</button>
+    </div>
+  </section>
+  <section id="game" class="screen">
+    <div class="top">
+      <button class="ib" id="gSet" aria-label="settings">⚙️</button>
+      <div class="chip" id="gAge"></div>
+      <div class="chip money" id="gMoney"></div>
+    </div>
+    <div class="profile">
+      <div class="ava" id="gAva">👶</div>
+      <div class="pinfo"><div class="pname" id="gName"></div><div class="psub" id="gSub"></div><div class="psub" id="gFam"></div></div>
+    </div>
+    <div class="gossip" id="gGos"><span>🗣️ <span data-t="gossip"></span></span><div class="gbar"><i id="gGossip"></i></div></div>
+    <div class="log" id="gLog"></div>
+    <div class="stats" id="gStats"></div>
+    <div class="energy" id="gEnergy"></div>
+    <div class="bottom">
+      <button class="tab" id="tAct">🎯<span data-t="acts"></span></button>
+      <button class="tab" id="tCar">💼<span data-t="career"></span></button>
+      <button class="age" id="bAge"><b dir="ltr">+1</b><span data-t="ageUpS"></span></button>
+      <button class="tab" id="tAst">🏠<span data-t="assets"></span></button>
+      <button class="tab" id="tAlb">🏆<span data-t="album"></span></button>
+    </div>
+    <div class="hand hidden" id="hand">👆</div>
+  </section>
+  <div id="sheet" class="ov hidden"><div class="card" id="sheetC"></div></div>
+  <div id="modal" class="ov hidden"><div class="card" id="modalC"></div></div>
+  <canvas id="fx"></canvas>
+  <div id="floats"></div>
+  <div id="toast"></div>
+</div>
+<script>
+"use strict";
+/* ================= helpers ================= */
+const $=s=>document.querySelector(s);
+const rint=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const LIB=(typeof window!=="undefined"&&window.lib)?window.lib:null;
+
+/* ================= i18n ================= */
+const LANGS=["en","id","ar","es","fr"];
+const LI={en:0,id:1,ar:2,es:3,fr:4};
+const LNAME={en:"English",id:"Indonesia",ar:"العربية",es:"Español",fr:"Français"};
+let lang="en";
+function detectLang(){
+  try{
+    const ls=(navigator.languages&&navigator.languages.length)?navigator.languages:[navigator.language];
+    for(const raw of ls){ if(!raw) continue; const p=String(raw).toLowerCase().split(/[-_]/)[0];
+      if(p==="id"||p==="in") return "id"; if(LANGS.includes(p)) return p; }
+  }catch(e){}
+  return "en";
+}
+const S={
+tagline:["One life, a thousand stories","Satu hidup, seribu cerita","حياة واحدة، ألف حكاية","Una vida, mil historias","Une vie, mille histoires"],
+loading:["Loading…","Memuat…","جارٍ التحميل…","Cargando…","Chargement…"],
+tip:["Tip: tap +1 Year to grow up","Tips: ketuk +1 Tahun untuk tumbuh","نصيحة: اضغط +1 سنة لتكبر","Consejo: toca +1 Año para crecer","Astuce : touche +1 An pour grandir"],
+play:["Start a New Life","Mulai Hidup Baru","ابدأ حياة جديدة","Empezar una vida nueva","Commencer une vie"],
+cont:["Continue","Lanjutkan","متابعة","Continuar","Continuer"],
+contSub:["{name}, age {age}","{name}, umur {age}","{name}، العمر {age}","{name}, {age} años","{name}, {age} ans"],
+best:["Best life score: {n}","Skor hidup terbaik: {n}","أفضل نتيجة حياة: {n}","Mejor puntuación: {n}","Meilleur score : {n}"],
+settings:["Settings","Pengaturan","الإعدادات","Ajustes","Paramètres"],
+sound:["Sound","Suara","الصوت","Sonido","Son"],
+vib:["Vibration","Getar","الاهتزاز","Vibración","Vibration"],
+quality:["Quality","Kualitas","الجودة","Calidad","Qualité"],
+qauto:["Auto","Auto","تلقائي","Auto","Auto"],qlow:["Low","Rendah","منخفضة","Baja","Basse"],qmed:["Mid","Sedang","متوسطة","Media","Moyenne"],qhigh:["High","Tinggi","عالية","Alta","Haute"],
+language:["Language","Bahasa","اللغة","Idioma","Langue"],
+on:["On","Nyala","تشغيل","Sí","Oui"],off:["Off","Mati","إيقاف","No","Non"],
+close:["Close","Tutup","إغلاق","Cerrar","Fermer"],
+toMenu:["Main menu","Menu utama","القائمة الرئيسية","Menú principal","Menu principal"],
+help:["How to play","Cara main","طريقة اللعب","Cómo jugar","Comment jouer"],
+help1:["Tap +1 Year to grow older.","Ketuk +1 Tahun untuk bertambah umur.","اضغط +1 سنة لتكبر.","Toca +1 Año para envejecer.","Touche +1 An pour vieillir."],
+help2:["Each year you get 3 ⚡ for activities, jobs and shopping.","Tiap tahun dapat 3 ⚡ untuk aktivitas, kerja, dan belanja.","كل سنة تحصل على 3 ⚡ للأنشطة والعمل والتسوق.","Cada año tienes 3 ⚡ para actividades, trabajo y compras.","Chaque année tu as 3 ⚡ pour activités, travail et achats."],
+help3:["Choose wisely. Watch the neighbor gossip meter 🗣️!","Pilih dengan bijak. Awas meteran omongan tetangga 🗣️!","اختر بحكمة. راقب مؤشر كلام الجيران 🗣️!","Elige bien. ¡Vigila el chismómetro vecinal 🗣️!","Choisis bien. Surveille la jauge des ragots 🗣️ !"],
+help4:["Collect all 15 life titles in the Album 🏆.","Kumpulkan 15 gelar hidup di Album 🏆.","اجمع ألقاب الحياة الـ15 في الألبوم 🏆.","Colecciona los 15 títulos en el Álbum 🏆.","Collectionne les 15 titres dans l'Album 🏆."],
+keys:["Keyboard: Space = +1 Year · 1-3 = choose · A/C/S/B = menus · Esc = back","Keyboard: Spasi = +1 Tahun · 1-3 = pilih · A/C/S/B = menu · Esc = kembali","لوحة المفاتيح: المسافة = +1 سنة · 1-3 = اختيار · A/C/S/B = القوائم · Esc = رجوع","Teclado: Espacio = +1 Año · 1-3 = elegir · A/C/S/B = menús · Esc = atrás","Clavier : Espace = +1 An · 1-3 = choisir · A/C/S/B = menus · Échap = retour"],
+album:["Album","Album","الألبوم","Álbum","Album"],
+albumCount:["{n}/{t} titles","{n}/{t} gelar","{n}/{t} لقب","{n}/{t} títulos","{n}/{t} titres"],
+pastLives:["Past lives","Kehidupan sebelumnya","حيوات سابقة","Vidas pasadas","Vies passées"],
+none:["None yet","Belum ada","لا شيء بعد","Nada aún","Rien pour l'instant"],
+ageUpS:["Year","Tahun","سنة","Año","An"],
+age:["Age {n}","Umur {n}","العمر {n}","{n} años","{n} ans"],
+acts:["Activities","Aktivitas","الأنشطة","Actividades","Activités"],
+career:["Career","Karier","المهنة","Carrera","Carrière"],
+assets:["Assets","Aset","الممتلكات","Bienes","Biens"],
+hap:["Happiness","Bahagia","السعادة","Felicidad","Bonheur"],
+hea:["Health","Sehat","الصحة","Salud","Santé"],
+smt:["Smarts","Pintar","الذكاء","Inteligencia","Intelligence"],
+rep:["Good name","Nama baik","السمعة","Reputación","Réputation"],
+gossip:["Neighbor gossip","Omongan tetangga","كلام الجيران","Chismes vecinales","Ragots des voisins"],
+noEnergy:["No ⚡ left this year. Tap +1 Year!","⚡ habis tahun ini. Ketuk +1 Tahun!","لا ⚡ متبقية هذه السنة. اضغط +1 سنة!","Sin ⚡ este año. ¡Toca +1 Año!","Plus de ⚡ cette année. Touche +1 An !"],
+used:["Done this year","Sudah tahun ini","تم هذه السنة","Hecho este año","Fait cette année"],
+lockAge:["Not at this age","Bukan di umur ini","ليس في هذا العمر","No a esta edad","Pas à cet âge"],
+noMoney:["Not enough money","Uang tidak cukup","المال لا يكفي","No alcanza el dinero","Pas assez d'argent"],
+buy:["Buy","Beli","اشترِ","Comprar","Acheter"],owned:["Owned ✔","Dimiliki ✔","مملوك ✔","Tuyo ✔","Possédé ✔"],
+apply:["Apply","Lamar","قدّم","Postular","Postuler"],quit:["Resign","Resign","استقل","Renunciar","Démissionner"],
+current:["Current job","Pekerjaan sekarang","العمل الحالي","Trabajo actual","Emploi actuel"],
+jobless:["No job","Belum kerja","بلا عمل","Sin trabajo","Sans emploi"],
+child:["Child","Anak-anak","طفل","Niño","Enfant"],
+retired:["Retired","Pensiun","متقاعد","Jubilado","Retraité"],
+tooYoung:["Too young to work. Enjoy childhood!","Masih kecil. Nikmati masa kanak-kanak!","صغير على العمل. استمتع بطفولتك!","Muy joven para trabajar. ¡Disfruta la infancia!","Trop jeune pour travailler. Profite de l'enfance !"],
+inUni:["Finish college first","Selesaikan kuliah dulu","أنهِ الجامعة أولًا","Termina la universidad","Finis tes études"],
+needHS:["High school","SMA","الثانوية","Bachillerato","Lycée"],
+needDeg:["Degree: {m}","Sarjana {m}","شهادة: {m}","Título: {m}","Diplôme : {m}"],
+needMotor:["Motorbike","Motor","دراجة نارية","Moto","Moto"],
+needSmt:["Smarts {n}+","Pintar {n}+","الذكاء {n}+","Inteligencia {n}+","Intelligence {n}+"],
+perYear:["/year","/tahun","/سنة","/año","/an"],
+viaExam:["Via exam","Lewat tes","عبر اختبار","Por examen","Par concours"],
+sch_sd:["Elementary school","Siswa SD","تلميذ ابتدائي","Primaria","École primaire"],
+sch_smp:["Junior high","Siswa SMP","طالب إعدادي","Secundaria","Collège"],
+sch_sma:["High school","Siswa SMA","طالب ثانوي","Bachillerato","Lycée"],
+sch_uni:["College: {m}","Mahasiswa {m}","جامعة: {m}","Universidad: {m}","Université : {m}"],
+married:["💍 Married","💍 Menikah","💍 متزوج","💍 Casado/a","💍 Marié(e)"],
+single:["Single","Lajang","أعزب","Soltero/a","Célibataire"],
+kidsN:["👶 {n} kids","👶 {n} anak","👶 {n} أطفال","👶 {n} hijos","👶 {n} enfants"],
+eduTitle:["You finished high school! What's next?","Kamu lulus SMA! Selanjutnya?","تخرجت من الثانوية! ما التالي؟","¡Terminaste el bachillerato! ¿Y ahora?","Tu as fini le lycée ! Et maintenant ?"],
+goUni:["College: {m}","Kuliah {m}","الجامعة: {m}","Universidad: {m}","Université : {m}"],
+workNow:["Start working","Langsung kerja","ابدأ العمل","Empezar a trabajar","Commencer à travailler"],
+merantau:["Merantau to the big city","Merantau ke kota besar","الهجرة إلى المدينة الكبيرة","Migrar a la gran ciudad","Partir en grande ville"],
+exam_sd:["Elementary final exam","Ujian akhir SD","امتحان نهاية الابتدائية","Examen final de primaria","Examen de fin de primaire"],
+exam_smp:["Junior high final exam","Ujian akhir SMP","امتحان نهاية الإعدادية","Examen final de secundaria","Brevet du collège"],
+exam_sma:["National exam","Ujian nasional SMA","الامتحان الوطني","Examen nacional","Examen national"],
+exam_cpns:["CPNS test","Tes CPNS","اختبار CPNS","Examen CPNS","Concours CPNS"],
+examScore:["{n}/3 correct","{n}/3 benar","{n}/3 صحيحة","{n}/3 correctas","{n}/3 correctes"],
+pinangT:["Greasy Pole Climb!","Panjat Pinang!","تسلّق العمود الزلق!","¡Cucaña!","Mât de cocagne !"],
+tapFast:["TAP FAST!","KETUK CEPAT!","اضغط بسرعة!","¡TOCA RÁPIDO!","TAPE VITE !"],
+win:["You reached the top! 🏆","Sampai puncak! 🏆","وصلت إلى القمة! 🏆","¡Llegaste arriba! 🏆","Tu as atteint le sommet ! 🏆"],
+lose:["You slipped down! 😅","Melorot ke bawah! 😅","انزلقت إلى الأسفل! 😅","¡Te resbalaste! 😅","Tu as glissé ! 😅"],
+next:["Continue","Lanjut","متابعة","Continuar","Continuer"],
+ripTitle:["Rest in peace","Selamat jalan","ارقد بسلام","Descanse en paz","Repose en paix"],
+ripText:["{name} passed away at age {age}.","{name} wafat di usia {age}.","توفي {name} عن عمر {age}.","{name} falleció a los {age} años.","{name} est décédé(e) à {age} ans."],
+cause_old:["Peacefully, of old age.","Dengan tenang di usia senja.","بسلام، بسبب الشيخوخة.","En paz, por la edad.","Paisiblement, de vieillesse."],
+cause_sick:["After a long illness.","Setelah sakit panjang.","بعد مرض طويل.","Tras una larga enfermedad.","Après une longue maladie."],
+lifeScore:["Life score","Skor hidup","نتيجة الحياة","Puntuación de vida","Score de vie"],
+newBest:["New best! 🎉","Rekor baru! 🎉","رقم قياسي جديد! 🎉","¡Nuevo récord! 🎉","Nouveau record ! 🎉"],
+titlesEarned:["Titles earned","Gelar didapat","الألقاب المكتسبة","Títulos obtenidos","Titres obtenus"],
+newTag:["NEW","BARU","جديد","NUEVO","NOUVEAU"],
+share:["Challenge friends","Tantang teman","تحدَّ أصدقاءك","Reta a tus amigos","Défie tes amis"],
+shareText:["I lived to {age} in Nusantara Life with a life score of {n}. Can you beat it?","Aku hidup sampai umur {age} di Nusantara Life, skor hidup {n}. Berani adu?","عشت حتى {age} في Nusantara Life بنتيجة {n}. هل تتفوق علي؟","Viví hasta los {age} en Nusantara Life con {n} puntos. ¿Me superas?","J'ai vécu jusqu'à {age} ans dans Nusantara Life avec {n} points. Tu fais mieux ?"],
+again:["Live again","Hidup lagi","عِش من جديد","Vivir otra vez","Revivre"],
+daily:["Daily blessing! Day {n}: +{b} starting bonus 🎁","Berkah harian! Hari ke-{n}: bonus awal +{b} 🎁","بركة يومية! اليوم {n}: مكافأة بداية +{b} 🎁","¡Bendición diaria! Día {n}: +{b} de bonificación 🎁","Bénédiction du jour ! Jour {n} : bonus de départ +{b} 🎁"],
+netWorth:["Net worth","Kekayaan","صافي الثروة","Patrimonio","Patrimoine"],
+copied:["Copied to clipboard!","Tersalin!","تم النسخ!","¡Copiado!","Copié !"],
+locked:["Locked","Terkunci","مقفل","Bloqueado","Verrouillé"],
+// log
+born:["Born in {city} as {name}.","Lahir di {city} sebagai {name}.","وُلدت في {city} باسم {name}.","Naciste en {city} como {name}.","Né(e) à {city} sous le nom de {name}."],
+startSD:["Started elementary school. 🎒","Mulai masuk SD. 🎒","بدأت المدرسة الابتدائية. 🎒","Empezaste la primaria. 🎒","Entrée à l'école primaire. 🎒"],
+gradSD:["Finished elementary school ({n}/3).","Lulus SD ({n}/3).","أنهيت الابتدائية ({n}/3).","Terminaste la primaria ({n}/3).","Fin de la primaire ({n}/3)."],
+gradSMP:["Finished junior high ({n}/3).","Lulus SMP ({n}/3).","أنهيت الإعدادية ({n}/3).","Terminaste la secundaria ({n}/3).","Fin du collège ({n}/3)."],
+gradSMA:["Finished high school ({n}/3). 🎓","Lulus SMA ({n}/3). 🎓","أنهيت الثانوية ({n}/3). 🎓","Terminaste el bachillerato ({n}/3). 🎓","Fin du lycée ({n}/3). 🎓"],
+startUni:["Started college: {m}. 📚","Mulai kuliah {m}. 📚","بدأت الجامعة: {m}. 📚","Empezaste la universidad: {m}. 📚","Début de l'université : {m}. 📚"],
+gradUni:["Graduated in {m}! 🎓","Wisuda {m}! 🎓","تخرجت في {m}! 🎓","¡Te graduaste en {m}! 🎓","Diplômé(e) en {m} ! 🎓"],
+pocket:["Family gives you {rp} to start adult life.","Keluarga memberimu {rp} untuk modal hidup.","عائلتك تعطيك {rp} لبداية حياتك.","Tu familia te da {rp} para empezar.","Ta famille te donne {rp} pour démarrer."],
+hired:["Hired as {job}! 🎉","Diterima jadi {job}! 🎉","تم توظيفك كـ{job}! 🎉","¡Contratado como {job}! 🎉","Embauché(e) comme {job} ! 🎉"],
+applyFail:["Your {job} application was rejected.","Lamaran {job} ditolak.","رُفض طلبك لوظيفة {job}.","Rechazaron tu solicitud de {job}.","Ta candidature de {job} est refusée."],
+quitL:["Resigned from {job}.","Resign dari {job}.","استقلت من {job}.","Renunciaste a {job}.","Démission de {job}."],
+retiredL:["Retired. Time to relax. 🌅","Pensiun. Waktunya santai. 🌅","تقاعدت. حان وقت الراحة. 🌅","Te jubilaste. A descansar. 🌅","À la retraite. Place au repos. 🌅"],
+bought:["Bought: {x}! 🛍️","Beli {x}! 🛍️","اشتريت: {x}! 🛍️","Compraste: {x}! 🛍️","Achat : {x} ! 🛍️"],
+marriedL:["Got married! 💍","Menikah! 💍","تزوجت! 💍","¡Te casaste! 💍","Mariage ! 💍"],
+kidL:["A baby is born! 👶","Si kecil lahir! 👶","وُلد طفل! 👶","¡Nació un bebé! 👶","Un bébé est né ! 👶"],
+catL:["Adopted a cat named Oyen. 🐈","Pelihara kucing bernama Oyen. 🐈","تبنّيت قطة اسمها أوين. 🐈","Adoptaste un gato llamado Oyen. 🐈","Adoption d'un chat nommé Oyen. 🐈"],
+yearMoney:["Income {a} · expenses {b}","Pemasukan {a} · pengeluaran {b}","الدخل {a} · المصاريف {b}","Ingresos {a} · gastos {b}","Revenus {a} · dépenses {b}"],
+debt:["You're in debt. 😟","Kamu terlilit utang. 😟","أنت مدين. 😟","Tienes deudas. 😟","Tu es endetté(e). 😟"],
+gossipBoom:["The whole street is gossiping about you! 🗣️💥","Satu kampung ngomongin kamu! 🗣️💥","الحي كله يتحدث عنك! 🗣️💥","¡Todo el barrio habla de ti! 🗣️💥","Toute la rue parle de toi ! 🗣️💥"],
+arisanWin:["You won the arisan draw! 💰","Menang kocokan arisan! 💰","ربحت سحب الأريسان! 💰","¡Ganaste el sorteo del arisan! 💰","Tu as gagné le tirage de l'arisan ! 💰"],
+scamLost:["It was a scam. The money is gone. 😢","Ternyata investasi bodong. Uang hilang. 😢","كان احتيالًا. ضاع المال. 😢","Era una estafa. Perdiste el dinero. 😢","C'était une arnaque. L'argent a disparu. 😢"],
+promoted:["Promoted and moved to {city}! 📈","Naik jabatan dan pindah ke {city}! 📈","تمت ترقيتك وانتقلت إلى {city}! 📈","¡Ascenso y mudanza a {city}! 📈","Promu(e) et muté(e) à {city} ! 📈"],
+laidOff:["Laid off. 📦","Kena PHK. 📦","تم تسريحك. 📦","Despedido. 📦","Licencié(e). 📦"],
+pinangWin:["Won the greasy pole contest! 🏆","Menang lomba panjat pinang! 🏆","فزت في مسابقة العمود الزلق! 🏆","¡Ganaste la cucaña! 🏆","Victoire au mât de cocagne ! 🏆"],
+pinangLose:["Slipped at the greasy pole. 😅","Melorot di panjat pinang. 😅","انزلقت عن العمود الزلق. 😅","Te resbalaste en la cucaña. 😅","Glissade au mât de cocagne. 😅"],
+cpnsPass:["Passed the CPNS test! Now a civil servant. 🏛️","Lulus tes CPNS! Resmi jadi PNS. 🏛️","نجحت في اختبار CPNS! أصبحت موظفًا حكوميًا. 🏛️","¡Aprobaste el CPNS! Ahora eres funcionario. 🏛️","Concours CPNS réussi ! Te voilà fonctionnaire. 🏛️"],
+cpnsFail:["Failed the CPNS test. Next time!","Gagal tes CPNS. Coba lagi!","رسبت في اختبار CPNS. في المرة القادمة!","Suspendiste el CPNS. ¡La próxima!","Concours CPNS raté. La prochaine fois !"],
+merantauL:["Moved to {city} to seek fortune. 🧳","Merantau ke {city} mengadu nasib. 🧳","انتقلت إلى {city} بحثًا عن الرزق. 🧳","Te mudaste a {city} a buscar fortuna. 🧳","Départ pour {city} chercher fortune. 🧳"],
+workHard:["Worked overtime. Salary up! 💼","Lembur terus. Gaji naik! 💼","عملت ساعات إضافية. زاد الراتب! 💼","Horas extra. ¡Subió el sueldo! 💼","Heures sup. Salaire en hausse ! 💼"],
+quiet1:["A calm year. You ate a lot of tempeh.","Tahun yang tenang. Banyak makan tempe.","سنة هادئة. أكلت الكثير من التمبيه.","Un año tranquilo. Comiste mucho tempeh.","Une année calme. Beaucoup de tempeh."],
+quiet2:["Rainy season again. The roof leaked a little.","Musim hujan lagi. Genteng bocor sedikit.","موسم الأمطار مجددًا. تسرّب السقف قليلًا.","Otra vez lluvias. El techo goteó un poco.","Encore la saison des pluies. Le toit a fui."],
+quiet3:["You watched the national football match at the warung.","Nonton bola timnas bareng di warung.","شاهدت مباراة المنتخب في الدكان.","Viste el partido de la selección en el warung.","Match de l'équipe nationale au warung."],
+quiet4:["You joined the 17 August celebration. Merdeka! 🇮🇩","Ikut meriahkan 17 Agustusan. Merdeka! 🇮🇩","شاركت في احتفال 17 أغسطس. ميرديكا! 🇮🇩","Celebraste el 17 de agosto. ¡Merdeka! 🇮🇩","Fête du 17 août. Merdeka ! 🇮🇩"],
+// jobs
+j_farmer:["Farmer","Petani","مزارع","Agricultor","Agriculteur"],j_fisher:["Fisher","Nelayan","صياد","Pescador","Pêcheur"],
+j_ojol:["Moto-taxi driver","Driver ojol","سائق دراجة أجرة","Mototaxista","Chauffeur moto-taxi"],j_trader:["Shopkeeper","Pedagang warung","صاحب دكان","Tendero","Commerçant"],
+j_creator:["Content creator","Konten kreator","صانع محتوى","Creador de contenido","Créateur de contenu"],j_pns:["Civil servant","PNS","موظف حكومي","Funcionario","Fonctionnaire"],
+j_teacher:["Teacher","Guru","معلم","Profesor","Enseignant"],j_banker:["Bank officer","Pegawai bank","موظف بنك","Empleado de banco","Employé de banque"],
+j_programmer:["Programmer","Programmer","مبرمج","Programador","Développeur"],j_doctor:["Doctor","Dokter","طبيب","Médico","Médecin"],
+m_it:["Computer Science","Informatika","علوم الحاسوب","Informática","Informatique"],m_med:["Medicine","Kedokteran","الطب","Medicina","Médecine"],
+m_edu:["Education","Pendidikan","التربية","Educación","Éducation"],m_eco:["Economics","Ekonomi","الاقتصاد","Economía","Économie"],
+// activities
+a_study:["Study","Belajar","ادرس","Estudiar","Étudier"],a_sport:["Play futsal","Main futsal","كرة الصالات","Jugar futsal","Futsal"],
+a_kite:["Fly a kite","Main layangan","طائرة ورقية","Volar cometa","Cerf-volant"],a_warkop:["Coffee stall hangout","Nongkrong di warkop","جلسة المقهى","Café del barrio","Café du coin"],
+a_padang:["Eat nasi Padang","Makan nasi Padang","ناسي بادانغ","Comer nasi Padang","Nasi Padang"],a_gotong:["Community clean-up","Kerja bakti","تنظيف الحي","Limpieza vecinal","Nettoyage du quartier"],
+a_clinic:["Visit the clinic","Ke puskesmas","زيارة العيادة","Ir a la clínica","Dispensaire"],a_pinang:["Greasy pole contest","Lomba panjat pinang","العمود الزلق","Cucaña","Mât de cocagne"],
+a_mudikA:["Visit hometown","Pulang kampung","زيارة القرية","Visitar tu pueblo","Retour au village"],a_overtime:["Work overtime","Lembur","ساعات إضافية","Horas extra","Heures sup"],
+a_walk:["Morning walk","Jalan pagi","نزهة صباحية","Paseo matutino","Marche matinale"],
+// assets
+s_motor:["Motorbike","Motor","دراجة نارية","Moto","Moto"],s_car:["Car","Mobil","سيارة","Coche","Voiture"],s_house:["House","Rumah","بيت","Casa","Maison"],
+s_warung:["Small shop (warung)","Warung","دكان صغير","Tiendita (warung)","Petite boutique"],s_kost:["Boarding house","Kos-kosan","بيت إيجار","Casa de huéspedes","Pension"],
+income:["Income {rp}","Hasil {rp}","دخل {rp}","Ingresos {rp}","Revenu {rp}"],
+adultOnly:["Age 18+","Umur 18+","العمر 18+","18+ años","18 ans +"],
+// album
+t_sultan:["Village Sultan","Sultan Kampung","سلطان القرية","Sultán del pueblo","Sultan du village"],h_sultan:["Net worth Rp 1 billion","Kekayaan Rp 1 miliar","ثروة مليار روبية","Patrimonio de Rp 1.000 M","Patrimoine d'1 milliard"],
+t_teacher:["Beloved Teacher","Guru Teladan","المعلم القدوة","Maestro querido","Professeur modèle"],h_teacher:["Teach for 10 years","Jadi guru 10 tahun","التدريس 10 سنوات","Enseñar 10 años","Enseigner 10 ans"],
+t_doctor:["Hometown Doctor","Dokter Kebanggaan","طبيب البلدة","Médico del pueblo","Médecin du village"],h_doctor:["Become a doctor","Jadi dokter","كن طبيبًا","Ser médico","Devenir médecin"],
+t_ojol:["Road Legend","Raja Jalanan","أسطورة الطريق","Leyenda del asfalto","Légende de la route"],h_ojol:["Moto-taxi for 10 years","Ojol 10 tahun","القيادة 10 سنوات","Mototaxi 10 años","Moto-taxi 10 ans"],
+t_role:["Role Model","Panutan Warga","قدوة الحي","Ejemplo del barrio","Modèle du quartier"],h_role:["Good name 90+","Nama baik 90+","السمعة 90+","Reputación 90+","Réputation 90+"],
+t_long:["Long Life","Panjang Umur","العمر المديد","Larga vida","Longue vie"],h_long:["Live to 90","Hidup sampai 90","عش حتى 90","Vivir hasta 90","Vivre jusqu'à 90 ans"],
+t_simple:["Simple Happiness","Bahagia Sederhana","السعادة البسيطة","Felicidad sencilla","Bonheur simple"],h_simple:["Happiness 80+ with under Rp 100M","Bahagia 80+, harta < Rp 100 jt","سعادة 80+ بثروة أقل من 100 مليون","Felicidad 80+ con menos de 100 M","Bonheur 80+ avec moins de 100 M"],
+t_viral:["Gone Viral","Viral Nasional","مشهور على الإنترنت","Viral nacional","Viral national"],h_viral:["Go viral as a creator","Viral sebagai kreator","انتشر كصانع محتوى","Hazte viral como creador","Deviens viral comme créateur"],
+t_pinang:["Pole Champion","Juara 17-an","بطل العمود الزلق","Campeón de cucaña","Champion du mât"],h_pinang:["Win 5 greasy pole contests","Menang panjat pinang 5x","افز بالعمود الزلق 5 مرات","Gana 5 cucañas","Gagne 5 mâts de cocagne"],
+t_perantau:["Successful Wanderer","Perantau Sukses","المهاجر الناجح","Migrante exitoso","Voyageur prospère"],h_perantau:["Merantau and reach Rp 500M","Merantau & kaya Rp 500 jt","هاجر واجمع 500 مليون","Migra y logra 500 M","Pars et atteins 500 M"],
+t_pns:["Lifelong Civil Servant","PNS Sejati","موظف حكومي مخلص","Funcionario de por vida","Fonctionnaire à vie"],h_pns:["Civil servant for 20 years","PNS 20 tahun","20 سنة في الحكومة","20 años de funcionario","20 ans de fonction"],
+t_kost:["Boarding House Boss","Juragan Kos","صاحب بيوت الإيجار","Jefe de pensiones","Patron de pension"],h_kost:["Own a boarding house","Punya kos-kosan","امتلك بيت إيجار","Ten una casa de huéspedes","Possède une pension"],
+t_family:["Big Family","Keluarga Besar","العائلة الكبيرة","Gran familia","Grande famille"],h_family:["Have 3+ kids","Punya 3+ anak","أنجب 3 أطفال أو أكثر","Ten 3+ hijos","Aie 3 enfants ou +"],
+t_nogossip:["Gossip-Proof","Kebal Gosip","محصّن ضد الشائعات","A prueba de chismes","Anti-ragots"],h_nogossip:["End life with gossip 5 or less","Akhir hidup gosip ≤ 5","أنهِ حياتك بشائعات ≤ 5","Termina con chismes ≤ 5","Finis avec ragots ≤ 5"],
+t_scholar:["Village Genius","Profesor Kampung","عبقري القرية","Genio del pueblo","Génie du village"],h_scholar:["Smarts 95+","Pintar 95+","الذكاء 95+","Inteligencia 95+","Intelligence 95+"]
+};
+function t(k,v){
+  const a=S[k]; let s=a?(a[LI[lang]]||a[0]):k;
+  if(!a) console.warn("missing string",k);
+  if(v) for(const x in v) s=s.split("{"+x+"}").join(v[x]);
+  return s;
+}
+const tx=a=>a[LI[lang]]||a[0];
+const SUF={en:["K","M","B"],id:["rb","jt","M"],ar:["K","M","B"],es:["K","M","MM"],fr:["k","M","Md"]};
+function rp(n){
+  const neg=n<0; n=Math.abs(n); const f=SUF[lang]; let v,u;
+  if(n>=1e9){v=n/1e9;u=f[2]}else if(n>=1e6){v=n/1e6;u=f[1]}else if(n>=1e3){v=n/1e3;u=f[0]}else{v=n;u=""}
+  let s=(v>=100||Math.abs(v-Math.round(v))<.05)?String(Math.round(v)):v.toFixed(1);
+  if(lang!=="en") s=s.replace(".",",");
+  const out=(neg?"-":"")+"Rp "+s+u;
+  return lang==="ar"?"\u2066"+out+"\u2069":out;
+}
+
+/* ================= data ================= */
+const NM=["Budi","Agus","Rizky","Andi","Fajar","Wayan","Made","Asep","Joko","Ucok","Dimas","Bayu","Yusuf","Gilang","Putu","Rudi"];
+const NF=["Siti","Dewi","Putri","Ayu","Nur","Euis","Sri","Butet","Rina","Intan","Nadia","Kadek","Lestari","Wulan","Tika","Maya"];
+const LN=["Santoso","Siregar","Wijaya","Pratama","Lestari","Nasution","Saputra","Hidayat","Kusuma","Simanjuntak","Harahap","Setiawan","Manurung","Wibowo","Tanjung","Rahman"];
+const CITIES=["Jakarta","Surabaya","Medan","Makassar","Yogyakarta","Bandung","Denpasar","Padang","Pontianak","Manado","Ambon","Jayapura","Semarang","Palembang","Balikpapan","Kupang"];
+const BIG=["Jakarta","Surabaya","Batam","Balikpapan","Medan"];
+const JOBS={
+ farmer:{e:"🌾",edu:0,sal:24e6},fisher:{e:"🎣",edu:0,sal:26e6},ojol:{e:"🛵",edu:0,sal:36e6,motor:true},trader:{e:"🏪",edu:0,sal:30e6},
+ creator:{e:"📱",edu:3,sal:15e6},pns:{e:"🏛️",edu:3,sal:60e6,exam:true},teacher:{e:"🧑‍🏫",edu:4,major:"edu",sal:54e6},
+ banker:{e:"🏦",edu:4,major:"eco",sal:90e6},programmer:{e:"💻",edu:4,major:"it",sal:130e6},doctor:{e:"🩺",edu:4,major:"med",sal:200e6}
+};
+const MAJORS={it:{e:"💻",smt:55},med:{e:"🩺",smt:70},edu:{e:"📖",smt:35},eco:{e:"📊",smt:45}};
+const ASSETS={motor:{e:"🏍️",p:20e6,fx:{h:5}},car:{e:"🚗",p:250e6,fx:{h:10,g:6},up:4e6},house:{e:"🏠",p:600e6,fx:{h:15,r:4}},warung:{e:"🏪",p:50e6,fx:{h:3},inc:15e6},kost:{e:"🏘️",p:450e6,fx:{h:6},inc:60e6}};
+const ACTS=[
+ {id:"study",e:"📚",a:[5,120],hint:"🧠↑",fx:()=>({s:rint(3,6),h:-1})},
+ {id:"sport",e:"⚽",a:[5,70],hint:"❤️↑",fx:()=>({H:rint(3,6),h:1})},
+ {id:"kite",e:"🪁",a:[5,14],hint:"😊↑",fx:()=>({h:rint(5,8),H:1})},
+ {id:"padang",e:"🍛",a:[3,120],cost:50000,hint:"😊↑",fx:()=>({h:rint(3,5),H:-1})},
+ {id:"warkop",e:"☕",a:[15,120],cost:20000,hint:"😊↑ 🗣️↑",fx:()=>({h:5,g:4})},
+ {id:"gotong",e:"🧹",a:[8,85],hint:"⭐↑ 🗣️↓",fx:()=>({r:4,g:-10,H:1})},
+ {id:"clinic",e:"🏥",a:[0,120],cost:300000,hint:"❤️↑↑",fx:()=>({H:rint(8,12)})},
+ {id:"pinang",e:"🇮🇩",a:[8,60],hint:"🏆",mini:true},
+ {id:"mudikA",e:"🚌",a:[20,120],cost:2e6,hint:"😊↑ ⭐↑",fx:()=>({h:8,r:3,g:-5})},
+ {id:"overtime",e:"💼",a:[17,60],hint:"💰↑ ❤️↓",need:L=>!!L.job,fx:()=>{L.salary=Math.round(L.salary*1.08);return {r:3,H:-3,h:-2,log:"workHard"}}},
+ {id:"walk",e:"🌅",a:[45,120],hint:"❤️↑",fx:()=>({H:4,h:2})}
+];
+const ALBUM=[
+ ["sultan","🤴",(L,w)=>w>=1e9],["teacher","🧑‍🏫",L=>(L.careers.teacher||0)>=10],["doctor","🩺",L=>(L.careers.doctor||0)>=1],
+ ["ojol","🛵",L=>(L.careers.ojol||0)>=10],["role","🌟",L=>L.rep>=90],["long","🎂",L=>L.age>=90],["simple","🌻",(L,w)=>L.hap>=80&&w<1e8],
+ ["viral","📱",L=>L.viral>=1],["pinang","🇮🇩",L=>L.wins17>=5],["perantau","🧳",(L,w)=>L.merantau&&w>=5e8],["pns","🏛️",L=>(L.careers.pns||0)>=20],
+ ["kost","🏘️",L=>!!L.assets.kost],["family","👨‍👩‍👧‍👦",L=>L.kids>=3],["nogossip","🛡️",L=>L.gossip<=5],["scholar","🧠",L=>L.smt>=95]
+];
+/* life events: q = question [en,id,ar,es,fr]; c = choices; fx keys h hap, H health, s smarts, r rep, g gossip, m money */
+const EV=[
+{id:"first_word",a:[1,1],e:"👶",q:["Your first word is…","Kata pertamamu adalah…","كلمتك الأولى هي…","Tu primera palabra es…","Ton premier mot est…"],
+ c:[{l:["“Mama!”","“Mama!”","“ماما!”","“¡Mamá!”","« Maman ! »"],fx:{h:3,r:2}},{l:["“Bakso!”","“Bakso!”","“باكسو!”","“¡Bakso!”","« Bakso ! »"],fx:{h:6}}]},
+{id:"cry",a:[1,3],e:"😭",q:["You cry loudly at 2 AM. The whole street wakes up.","Kamu nangis kencang jam 2 pagi. Satu gang terbangun.","تبكي بصوت عالٍ في الثانية فجرًا. استيقظ الشارع كله.","Lloras fuerte a las 2 de la mañana. Toda la calle despierta.","Tu pleures fort à 2 h du matin. Toute la rue se réveille."],
+ c:[{l:["Keep crying","Terus nangis","واصل البكاء","Seguir llorando","Continuer à pleurer"],fx:{h:2,g:6}},{l:["Fall back asleep","Tidur lagi","عُد إلى النوم","Volver a dormir","Se rendormir"],fx:{H:3}}]},
+{id:"tantrum",a:[2,5],e:"🍭",q:["At the market, you see a giant lollipop.","Di pasar, kamu lihat permen lolipop raksasa.","في السوق، ترى مصاصة عملاقة.","En el mercado ves una piruleta gigante.","Au marché, tu vois une sucette géante."],
+ c:[{l:["Ask nicely","Minta baik-baik","اطلبها بلطف","Pedirla con educación","La demander gentiment"],fx:{h:4,r:2}},{l:["Roll on the floor","Guling-guling di lantai","تدحرج على الأرض","Tirarte al suelo","Te rouler par terre"],fx:{h:2,g:5}}]},
+{id:"kite_roof",a:[6,13],e:"🪁",q:["Your kite is stuck on the neighbor's roof.","Layanganmu nyangkut di genteng tetangga.","طائرتك الورقية عالقة على سطح الجيران.","Tu cometa quedó en el tejado del vecino.","Ton cerf-volant est coincé sur le toit du voisin."],
+ c:[{l:["Climb up yourself","Panjat sendiri","اصعد بنفسك","Subir tú mismo","Grimper toi-même"],f:()=>Math.random()<.5?{h:6,g:5}:{H:-8,g:8}},
+    {l:["Ask politely","Minta tolong baik-baik","اطلب بأدب","Pedir ayuda","Demander poliment"],fx:{r:4,h:2}},
+    {l:["Make a new kite","Bikin layangan baru","اصنع طائرة جديدة","Hacer otra cometa","En fabriquer un autre"],fx:{s:3,h:3}}]},
+{id:"jajan",a:[6,12],e:"🪙",q:["Mom gives you Rp 5,000 pocket money.","Ibu kasih uang jajan Rp 5.000.","أمك تعطيك 5000 روبية مصروفًا.","Mamá te da 5.000 rupias.","Maman te donne 5 000 roupies."],
+ c:[{l:["Buy cilok","Beli cilok","اشترِ تشيلوك","Comprar cilok","Acheter des cilok"],fx:{h:5}},
+    {l:["Save it","Ditabung","ادّخرها","Ahorrarlo","L'économiser"],fx:{m:5000,s:2}},
+    {l:["Treat a friend","Traktir teman","ادعُ صديقًا","Invitar a un amigo","Inviter un ami"],fx:{r:5,h:2}}]},
+{id:"homework",a:[7,17],e:"📓",q:["You forgot your homework!","Kamu lupa ngerjain PR!","نسيت واجبك المنزلي!","¡Olvidaste la tarea!","Tu as oublié tes devoirs !"],
+ c:[{l:["Copy from a friend","Nyontek teman","انسخ من صديق","Copiar a un amigo","Copier sur un ami"],f:()=>Math.random()<.4?{r:-6,s:-2,g:5}:{h:2,s:-1}},
+    {l:["Do it fast at school","Kerjain kilat di sekolah","أنجزه بسرعة في المدرسة","Hacerla rápido en clase","La faire vite à l'école"],fx:{s:3,H:-1}},
+    {l:["Tell the teacher honestly","Jujur ke guru","أخبر المعلم بصدق","Decirlo con honestidad","Le dire honnêtement"],fx:{r:5,h:-2}}]},
+{id:"flood",a:[5,80],w:.7,e:"🌊",q:["Flood in your neighborhood!","Banjir di kampungmu!","فيضان في حيّك!","¡Inundación en tu barrio!","Inondation dans ton quartier !"],
+ c:[{l:["Help the neighbors","Bantu tetangga","ساعد الجيران","Ayudar a los vecinos","Aider les voisins"],fx:{r:7,H:-3,g:-10}},
+    {l:["Save your stuff","Selamatkan barang","أنقذ أغراضك","Salvar tus cosas","Sauver tes affaires"],fx:{h:-2}},
+    {l:["Play in the water","Main air banjir","العب في الماء","Jugar en el agua","Jouer dans l'eau"],fx:{h:6,H:-7}}]},
+{id:"phone",a:[12,17],e:"📱",q:["You scroll your phone until 3 AM every night.","Kamu main HP sampai jam 3 pagi tiap malam.","تتصفح هاتفك حتى الثالثة فجرًا كل ليلة.","Miras el móvil hasta las 3 cada noche.","Tu scrolles jusqu'à 3 h chaque nuit."],
+ c:[{l:["Limit screen time","Batasi main HP","قلّل وقت الشاشة","Limitar la pantalla","Limiter l'écran"],fx:{s:4,H:3,h:-2}},
+    {l:["Keep scrolling","Lanjut scroll","واصل التصفح","Seguir mirando","Continuer"],fx:{h:3,H:-4,s:-2}}]},
+{id:"band",a:[13,19],e:"🎤",q:["Friends invite you to start a dangdut band.","Teman ngajak bikin band dangdut.","يدعوك أصدقاؤك لتأسيس فرقة دانغدوت.","Tus amigos quieren formar una banda de dangdut.","Tes amis veulent monter un groupe de dangdut."],
+ c:[{l:["Be the singer","Jadi vokalis","كن المغني","Ser el cantante","Être le chanteur"],fx:{h:7,r:2,s:-1}},
+    {l:["Be the manager","Jadi manajer","كن المدير","Ser el mánager","Être le manager"],fx:{s:4,h:3}},
+    {l:["No thanks","Nggak dulu","لا شكرًا","No, gracias","Non merci"],fx:{}}]},
+{id:"ospek",a:[18,19],need:L=>L.school==="uni",e:"🎓",q:["Campus orientation: seniors ask you to sing on stage.","Ospek: kakak tingkat menyuruhmu nyanyi di panggung.","أسبوع التعريف: يطلب منك الطلاب القدامى الغناء على المسرح.","Bienvenida: te piden cantar en el escenario.","Intégration : on te demande de chanter sur scène."],
+ c:[{l:["Sing loudly","Nyanyi lantang","غنِّ بصوت عالٍ","Cantar fuerte","Chanter fort"],fx:{h:4,r:4}},
+    {l:["Tell a joke instead","Malah stand-up comedy","ألقِ نكتة بدلًا من ذلك","Contar un chiste","Raconter une blague"],f:()=>Math.random()<.5?{h:8,r:6}:{h:-4,g:4}}]},
+{id:"pasar",a:[5,40],e:"🎡",q:["A night market (pasar malam) opens in town!","Ada pasar malam di kota!","افتُتح سوق ليلي في المدينة!","¡Abre un mercado nocturno!","Un marché de nuit ouvre en ville !"],
+ c:[{l:["Ride the Ferris wheel","Naik bianglala","اركب العجلة الدوارة","Subir a la noria","Monter dans la grande roue"],fx:{h:6}},
+    {l:["Eat kerak telor","Makan kerak telor","كُل كيراك تيلور","Comer kerak telor","Manger du kerak telor"],fx:{h:4,H:-1}}]},
+{id:"cat",a:[6,85],e:"🐈",q:["A stray cat follows you home.","Kucing kampung ngikutin kamu pulang.","قطة شاردة تتبعك إلى البيت.","Un gato callejero te sigue a casa.","Un chat errant te suit jusqu'à chez toi."],
+ c:[{l:["Adopt it","Pelihara","تبنَّها","Adoptarlo","L'adopter"],fx:{h:8,r:2,log:"catL"}},
+    {l:["Feed it and let it go","Kasih makan saja","أطعمها ودعها","Darle de comer","Le nourrir"],fx:{r:3,h:2}}]},
+{id:"nasgor",a:[10,90],rep:true,w:.6,e:"🍳",q:["The late-night nasi goreng cart passes your house.","Tukang nasi goreng lewat depan rumah malam-malam.","عربة ناسي غورينغ الليلية تمر أمام بيتك.","El carrito de nasi goreng pasa de noche.","Le chariot de nasi goreng passe la nuit."],
+ c:[{l:["Buy a plate","Beli sepiring","اشترِ طبقًا","Comprar un plato","En acheter une assiette"],fx:{h:5,H:-1,m:-25000}},
+    {l:["Go to sleep","Tidur saja","اذهب للنوم","Ir a dormir","Aller dormir"],fx:{H:2}}]},
+{id:"dbd",a:[3,90],w:.6,e:"🦟",q:["You caught dengue fever!","Kamu kena demam berdarah (DBD)!","أُصبت بحمى الضنك!","¡Te dio dengue!","Tu as attrapé la dengue !"],
+ c:[{l:["Go to the clinic","Ke puskesmas","اذهب إلى العيادة","Ir a la clínica","Aller au dispensaire"],fx:{H:-4,m:-300000}},
+    {l:["Rest and drink jamu","Istirahat & minum jamu","استرح واشرب الجامو","Descansar y tomar jamu","Repos et jamu"],f:()=>Math.random()<.5?{H:-3,h:2}:{H:-15}}]},
+{id:"kapan",a:[25,40],need:L=>!L.married,e:"🤔",q:["At a family gathering: “So… when are you getting married?”","Di acara keluarga: “Kapan nikah?”","في تجمّع عائلي: “إذن… متى ستتزوج؟”","En una reunión familiar: “¿Y cuándo te casas?”","Au repas de famille : « Tu te maries quand ? »"],
+ c:[{l:["Smile politely","Senyum sopan","ابتسم بأدب","Sonreír","Sourire poliment"],fx:{r:2,g:4}},
+    {l:["“When are you retiring?”","“Om kapan pensiun?”","“ومتى ستتقاعد أنت؟”","“¿Y tú cuándo te jubilas?”","« Et toi, la retraite, c'est quand ? »"],fx:{h:6,g:12}},
+    {l:["Talk about the rendang","Bahas rendang saja","تحدّث عن الرندانغ","Hablar del rendang","Parler du rendang"],fx:{h:2}}]},
+{id:"match",a:[23,42],need:L=>!L.married,w:1.3,rep:true,e:"💞",q:["Your family introduces you to someone kind and funny.","Keluarga mengenalkanmu pada seseorang yang baik dan lucu.","عائلتك تعرّفك على شخص لطيف ومرح.","Tu familia te presenta a alguien amable y divertido.","Ta famille te présente quelqu'un de gentil et drôle."],
+ c:[{l:["Get to know them & marry","Kenalan lalu menikah","تعرّف عليه وتزوّج","Conocerse y casarse","Se connaître et se marier"],fx:{h:12,g:-40,m:-20e6,flag:"married"}},
+    {l:["Not yet","Belum siap","ليس بعد","Todavía no","Pas encore"],fx:{g:6}}]},
+{id:"baby",a:[24,44],need:L=>L.married&&L.kids<4,w:1.2,rep:true,e:"🍼",q:["Ready to welcome a little one?","Siap menyambut si kecil?","هل أنت مستعد لاستقبال طفل؟","¿Listos para un bebé?","Prêts à accueillir un bébé ?"],
+ c:[{l:["Yes!","Siap!","نعم!","¡Sí!","Oui !"],fx:{h:10,r:3,flag:"kid"}},{l:["Not now","Nanti dulu","ليس الآن","Ahora no","Pas maintenant"],fx:{}}]},
+{id:"kondangan",a:[20,80],rep:true,w:.8,e:"💌",q:["You're invited to a wedding party (kondangan).","Kamu diundang kondangan.","أنت مدعو إلى حفل زفاف.","Te invitan a una boda (kondangan).","Tu es invité(e) à un mariage (kondangan)."],
+ c:[{l:["Go with a gift envelope","Datang bawa amplop","اذهب مع ظرف هدية","Ir con un sobre","Y aller avec une enveloppe"],fx:{r:5,g:-8,h:3,m:-200000}},
+    {l:["Skip it","Nggak datang","لا تذهب","No ir","Ne pas y aller"],fx:{g:8}}]},
+{id:"arisan",a:[25,75],e:"🎲",q:["Neighbors invite you to join an arisan (savings club).","Tetangga mengajak ikut arisan.","الجيران يدعونك إلى جمعية ادخار (أريسان).","Los vecinos te invitan a un arisan (club de ahorro).","Les voisins t'invitent à un arisan (tontine)."],
+ c:[{l:["Join","Ikut","انضم","Unirte","Rejoindre"],f:()=>Math.random()<.4?{m:10e6,h:6,g:-6,log:"arisanWin"}:{m:-2e6,r:3,g:-6}},
+    {l:["Decline","Tolak","ارفض","Rechazar","Refuser"],fx:{g:6}}]},
+{id:"mudik",a:[20,80],need:L=>L.age>=20,rep:true,w:.6,e:"🚗",q:["Holiday homecoming (mudik)! The traffic jam is 20 hours long.","Musim mudik! Macetnya 20 jam.","موسم العودة إلى القرية! الزحام 20 ساعة.","¡Viaje al pueblo (mudik)! El atasco dura 20 horas.","Retour au village (mudik) ! 20 heures de bouchons."],
+ c:[{l:["Ride a motorbike","Naik motor","اركب الدراجة النارية","Ir en moto","Prendre la moto"],fx:{H:-5,h:6,m:-1e6}},
+    {l:["Take the train","Naik kereta","اركب القطار","Ir en tren","Prendre le train"],fx:{h:8,m:-3e6,r:2}},
+    {l:["Video call instead","Video call saja","مكالمة فيديو","Videollamada","Appel vidéo"],fx:{h:-4,g:5}}]},
+{id:"ronda",a:[20,65],rep:true,w:.6,e:"🔦",q:["It's your turn for night watch (ronda).","Giliran kamu ronda malam.","دورك في الحراسة الليلية.","Te toca la guardia nocturna (ronda).","C'est ton tour de garde de nuit (ronda)."],
+ c:[{l:["Go and bring coffee","Ikut ronda, bawa kopi","اذهب واحضر القهوة","Ir y llevar café","Y aller avec du café"],fx:{r:5,H:-2,g:-8}},
+    {l:["Pay someone to replace you","Bayar pengganti","ادفع لبديل","Pagar a un sustituto","Payer un remplaçant"],fx:{m:-100000,g:5}}]},
+{id:"parkir",a:[25,80],e:"🚙",q:["A neighbor keeps parking in front of your gate.","Tetangga parkir mobil di depan pagarmu terus.","جارك يركن سيارته أمام بوابتك دائمًا.","Un vecino aparca siempre frente a tu portón.","Un voisin se gare toujours devant ton portail."],
+ c:[{l:["Talk calmly","Ngobrol baik-baik","تحدّث بهدوء","Hablar con calma","Parler calmement"],fx:{r:4,h:2}},
+    {l:["Complain in the neighborhood chat","Curhat di grup chat RT","اشتكِ في مجموعة الحي","Quejarte en el chat del barrio","Te plaindre sur le groupe du quartier"],fx:{h:3,g:12,r:-3}},
+    {l:["Let it go","Biarkan","دع الأمر","Dejarlo pasar","Laisser faire"],fx:{h:-3}}]},
+{id:"scam",a:[22,70],e:"🤑",q:["A friend offers a “guaranteed” investment: 50% profit every month!","Teman menawarkan investasi “pasti untung” 50% per bulan!","صديق يعرض استثمارًا “مضمونًا”: ربح 50% كل شهر!","Un amigo ofrece una inversión “segura”: ¡50% al mes!","Un ami propose un placement « garanti » : 50 % par mois !"],
+ c:[{l:["Invest Rp 10 million","Investasi Rp 10 juta","استثمر 10 ملايين","Invertir 10 millones","Investir 10 millions"],f:()=>Math.random()<.9?{m:-10e6,h:-8,log:"scamLost"}:{m:5e6,h:3}},
+    {l:["Decline and warn others","Tolak & ingatkan warga","ارفض وحذّر الآخرين","Rechazar y avisar","Refuser et prévenir"],fx:{r:6,s:3}}]},
+{id:"doorprize",a:[5,90],e:"🎁",q:["You win a door prize at the village festival: a rice cooker!","Kamu dapat doorprize acara kampung: rice cooker!","ربحت جائزة في مهرجان القرية: طبّاخة أرز!","¡Ganas una arrocera en la fiesta del pueblo!","Tu gagnes un cuiseur à riz à la fête du village !"],
+ c:[{l:["Keep it","Simpan","احتفظ بها","Quedártela","La garder"],fx:{h:5}},{l:["Give it to Grandma","Kasih ke Nenek","أعطها لجدتك","Dársela a la abuela","La donner à mamie"],fx:{r:6,h:3}}]},
+{id:"macet",a:[18,65],need:L=>!!L.job,rep:true,w:.5,e:"🚦",q:["Stuck in traffic for 3 hours on the way to work.","Kejebak macet 3 jam berangkat kerja.","عالق في الزحام 3 ساعات في الطريق للعمل.","Atrapado 3 horas en el tráfico.","Coincé 3 heures dans les bouchons."],
+ c:[{l:["Listen to a podcast","Dengar podcast","استمع إلى بودكاست","Escuchar un pódcast","Écouter un podcast"],fx:{s:4}},
+    {l:["Honk nonstop","Klakson terus","زمّر بلا توقف","Tocar la bocina","Klaxonner"],fx:{h:-3,r:-3}},
+    {l:["Take the train next time","Besok naik KRL","اركب القطار غدًا","Tomar el tren mañana","Prendre le train demain"],fx:{H:3,h:2}}]},
+{id:"promo",a:[25,55],need:L=>L.job&&L.jobYears>=3&&L.job!=="creator",e:"📈",q:["Your boss offers a promotion, but you must move to another island.","Bos menawarkan promosi, tapi harus pindah pulau.","مديرك يعرض ترقية، لكن عليك الانتقال إلى جزيرة أخرى.","Te ofrecen un ascenso, pero en otra isla.","On t'offre une promotion, mais sur une autre île."],
+ c:[{l:["Accept","Terima","اقبل","Aceptar","Accepter"],f:()=>{L.salary=Math.round(L.salary*1.35);L.city=pick(CITIES.filter(c=>c!==L.city));return {h:-3,r:4,log:"promoted"}}},
+    {l:["Stay","Tetap di sini","ابقَ","Quedarte","Rester"],fx:{h:3}}]},
+{id:"layoff",a:[25,58],w:.5,need:L=>L.job&&["ojol","banker","programmer"].includes(L.job),e:"📦",q:["Your company announces layoffs!","Kantormu mengumumkan PHK!","شركتك تعلن تسريح موظفين!","¡Tu empresa anuncia despidos!","Ton entreprise annonce des licenciements !"],
+ c:[{l:["Take the severance","Terima pesangon","اقبل التعويض","Aceptar la indemnización","Prendre l'indemnité"],f:()=>{const m=Math.round(L.salary*.6);quitJob();return {m,h:-6,log:"laidOff"}}},
+    {l:["Prove your worth","Buktikan kemampuan","أثبت جدارتك","Demostrar tu valor","Prouver ta valeur"],f:()=>{if(Math.random()<.3+L.smt/200) return {r:5,h:3};quitJob();return {h:-10,log:"laidOff"}}}]},
+{id:"viral",a:[16,70],need:L=>L.job==="creator",w:2,rep:true,e:"🔥",q:["Your street-food video goes viral!","Video kulinermu viral!","فيديو طعام الشارع الخاص بك انتشر بسرعة!","¡Tu video de comida callejera es viral!","Ta vidéo de street food devient virale !"],
+ c:[{l:["Ride the wave","Manfaatkan momen","استغل الفرصة","Aprovechar la ola","Surfer sur la vague"],f:()=>{L.viral++;return {m:rint(20,150)*1e6,h:8,g:6}}},
+    {l:["Stay humble","Tetap rendah hati","ابقَ متواضعًا","Ser humilde","Rester humble"],f:()=>{L.viral++;return {r:7,h:4}}}]},
+{id:"rating",a:[17,70],need:L=>L.job==="ojol",rep:true,e:"⭐",q:["A passenger gives you 1 star for being “too fast”.","Penumpang kasih bintang 1 karena “kencang banget”.","راكب أعطاك نجمة واحدة لأنك “سريع جدًا”.","Un pasajero te da 1 estrella por “ir rápido”.","Un passager te met 1 étoile : « trop rapide »."],
+ c:[{l:["Apologize kindly","Minta maaf","اعتذر بلطف","Disculparte","T'excuser"],fx:{r:4,h:-1}},{l:["Ride slower from now on","Mulai pelan-pelan","قُد بتمهّل","Ir más despacio","Rouler doucement"],fx:{H:3,s:2}}]},
+{id:"ngutang",a:[17,80],need:L=>L.job==="trader"||!!L.assets.warung,rep:true,e:"📒",q:["A neighbor wants to buy on credit (ngutang) at your shop.","Tetangga mau ngutang di warungmu.","جار يريد الشراء بالدَّين من دكانك.","Un vecino quiere comprar fiado.","Un voisin veut acheter à crédit."],
+ c:[{l:["Allow it","Boleh","اسمح بذلك","Permitirlo","Accepter"],f:()=>Math.random()<.5?{r:6,h:2}:{r:4,m:-500000}},{l:["Refuse politely","Tolak halus","ارفض بلطف","Negarte amablemente","Refuser poliment"],fx:{g:5}}]},
+{id:"grandkids",a:[58,110],need:L=>L.kids>0,rep:true,e:"👵",q:["Your grandchildren visit for the holidays.","Cucu-cucu datang berlibur.","أحفادك يزورونك في العطلة.","Tus nietos te visitan en vacaciones.","Tes petits-enfants viennent en vacances."],
+ c:[{l:["Give them pocket money","Kasih angpau","أعطهم مصروفًا","Darles dinero","Leur donner de l'argent"],fx:{h:8,m:-1e6}},{l:["Tell old stories","Cerita masa muda","احكِ قصصًا قديمة","Contar historias","Raconter des histoires"],fx:{h:6,r:3}}]},
+{id:"knees",a:[55,110],rep:true,w:.6,e:"🦵",q:["Your knees hurt in the morning.","Lututmu sakit tiap pagi.","ركبتاك تؤلمانك في الصباح.","Te duelen las rodillas.","Tes genoux te font mal le matin."],
+ c:[{l:["Walk every morning","Jalan pagi rutin","امشِ كل صباح","Caminar cada mañana","Marcher chaque matin"],fx:{H:5,h:1}},{l:["Rub on eucalyptus oil","Olesi minyak kayu putih","افرك بزيت الكافور","Untar aceite de eucalipto","Huile d'eucalyptus"],fx:{H:-1,h:3}}]},
+{id:"startup",a:[22,40],need:L=>L.job!=="programmer"&&L.smt>=60&&L.edu>=4,e:"🚀",q:["A tech startup wants to hire you!","Startup teknologi mau merekrutmu!","شركة تقنية ناشئة تريد توظيفك!","¡Una startup quiere contratarte!","Une start-up veut t'embaucher !"],
+ c:[{l:["Join the startup","Gabung startup","انضم إليها","Unirte","Rejoindre"],f:()=>{setJob("programmer");return {h:5}}},{l:["Stay where you are","Tetap di tempat","ابقَ حيث أنت","Quedarte","Rester"],fx:{h:1}}]},
+{id:"cpns",a:[21,35],need:L=>L.edu>=3&&L.job!=="pns"&&L.school!=="uni",e:"🏛️",q:["CPNS (civil servant) test registration is open!","Pendaftaran tes CPNS dibuka!","فُتح التسجيل لاختبار الوظيفة الحكومية!","¡Abren las inscripciones al examen CPNS!","Les inscriptions au concours CPNS sont ouvertes !"],
+ c:[{l:["Take the test","Ikut tes","خُض الاختبار","Hacer el examen","Passer le concours"],f:()=>{queueExam("cpns",cpnsResult);return {}}},{l:["Skip it","Lewati","تجاوز","Saltarlo","Passer"],fx:{}}]}
+];
+
+/* ================= save (platform first, safe fallback) ================= */
+let SAVE={lang:null,quality:"auto",sound:true,vib:true,best:0,album:{},lives:[],daily:{last:"",streak:0},bonus:0,life:null,tut:0};
+async function loadSave(){
+  let d=null;
+  try{ if(LIB&&typeof LIB.getUserGameState==="function"){ const r=await LIB.getUserGameState(); d=(r&&r.state)?r.state:r; } }catch(e){}
+  if(!d){ try{ d=JSON.parse(localStorage.getItem("nusantara_life")||"null"); }catch(e){} }
+  if(d&&typeof d==="object") SAVE=Object.assign(SAVE,d);
+}
+let saveT=null;
+function persist(){
+  clearTimeout(saveT);
+  saveT=setTimeout(()=>{
+    try{ if(LIB&&typeof LIB.saveUserGameState==="function"){ LIB.saveUserGameState(SAVE); return; } }catch(e){}
+    try{ localStorage.setItem("nusantara_life",JSON.stringify(SAVE)); }catch(e){}
+  },250);
+}
+function resolveLang(){ lang=(SAVE.lang&&LANGS.includes(SAVE.lang))?SAVE.lang:detectLang(); }
+
+/* ================= audio (procedural, gamelan-ish) ================= */
+let AC=null,musicT=null,master=null,gestured=false;
+function ac(){
+  if(!gestured) return null;
+  if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); master=AC.createGain(); master.gain.value=.9; master.connect(AC.destination);}catch(e){AC=null} }
+  if(AC&&AC.state==="suspended") AC.resume();
+  return AC;
+}
+function tone(f,d=.15,type="sine",v=.12,when=0,bell=false){
+  if(!SAVE.sound) return; const a=ac(); if(!a) return;
+  const t0=a.currentTime+when, o=a.createOscillator(), g=a.createGain();
+  o.type=type; o.frequency.value=f; g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(v,t0+.008); g.gain.exponentialRampToValueAtTime(.0005,t0+d);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0+d+.02);
+  if(bell){ const o2=a.createOscillator(),g2=a.createGain(); o2.frequency.value=f*2.76; g2.gain.setValueAtTime(v*.25,t0); g2.gain.exponentialRampToValueAtTime(.0005,t0+d*.6); o2.connect(g2); g2.connect(master); o2.start(t0); o2.stop(t0+d); }
+}
+const SLENDRO=[293.7,336.6,387.0,445.8,509.2,587.3];
+const sfx={
+  tap:()=>tone(720,.07,"triangle",.07),
+  age:()=>{tone(SLENDRO[2],.35,"sine",.12,0,true);tone(SLENDRO[4],.45,"sine",.1,.08,true)},
+  good:()=>{[0,2,4].forEach((i,k)=>tone(SLENDRO[i]*2,.3,"sine",.1,k*.07,true))},
+  bad:()=>{tone(196,.25,"triangle",.12);tone(165,.35,"triangle",.1,.12)},
+  coin:()=>{tone(988,.1,"square",.05);tone(1319,.25,"square",.05,.08)},
+  win:()=>{[0,1,2,3,4,5].forEach((i,k)=>tone(SLENDRO[i]*2,.4,"sine",.1,k*.08,true))}
+};
+function startMusic(){
+  stopMusic(); if(!SAVE.sound) return; let step=0;
+  const pat=[0,2,1,3,2,4,3,1];
+  musicT=setInterval(()=>{ if(document.hidden) return; const n=pat[step%8]; tone(SLENDRO[n],.9,"sine",.035,0,true); if(step%4===0) tone(SLENDRO[0]/2,1.4,"sine",.04); step++; },420);
+}
+function stopMusic(){ if(musicT){clearInterval(musicT);musicT=null} }
+function haptic(kind){
+  if(!SAVE.vib||!LIB||!LIB.haptics) return;
+  try{ if(typeof LIB.haptics==="function") LIB.haptics(kind); else if(typeof LIB.haptics[kind]==="function") LIB.haptics[kind](); }catch(e){}
+}
+
+/* ================= performance tiers ================= */
+const TIERS={low:{dpr:1,parts:24,deco:false},med:{dpr:1.5,parts:60,deco:true},high:{dpr:2,parts:120,deco:true}};
+let autoTier="high",TIER=TIERS.high;
+function applyTier(){ const q=SAVE.quality==="auto"?autoTier:SAVE.quality; TIER=TIERS[q]||TIERS.med; sizeCanvases(); }
+function probeFps(){
+  return new Promise(res=>{ let n=0,last=performance.now(),sum=0;
+    function f(now){ const d=now-last; last=now; if(n>3) sum+=Math.min(d,100); n++; if(n<44) requestAnimationFrame(f); else res(sum/40); }
+    requestAnimationFrame(f); setTimeout(()=>res(16),1500); });
+}
+
+/* ================= layout scale ================= */
+const stage=$("#stage");
+function fit(){ const s=Math.min(innerWidth/720,innerHeight/1280); stage.style.setProperty("--s",s); }
+addEventListener("resize",()=>{fit();sizeCanvases()});
+
+/* ================= canvases ================= */
+const bg=$("#bg"),bctx=bg.getContext("2d"),fxc=$("#fx"),fctx=fxc.getContext("2d");
+let DPR=1,staticBg=null;
+function sizeCanvases(){
+  const s=parseFloat(getComputedStyle(stage).getPropertyValue("--s"))||1;
+  DPR=Math.max(.5,Math.min(TIER.dpr,(window.devicePixelRatio||1)*s));
+  for(const c of [bg,fxc]){ c.width=Math.round(720*DPR); c.height=Math.round(1280*DPR); }
+  buildStatic();
+}
+function buildStatic(){
+  staticBg=document.createElement("canvas"); staticBg.width=bg.width; staticBg.height=bg.height;
+  const c=staticBg.getContext("2d"); c.setTransform(DPR,0,0,DPR,0,0);
+  const g=c.createLinearGradient(0,0,0,1280); g.addColorStop(0,"#ff9f5a"); g.addColorStop(.45,"#ffd28a"); g.addColorStop(1,"#ffe9bf");
+  c.fillStyle=g; c.fillRect(0,0,720,1280);
+  c.fillStyle="#fff4c2"; c.beginPath(); c.arc(560,560,90,0,7); c.fill();
+  c.fillStyle="#ffffff55"; c.beginPath(); c.arc(560,560,130,0,7); c.fill();
+  // volcano + hills
+  c.fillStyle="#8a6aa8"; c.beginPath(); c.moveTo(-40,900); c.lineTo(250,560); c.lineTo(300,560); c.lineTo(620,900); c.fill();
+  c.fillStyle="#7fb069"; c.beginPath(); c.moveTo(0,930); for(let x=0;x<=720;x+=40) c.lineTo(x,880+Math.sin(x/90)*30); c.lineTo(720,1280); c.lineTo(0,1280); c.fill();
+  // rice terraces
+  c.strokeStyle="#ffffff40"; c.lineWidth=3; for(let i=0;i<4;i++){ c.beginPath(); for(let x=0;x<=720;x+=40) c.lineTo(x,925+i*22+Math.sin(x/90+i)*12); c.stroke(); }
+  // houses
+  const roofs=["#b5482d","#8c2f1f","#c45f2a"];
+  for(let i=0;i<6;i++){ const x=20+i*120,y=1000+((i%2)*18);
+    c.fillStyle=i%2?"#f6e1b5":"#e9c995"; c.fillRect(x,y,100,80);
+    c.fillStyle=roofs[i%3]; c.beginPath(); c.moveTo(x-14,y+4); c.lineTo(x+50,y-50); c.lineTo(x+114,y+4); c.fill();
+    c.fillStyle="#5a3a22"; c.fillRect(x+40,y+36,22,44); c.fillStyle="#7fc8f8"; c.fillRect(x+10,y+22,22,20); c.fillRect(x+70,y+22,22,20); }
+  // palms
+  if(TIER.deco) for(const px of [90,640]){ c.strokeStyle="#7a5230"; c.lineWidth=12; c.beginPath(); c.moveTo(px,1090); c.quadraticCurveTo(px+20,950,px-6,870); c.stroke();
+    c.fillStyle="#2f8f4e"; for(let k=0;k<6;k++){ c.save(); c.translate(px-6,870); c.rotate(k*1.05); c.beginPath(); c.ellipse(40,0,48,12,0,0,7); c.fill(); c.restore(); } }
+  // road
+  c.fillStyle="#555"; c.fillRect(0,1150,720,130); c.fillStyle="#fff"; for(let x=10;x<720;x+=90) c.fillRect(x,1210,50,8);
+}
+const kites=[{x:140,y:520,c:"#e63946",p:0},{x:380,y:430,c:"#2a9d8f",p:2},{x:610,y:700,c:"#f4a261",p:4}];
+let angX=-200,ojX=900,sceneT=0,bgOn=true;
+function drawScene(dt){
+  sceneT+=dt; const c=bctx; c.setTransform(DPR,0,0,DPR,0,0);
+  c.drawImage(staticBg,0,0,720,1280);
+  // bunting
+  c.strokeStyle="#5a3a22"; c.lineWidth=3; c.beginPath(); c.moveTo(0,150); c.quadraticCurveTo(360,230,720,150); c.stroke();
+  for(let i=0;i<18;i++){ const x=i*42+12, tt=x/720, y=150*(1-tt)*(1-tt)+2*230*(1-tt)*tt+150*tt*tt; const sw=Math.sin(sceneT*3+i)*5;
+    c.fillStyle=i%2?"#ffffff":"#e63946"; c.beginPath(); c.moveTo(x,y); c.lineTo(x+30,y); c.lineTo(x+15+sw,y+40); c.fill(); }
+  // kites
+  for(const k of kites){ const kx=k.x+Math.sin(sceneT*.8+k.p)*30, ky=k.y+Math.cos(sceneT*1.1+k.p)*20;
+    c.strokeStyle="#0005"; c.lineWidth=1.5; c.beginPath(); c.moveTo(kx,ky+40); c.lineTo(kx+60,1100); c.stroke();
+    c.fillStyle=k.c; c.beginPath(); c.moveTo(kx,ky-40); c.lineTo(kx+30,ky); c.lineTo(kx,ky+40); c.lineTo(kx-30,ky); c.fill();
+    c.strokeStyle="#fff8"; c.lineWidth=2; c.beginPath(); c.moveTo(kx,ky-40); c.lineTo(kx,ky+40); c.moveTo(kx-30,ky); c.lineTo(kx+30,ky); c.stroke();
+    if(TIER.deco){ c.strokeStyle=k.c; c.lineWidth=3; c.beginPath(); c.moveTo(kx,ky+40); for(let j=1;j<6;j++) c.lineTo(kx+Math.sin(sceneT*4+j)*8,ky+40+j*12); c.stroke(); } }
+  // angkot
+  angX+=70*dt; if(angX>800) angX=-220; ojX-=110*dt; if(ojX<-120) ojX=860;
+  c.fillStyle="#1fa37a"; roundRect(c,angX,1150,170,70,16); c.fill(); c.fillStyle="#bfe9ff"; for(let w=0;w<3;w++) c.fillRect(angX+14+w*48,1162,40,26);
+  c.fillStyle="#222"; c.beginPath(); c.arc(angX+36,1222,16,0,7); c.arc(angX+134,1222,16,0,7); c.fill();
+  c.fillStyle="#2a2a2a"; c.beginPath(); c.arc(ojX,1250,14,0,7); c.arc(ojX+60,1250,14,0,7); c.fill(); c.fillStyle="#3cb371"; roundRect(c,ojX-4,1218,70,22,8); c.fill();
+  c.beginPath(); c.arc(ojX+28,1196,14,0,7); c.fill();
+}
+function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+/* confetti pool */
+const P=[];for(let i=0;i<160;i++)P.push({on:false,x:0,y:0,vx:0,vy:0,r:0,c:""});
+let pAlive=0;
+function burst(n){ n=Math.min(n,TIER.parts); const cols=["#e63946","#f2b632","#2a9d8f","#ffffff","#7a1f2b"]; let k=0;
+  for(const p of P){ if(k>=n) break; if(p.on) continue; p.on=true; p.x=rint(0,720); p.y=rint(-200,-10); p.vx=rint(-80,80); p.vy=rint(150,450); p.r=rint(5,10); p.c=pick(cols); k++; pAlive++; } }
+function drawFx(dt){
+  if(!pAlive) return; const c=fctx; c.setTransform(DPR,0,0,DPR,0,0); c.clearRect(0,0,720,1280);
+  for(const p of P){ if(!p.on) continue; p.vy+=500*dt; p.x+=p.vx*dt; p.y+=p.vy*dt; if(p.y>1300){p.on=false;pAlive--;continue}
+    c.fillStyle=p.c; c.fillRect(p.x,p.y,p.r,p.r*1.6); }
+  if(!pAlive) c.clearRect(0,0,720,1280);
+}
+let lastT=performance.now(),loopHooks=[];
+function loop(now){ const dt=Math.min(.11,(now-lastT)/1000); lastT=now;
+  if(bgOn&&!document.hidden) drawScene(dt); drawFx(dt); for(const h of loopHooks) h(dt); requestAnimationFrame(loop); }
+
+/* ================= UI helpers ================= */
+function showScreen(id){ for(const s of document.querySelectorAll(".screen")) s.classList.toggle("on",s.id===id); bgOn=(id!=="game"); bg.style.display=bgOn?"block":"none"; }
+function applyI18n(){
+  document.documentElement.lang=lang; document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+  for(const el of document.querySelectorAll("[data-t]")) el.textContent=t(el.dataset.t);
+}
+let toastT=null;
+function toast(msg){ const el=$("#toast"); el.textContent=msg; el.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove("show"),2200); }
+function floatText(txt,color,x,y){ const d=document.createElement("div"); d.className="fl"; d.textContent=txt; d.style.color=color; d.style.left=x+"px"; d.style.top=y+"px"; $("#floats").appendChild(d); setTimeout(()=>d.remove(),1400); }
+const ICON={hap:"😊",hea:"❤️",smt:"🧠",rep:"⭐",gossip:"🗣️",money:"💰"};
+function showDeltas(d){ let i=0;
+  for(const k in d){ const v=d[k]; if(!v) continue; const good=k==="gossip"?v<0:v>0;
+    const txt=(v>0?"+":"")+(k==="money"?rp(v):v)+" "+ICON[k];
+    floatText(txt,good?"#1a8a4a":"#d62839",150+(i%3)*170,800-Math.floor(i/3)*50); i++; } }
+const sheet=$("#sheet"),sheetC=$("#sheetC"),modal=$("#modal"),modalC=$("#modalC");
+function openSheet(html,bind){ sheetC.innerHTML=html; sheet.classList.remove("hidden"); if(bind) bind(sheetC); sfx.tap(); }
+function closeSheet(){ sheet.classList.add("hidden"); sheetC.innerHTML=""; if(curScreen==="game") renderGame(); else renderMenu(); }
+sheet.addEventListener("pointerdown",e=>{ if(e.target===sheet) closeSheet(); });
+/* modal queue (events, exams, mini games, death) */
+const Q=[];let modalBusy=false;
+function enqueue(fn){ Q.push(fn); if(!modalBusy) nextModal(); }
+function nextModal(){ const fn=Q.shift(); if(fn){ modalBusy=true; modal.classList.remove("hidden"); fn(); } else { modalBusy=false; modal.classList.add("hidden"); modalC.innerHTML=""; } }
+function doneModal(){ modalC.innerHTML=""; if(curScreen==="game") renderGame(); nextModal(); }
+
+/* ================= life ================= */
+let L=null,curScreen="loading";
+function newLife(){
+  const g=Math.random()<.5?"m":"f", b=SAVE.bonus||0;
+  L={name:pick(g==="m"?NM:NF)+" "+pick(LN),g,city:pick(CITIES),age:0,hap:clamp(rint(60,80)+b),hea:rint(72,95),smt:clamp(rint(30,65)+b),rep:50,money:0,gossip:10,
+     edu:0,school:null,major:null,uniEnd:0,job:null,salary:0,jobYears:0,careers:{},assets:{},married:false,kids:0,energy:3,used:[],log:[],
+     wins17:0,viral:0,merantau:false,seen:[],retired:false,pension:0,hapSum:0};
+  SAVE.life=L; addLog({k:"born",v:{city:L.city,name:L.name}}); persist();
+}
+function addLog(tok){ let y=L.log[L.log.length-1]; if(!y||y.age!==L.age){ y={age:L.age,items:[]}; L.log.push(y); if(L.log.length>120) L.log.shift(); } y.items.push(tok); }
+function renderTok(tok){
+  if(tok.ev){ const ev=EVI[tok.ev]; if(!ev) return ""; return esc(tx(ev.q))+'<div class="ch">➜ '+esc(tx(ev.c[tok.c].l))+"</div>"; }
+  const v=Object.assign({},tok.v||{});
+  if(v.job) v.job=t("j_"+v.job); if(v.m) v.m=t("m_"+v.m); if(v.x) v.x=(S[v.x]?t(v.x):v.x);
+  if(v.rp!=null) v.rp=rp(v.rp); if(tok.k==="yearMoney"){ v.a=rp(tok.v.a); v.b=rp(tok.v.b); }
+  return esc(t(tok.k,v));
+}
+const EVI={};for(const e of EV) EVI[e.id]=e;
+function avatar(){ const a=L.age,f=L.g==="f"; if(a<3) return "👶"; if(a<13) return f?"👧":"👦"; if(a<20) return "🧑"; if(a<60) return f?"👩":"👨"; return f?"👵":"👴"; }
+function statusLine(){
+  if(L.school==="uni") return "🎓 "+t("sch_uni",{m:t("m_"+L.major)});
+  if(L.school) return "🎒 "+t("sch_"+L.school);
+  if(L.job) return JOBS[L.job].e+" "+t("j_"+L.job)+" · "+rp(L.salary)+t("perYear");
+  if(L.retired) return "🌅 "+t("retired");
+  if(L.age<6) return "🧸 "+t("child");
+  return "🙂 "+t("jobless");
+}
+function renderGame(){
+  if(!L) return;
+  $("#gAge").textContent="🎂 "+t("age",{n:L.age});
+  $("#gMoney").textContent="💰 "+rp(L.money);
+  $("#gAva").textContent=avatar();
+  $("#gName").textContent=L.name;
+  $("#gSub").textContent="📍 "+L.city+" · "+statusLine();
+  $("#gFam").textContent=(L.married?t("married"):t("single"))+(L.kids?" · "+t("kidsN",{n:L.kids}):"")+(Object.keys(L.assets).length?" · "+Object.keys(L.assets).map(k=>ASSETS[k].e).join(""):"");
+  $("#gGossip").style.width=L.gossip+"%";
+  const cols={hap:"#f2b632",hea:"#e63946",smt:"#3a86ff",rep:"#2a9d8f"};
+  $("#gStats").innerHTML=["hap","hea","smt","rep"].map(k=>`<div class="st"><div class="lb"><span>${ICON[k]} ${esc(t(k))}</span><span>${Math.round(L[k])}</span></div><div class="bar"><i style="width:${L[k]}%;background:${cols[k]}"></i></div></div>`).join("");
+  $("#gEnergy").textContent="⚡".repeat(L.energy)+"▫️".repeat(3-L.energy);
+  const lg=$("#gLog"); const ys=L.log.slice(-40);
+  lg.innerHTML=ys.map(y=>`<div class="yr"><b>${esc(t("age",{n:y.age}))}</b>${y.items.map(it=>"<div>"+renderTok(it)+"</div>").join("")}</div>`).join("");
+  lg.scrollTop=lg.scrollHeight;
+  // FTUE hints
+  const hand=$("#hand");
+  if(SAVE.tut===0&&L.age<3){ hand.classList.remove("hidden"); hand.style.left="318px"; hand.style.top="1185px"; }
+  else hand.classList.add("hidden");
+  $("#tAct").classList.toggle("pulse",SAVE.tut<2&&L.age>=4&&L.energy===3);
+  $("#tCar").classList.toggle("pulse",L.age>=18&&L.age<60&&!L.job&&!L.school&&L.energy>0);
+}
+function stat(k,v){ L[k]=clamp(L[k]+v); }
+function applyFx(fx){
+  if(!fx) return; const d={}, map={h:"hap",H:"hea",s:"smt",r:"rep",g:"gossip",m:"money"};
+  for(const k in map){ if(fx[k]==null) continue; const key=map[k], v=fx[k];
+    if(key==="money"){ if(L.age<16&&v<0) continue; L.money+=v; d.money=v; }
+    else { const b=L[key]; L[key]=clamp(L[key]+v); if(key==="hea"&&L.age<16) L.hea=Math.max(L.hea,12); d[key]=L[key]-b; } }
+  if(fx.flag==="married"&&!L.married){ L.married=true; addLog({k:"marriedL"}); burst(80); }
+  if(fx.flag==="kid"){ L.kids++; addLog({k:"kidL"}); burst(60); }
+  if(fx.log) addLog({k:fx.log,v:{city:L.city}});
+  showDeltas(d);
+  const score=(d.hap||0)+(d.hea||0)+(d.rep||0)+(d.smt||0)-(d.gossip||0)/2+((d.money||0)>0?3:0);
+  if(score>0){ sfx.good(); haptic("light"); } else if(score<0){ sfx.bad(); haptic("medium"); }
+}
+function setJob(id){ L.job=id; L.salary=Math.round(JOBS[id].sal*(.9+Math.random()*.2)); L.jobYears=0; L.retired=false; addLog({k:"hired",v:{job:id}}); burst(50); sfx.coin(); }
+function quitJob(){ if(!L.job) return; L.job=null; L.salary=0; L.jobYears=0; }
+function netWorth(){ let w=L.money; for(const k in L.assets) w+=ASSETS[k].p*.7; return w; }
+
+function ageUp(){
+  if(!L||modalBusy||!sheet.classList.contains("hidden")) return;
+  ac(); L.age++; L.energy=3; L.used=[];
+  $("#gAva").classList.remove("bump"); void $("#gAva").offsetWidth; $("#gAva").classList.add("bump");
+  sfx.age(); haptic("light");
+  if(SAVE.tut===0&&L.age>=3){ SAVE.tut=1; }
+  const milestone=yearly();
+  const dead=checkDeath();
+  if(dead){ enqueue(()=>deathModal(dead)); }
+  else if(!milestone){
+    const ev=pickEvent();
+    if(ev) enqueue(()=>eventModal(ev));
+    else addLog({k:pick(["quiet1","quiet2","quiet3","quiet4"])});
+  }
+  persist(); renderGame();
+}
+function yearly(){
+  const a=L.age; let milestone=false, inc=0, exp=0;
+  L.hapSum+=L.hap;
+  // school path
+  if(a===6){ L.school="sd"; addLog({k:"startSD"}); }
+  if(a===12&&L.school==="sd"){ milestone=true; queueExam("sd",n=>{L.edu=1;L.school="smp";addLog({k:"gradSD",v:{n}});}); }
+  if(a===15&&L.school==="smp"){ milestone=true; queueExam("smp",n=>{L.edu=2;L.school="sma";addLog({k:"gradSMP",v:{n}});}); }
+  if(a===18&&L.school==="sma"){ milestone=true; queueExam("sma",n=>{L.edu=3;L.school=null;addLog({k:"gradSMA",v:{n}});
+      const pocket=5e6+(SAVE.bonus||0)*1e6; L.money+=pocket; addLog({k:"pocket",v:{rp:pocket}}); enqueue(eduChoiceModal);}); }
+  if(L.school==="uni"&&a>=L.uniEnd){ L.school=null; L.edu=4; addLog({k:"gradUni",v:{m:L.major}}); burst(80); sfx.win(); }
+  // money
+  const adult=a>=18&&L.school!=="uni"&&L.school!=="sma";
+  if(L.job){ if(L.job==="creator") L.salary=Math.round(rint(8,45)*1e6*(1+L.viral*.3)); else L.salary=Math.round(L.salary*1.03);
+    inc+=L.salary; L.jobYears++; L.careers[L.job]=(L.careers[L.job]||0)+1; if(L.job==="trader") stat("rep",1); }
+  if(L.pension) inc+=L.pension;
+  for(const k in L.assets){ const A=ASSETS[k]; if(A.inc) inc+=A.inc; if(A.up) exp+=A.up; }
+  if(adult){ exp+=L.assets.house?6e6:15e6; if(a<60) exp+=L.kids*8e6; }
+  if(inc||exp){ L.money+=inc-exp; addLog({k:"yearMoney",v:{a:inc,b:exp}}); }
+  if(adult&&L.money<0){ stat("hap",-5); stat("gossip",5); addLog({k:"debt"}); }
+  // retirement
+  if(a===60&&L.job){ if(L.job==="pns") L.pension=30e6; quitJob(); L.retired=true; addLog({k:"retiredL"}); }
+  // aging & drift
+  if(a>40) stat("hea",-rint(0,2)); if(a>60) stat("hea",-rint(1,3)); if(a>75) stat("hea",-rint(1,3));
+  if(L.hap>65) stat("hap",-1); else if(L.hap<55) stat("hap",1);
+  if(L.age<16) L.hea=Math.max(L.hea,12);
+  // gossip pressure (the Indonesian neighborhood hook)
+  if(adult&&a>=23&&a<60&&!L.job&&L.school!=="uni") { stat("gossip",6); stat("hap",-2); }
+  if(a>=27&&!L.married) stat("gossip",4);
+  if(L.married) stat("gossip",-2);
+  if(L.gossip>=100){ stat("hap",-15); stat("rep",-5); L.gossip=45; addLog({k:"gossipBoom"}); sfx.bad(); haptic("heavy");
+    const gg=$("#gGos"); gg.classList.remove("hot"); void gg.offsetWidth; gg.classList.add("hot"); }
+  return milestone;
+}
+function checkDeath(){
+  if(L.hea<=0) return "sick";
+  if(L.age>=60){ const p=(L.age-60)*.011+(L.hea<30?.06:0)+(L.age>=95?.3:0); if(Math.random()<p||L.age>=110) return "old"; }
+  return null;
+}
+function pickEvent(){
+  if(L.age===1) return EVI.first_word;
+  if(Math.random()>.78) return null;
+  const pool=EV.filter(e=>L.age>=e.a[0]&&L.age<=e.a[1]&&(e.rep||!L.seen.includes(e.id))&&(!e.need||e.need(L)));
+  if(!pool.length) return null;
+  let tot=0; for(const e of pool) tot+=(e.w||1); let r=Math.random()*tot;
+  for(const e of pool){ r-=(e.w||1); if(r<=0) return e; } return pool[0];
+}
+function eventModal(ev){
+  if(!ev.rep) L.seen.push(ev.id);
+  modalC.innerHTML=`<div class="em">${ev.e||"✨"}</div><p>${esc(tx(ev.q))}</p>`+ev.c.map((c,i)=>`<button class="choice" data-i="${i}">${esc(tx(c.l))}</button>`).join("");
+  modalC.querySelectorAll(".choice").forEach(b=>b.onclick=()=>{
+    const c=ev.c[+b.dataset.i]; addLog({ev:ev.id,c:+b.dataset.i});
+    const fx=c.f?c.f():c.fx; applyFx(fx); persist(); doneModal();
+  });
+}
+function eduChoiceModal(){
+  let h=`<div class="em">🎓</div><p>${esc(t("eduTitle"))}</p>`;
+  for(const m in MAJORS){ const ok=L.smt>=MAJORS[m].smt; h+=`<button class="choice" data-m="${m}" ${ok?"":"disabled"}>${MAJORS[m].e} ${esc(t("goUni",{m:t("m_"+m)}))}<small>${esc(t("needSmt",{n:MAJORS[m].smt}))}</small></button>`; }
+  h+=`<button class="choice" data-m="work">💼 ${esc(t("workNow"))}</button><button class="choice" data-m="rantau">🧳 ${esc(t("merantau"))}</button>`;
+  modalC.innerHTML=h;
+  modalC.querySelectorAll(".choice").forEach(b=>b.onclick=()=>{
+    const m=b.dataset.m;
+    if(MAJORS[m]){ L.school="uni"; L.major=m; L.uniEnd=L.age+4; addLog({k:"startUni",v:{m}}); applyFx({h:5,s:3}); }
+    else if(m==="rantau"){ L.merantau=true; L.city=pick(BIG.filter(c=>c!==L.city)); addLog({k:"merantauL",v:{city:L.city}}); applyFx({m:5e6,h:-3,r:3,s:2}); }
+    else applyFx({h:2});
+    persist(); doneModal();
+  });
+}
+function cpnsResult(n){ if(n>=2&&Math.random()<.8){ setJob("pns"); addLog({k:"cpnsPass"}); } else { addLog({k:"cpnsFail"}); stat("hap",-3); } }
+
+/* ---------- exam mini game ---------- */
+function queueExam(type,cb){ enqueue(()=>examModal(type,cb)); }
+function genQ(type){
+  let a,b,ans,txt;
+  if(type==="sd"){ a=rint(3,19); b=rint(2,15); if(Math.random()<.5){ans=a+b;txt=a+" + "+b}else{ if(a<b)[a,b]=[b,a]; ans=a-b; txt=a+" − "+b } }
+  else if(type==="smp"){ a=rint(3,12); b=rint(3,12); ans=a*b; txt=a+" × "+b; }
+  else { a=rint(3,12); b=rint(2,9); const c=rint(2,20); ans=a*b+c; txt=a+" × "+b+" + "+c; }
+  const o=new Set([ans]); while(o.size<3){ const d=rint(1,Math.max(3,Math.round(ans*.15))); o.add(Math.max(0,ans+(Math.random()<.5?-d:d))); }
+  return {txt,ans,opts:shuffle([...o])};
+}
+function examModal(type,cb){
+  let qi=0,score=0,tLeft=6,hook=null,locked=false;
+  const show=()=>{
+    if(qi>=3){ loopHooks=loopHooks.filter(h=>h!==hook);
+      modalC.innerHTML=`<div class="em">${score>=2?"🎉":"📝"}</div><h2>${esc(t("exam_"+type))}</h2><p>${esc(t("examScore",{n:score}))}</p><button class="choice ok" id="exOk">${esc(t("next"))}</button>`;
+      if(type!=="cpns") applyFx({s:score*3,h:score>=2?3:-2});
+      if(score>=2){ burst(40); sfx.win(); }
+      $("#exOk").onclick=()=>{ cb(score); persist(); doneModal(); }; return; }
+    const q=genQ(type==="cpns"?"sma":type); tLeft=6; locked=false;
+    modalC.innerHTML=`<h2>${esc(t("exam_"+type))} · ${qi+1}/3</h2><div class="timer"><i id="exT"></i></div><div class="q"><bdi dir="ltr">${q.txt} = ?</bdi></div>`+
+      q.opts.map(o=>`<button class="choice" data-v="${o}"><bdi dir="ltr">${o}</bdi></button>`).join("");
+    modalC.querySelectorAll(".choice").forEach(b=>b.onclick=()=>answer(+b.dataset.v===q.ans,b));
+  };
+  const answer=(ok,btn)=>{ if(locked) return; locked=true; if(ok){score++;sfx.good();haptic("light");if(btn)btn.classList.add("ok");}else{sfx.bad();if(btn)btn.style.background="#ffd0d0"}
+    setTimeout(()=>{qi++;show();},450); };
+  hook=dt=>{ if(locked||qi>=3) return; tLeft-=dt; const el=$("#exT"); if(el) el.style.width=Math.max(0,tLeft/6*100)+"%"; if(tLeft<=0) answer(false,null); };
+  loopHooks.push(hook); show();
+}
+/* ---------- greasy pole mini game ---------- */
+function pinangModal(){
+  let h=0,time=8,done=false,hook=null;
+  const slipRate=13+Math.max(0,L.age-35)*.35;
+  modalC.innerHTML=`<h2>${esc(t("pinangT"))}</h2><div class="timer"><i id="pnT"></i></div>
+   <div class="pole" id="pole"><div class="prize">🎁🚲📺</div><div class="stick"></div><div class="who" id="pnW">${avatar()}</div><div class="slip">💦</div></div>
+   <button class="choice prim" id="pnTap" style="min-height:130px;font-size:40px">👆 ${esc(t("tapFast"))}</button>`;
+  const who=$("#pnW"),bar=$("#pnT");
+  const tap=e=>{ if(e) e.preventDefault(); if(done) return; h=Math.min(100,h+5.2); tone(400+h*6,.05,"triangle",.05); haptic("light"); };
+  $("#pnTap").addEventListener("pointerdown",tap); $("#pole").addEventListener("pointerdown",tap);
+  modalC._key=tap;
+  const finish=win=>{ done=true; loopHooks=loopHooks.filter(x=>x!==hook); modalC._key=null;
+    if(win){ L.wins17++; addLog({k:"pinangWin"}); applyFx(pick([{h:8,m:5e5},{h:10},{h:6,r:4}])); burst(100); sfx.win(); }
+    else { addLog({k:"pinangLose"}); applyFx({h:2,H:-1}); }
+    setTimeout(()=>{ modalC.innerHTML=`<div class="em">${win?"🏆":"😅"}</div><p>${esc(t(win?"win":"lose"))}</p><button class="choice ok" id="pnOk">${esc(t("next"))}</button>`;
+      $("#pnOk").onclick=()=>{ persist(); doneModal(); }; },500); };
+  hook=dt=>{ if(done) return; time-=dt; h=Math.max(0,h-slipRate*dt); who.style.bottom=(h/100*470)+"px"; bar.style.width=Math.max(0,time/8*100)+"%";
+    if(h>=100) finish(true); else if(time<=0) finish(false); };
+  loopHooks.push(hook);
+}
+/* ---------- death ---------- */
+function deathModal(cause){
+  const w=netWorth(), titles=[];
+  for(const [id,e,fn] of ALBUM){ if(fn(L,w)) titles.push(id); }
+  const avg=L.hapSum/Math.max(1,L.age);
+  const score=Math.round(L.age*10+avg*3+L.smt+L.rep+Math.max(0,w)/1e7+L.kids*30+titles.length*100);
+  const fresh=titles.filter(x=>!SAVE.album[x]); for(const x of titles) SAVE.album[x]=1;
+  const best=score>SAVE.best; if(best) SAVE.best=score;
+  SAVE.lives.unshift({n:L.name,a:L.age,s:score,e:avatar()}); SAVE.lives=SAVE.lives.slice(0,8);
+  const fin={name:L.name,age:L.age}; SAVE.life=null; persist();
+  try{ if(LIB&&typeof LIB.addPlayerScoreToLeaderboard==="function") LIB.addPlayerScoreToLeaderboard(score); }catch(e){}
+  sfx.win(); burst(120);
+  modalC.innerHTML=`<div class="em">🕊️</div><h2>${esc(t("ripTitle"))}</h2><p>${esc(t("ripText",fin))}<br><small>${esc(t("cause_"+cause))}</small></p>
+   <div class="row"><div class="e">🏅</div><div class="tx">${esc(t("lifeScore"))}<small>${esc(t("netWorth"))}: ${esc(rp(w))}</small></div><div style="font-size:44px;font-weight:900;color:var(--maroon)">${score}</div></div>
+   ${best?`<p style="color:var(--teal);margin:10px 0">${esc(t("newBest"))}</p>`:""}
+   <div class="sec">${esc(t("titlesEarned"))}</div>
+   <div class="grid">${titles.length?titles.map(id=>{const A=ALBUM.find(x=>x[0]===id);return `<div class="it got"><span class="e">${A[1]}</span>${esc(t("t_"+id))}${fresh.includes(id)?`<small style="color:var(--red)">★ ${esc(t("newTag"))}</small>`:""}</div>`}).join(""):`<div class="hint">${esc(t("none"))}</div>`}</div>
+   <button class="choice prim" id="dAgain">🔁 ${esc(t("again"))}</button>
+   <button class="choice" id="dShare">📣 ${esc(t("share"))}</button>
+   <button class="choice" id="dMenu">🏠 ${esc(t("toMenu"))}</button>`;
+  $("#dAgain").onclick=()=>{ doneModal(); newLife(); renderGame(); };
+  $("#dMenu").onclick=()=>{ doneModal(); goMenu(); };
+  $("#dShare").onclick=()=>shareScore(fin.age,score);
+}
+function shareScore(age,n){
+  const text=t("shareText",{age,n});
+  try{ if(LIB&&typeof LIB.share==="function"){ LIB.share({text,score:n}); return; } }catch(e){}
+  try{ if(navigator.share){ navigator.share({text}).catch(()=>{}); return; } }catch(e){}
+  try{ navigator.clipboard.writeText(text).then(()=>toast(t("copied"))).catch(()=>toast(text)); }catch(e){ toast(text); }
+}
+
+/* ================= sheets ================= */
+function sheetHead(title){ return `<h2>${esc(title)}</h2>`; }
+function closeBtn(){ return `<button class="choice" id="shClose">${esc(t("close"))}</button>`; }
+function bindClose(r){ const b=r.querySelector("#shClose"); if(b) b.onclick=closeSheet; }
+function openActs(){
+  if(SAVE.tut<2){ SAVE.tut=2; persist(); }
+  let h=sheetHead("🎯 "+t("acts")+"  "+"⚡".repeat(L.energy))+'<div class="grid">';
+  for(const A of ACTS){
+    let why=""; const inAge=L.age>=A.a[0]&&L.age<=A.a[1];
+    if(!inAge||(A.need&&!A.need(L))) continue;
+    const cost=(A.cost&&L.age>=18)?A.cost:0;
+    if(L.used.includes(A.id)) why=t("used"); else if(L.energy<=0) why="⚡ 0"; else if(cost&&L.money<cost) why=t("noMoney");
+    h+=`<button class="it" data-a="${A.id}" ${why?"disabled":""}><span class="e">${A.e}</span>${esc(t("a_"+A.id))}<small>${why?esc(why):A.hint+(cost?" · "+esc(rp(cost)):"")}</small></button>`;
+  }
+  h+="</div>"+(L.energy<=0?`<div class="hint">${esc(t("noEnergy"))}</div>`:"")+closeBtn();
+  openSheet(h,r=>{ bindClose(r); r.querySelectorAll(".it").forEach(b=>b.onclick=()=>doAct(b.dataset.a)); });
+}
+function doAct(id){
+  const A=ACTS.find(a=>a.id===id); if(!A||L.energy<=0||L.used.includes(id)) return;
+  const cost=(A.cost&&L.age>=18)?A.cost:0; if(cost&&L.money<cost) return;
+  L.energy--; L.used.push(id); L.money-=cost;
+  if(A.mini){ closeSheet(); enqueue(pinangModal); return; }
+  addLog({k:"a_"+id}); const fx=A.fx(); applyFx(fx); persist(); closeSheet();
+}
+function openCareer(){
+  let h=sheetHead("💼 "+t("career"));
+  if(L.age<18&&L.school!=="uni"){ h+=`<p class="hint">🧸 ${esc(t("tooYoung"))}</p>`+closeBtn(); openSheet(h,bindClose); return; }
+  if(L.school==="uni"){ h+=`<p class="hint">🎓 ${esc(t("inUni"))}</p>`+closeBtn(); openSheet(h,bindClose); return; }
+  if(L.job) h+=`<div class="sec">${esc(t("current"))}</div><div class="row"><div class="e">${JOBS[L.job].e}</div><div class="tx">${esc(t("j_"+L.job))}<small>${esc(rp(L.salary)+t("perYear"))}</small></div><button class="act" id="cQuit" style="background:#d62839">${esc(t("quit"))}</button></div>`;
+  h+=`<div class="sec">⚡ ${"⚡".repeat(L.energy)}</div>`;
+  for(const id in JOBS){ if(id===L.job) continue; const J=JOBS[id]; const reqs=[]; let ok=true;
+    if(J.edu>=3&&L.edu<3){ ok=false; reqs.push(t("needHS")); }
+    if(J.edu>=4&&(L.edu<4||L.major!==J.major)){ ok=false; reqs.push(t("needDeg",{m:t("m_"+J.major)})); }
+    if(J.motor&&!L.assets.motor){ ok=false; reqs.push(t("needMotor")); }
+    if(L.age>=60) ok=false;
+    const sal=id==="creator"?"?":rp(J.sal);
+    h+=`<div class="row"><div class="e">${J.e}</div><div class="tx">${esc(t("j_"+id))}<small>${esc(sal+t("perYear"))}${J.exam?" · "+esc(t("viaExam")):""}${reqs.length?"<br>"+esc(t("req",{x:reqs.join(", ")})):""}</small></div>
+      <button class="act" data-j="${id}" ${ok&&L.energy>0?"":"disabled"}>${esc(t("apply"))}</button></div>`;
+  }
+  h+=closeBtn();
+  openSheet(h,r=>{ bindClose(r);
+    const q=r.querySelector("#cQuit"); if(q) q.onclick=()=>{ addLog({k:"quitL",v:{job:L.job}}); quitJob(); applyFx({h:2}); persist(); closeSheet(); };
+    r.querySelectorAll("[data-j]").forEach(b=>b.onclick=()=>applyJob(b.dataset.j)); });
+}
+S.req=["Needs: {x}","Syarat: {x}","يتطلب: {x}","Requiere: {x}","Requis : {x}"];
+function applyJob(id){
+  if(L.energy<=0) return; L.energy--;
+  if(JOBS[id].exam){ closeSheet(); queueExam("cpns",cpnsResult); return; }
+  const ch=Math.min(.95,.35+L.rep/200+L.smt/300+(JOBS[id].edu===0?.25:0));
+  if(Math.random()<ch){ quitJob(); setJob(id); applyFx({h:6}); } else { addLog({k:"applyFail",v:{job:id}}); applyFx({h:-3}); }
+  persist(); closeSheet();
+}
+function openAssets(){
+  let h=sheetHead("🏠 "+t("assets")+" · "+rp(L.money));
+  for(const id in ASSETS){ const A=ASSETS[id], own=!!L.assets[id];
+    let dis=own||L.age<18||L.money<A.p;
+    const sub=rp(A.p)+(A.inc?" · "+t("income",{rp:rp(A.inc)})+t("perYear"):"")+(L.age<18?" · "+t("adultOnly"):"");
+    h+=`<div class="row"><div class="e">${A.e}</div><div class="tx">${esc(t("s_"+id))}<small>${esc(sub)}</small></div><button class="act" data-s="${id}" ${dis?"disabled":""}>${esc(own?t("owned"):t("buy"))}</button></div>`; }
+  h+=closeBtn();
+  openSheet(h,r=>{ bindClose(r); r.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{ const id=b.dataset.s,A=ASSETS[id]; if(L.assets[id]||L.money<A.p) return;
+      L.money-=A.p; L.assets[id]=1; addLog({k:"bought",v:{x:"s_"+id}}); applyFx(A.fx); sfx.coin(); burst(50); persist(); closeSheet(); }); });
+}
+function openAlbum(){
+  const n=ALBUM.filter(a=>SAVE.album[a[0]]).length;
+  let h=sheetHead("🏆 "+t("album")+" · "+t("albumCount",{n,t:ALBUM.length}))+'<div class="grid">';
+  for(const [id,e] of ALBUM){ const got=!!SAVE.album[id];
+    h+=`<div class="it ${got?"got":""}"><span class="e">${got?e:"🔒"}</span>${esc(got?t("t_"+id):t("locked"))}<small>${esc(t("h_"+id))}</small></div>`; }
+  h+=`</div><div class="sec">${esc(t("pastLives"))}</div>`;
+  h+=SAVE.lives.length?SAVE.lives.map(l=>`<div class="row"><div class="e">${l.e}</div><div class="tx">${esc(l.n)}<small>${esc(t("age",{n:l.a}))}</small></div><b style="font-size:32px;color:var(--maroon)">${l.s}</b></div>`).join(""):`<div class="hint">${esc(t("none"))}</div>`;
+  h+=closeBtn(); openSheet(h,bindClose);
+}
+function openHelp(){
+  const h=sheetHead("❓ "+t("help"))+["help1","help2","help3","help4"].map((k,i)=>`<div class="row"><div class="e">${["🎂","⚡","🗣️","🏆"][i]}</div><div class="tx">${esc(t(k))}</div></div>`).join("")+`<p class="hint">⌨️ ${esc(t("keys"))}</p>`+closeBtn();
+  openSheet(h,bindClose);
+}
+function openSettings(){
+  const q=SAVE.quality;
+  let h=sheetHead("⚙️ "+t("settings"));
+  h+=`<div class="row"><div class="e">🔊</div><div class="tx">${esc(t("sound"))}</div><div class="seg"><button data-snd="1" class="${SAVE.sound?"sel":""}">${esc(t("on"))}</button><button data-snd="0" class="${SAVE.sound?"":"sel"}">${esc(t("off"))}</button></div></div>`;
+  h+=`<div class="row"><div class="e">📳</div><div class="tx">${esc(t("vib"))}</div><div class="seg"><button data-vib="1" class="${SAVE.vib?"sel":""}">${esc(t("on"))}</button><button data-vib="0" class="${SAVE.vib?"":"sel"}">${esc(t("off"))}</button></div></div>`;
+  h+=`<div class="row"><div class="e">✨</div><div class="tx">${esc(t("quality"))}</div></div><div class="seg" style="justify-content:center;margin-top:10px">${["auto","low","med","high"].map(x=>`<button data-q="${x}" class="${q===x?"sel":""}">${esc(t("q"+x))}</button>`).join("")}</div>`;
+  h+=`<div class="row"><div class="e">🌐</div><div class="tx">${esc(t("language"))}<small>${esc(LNAME[lang])}</small></div><button class="act" id="setLang" aria-label="language" style="font-size:44px;min-width:110px">🌐</button></div><div id="langList"></div>`;
+  if(curScreen==="game") h+=`<button class="choice" id="setMenu">🏠 ${esc(t("toMenu"))}</button>`;
+  h+=closeBtn();
+  openSheet(h,r=>{ bindClose(r);
+    r.querySelectorAll("[data-snd]").forEach(b=>b.onclick=()=>{ SAVE.sound=b.dataset.snd==="1"; persist(); if(SAVE.sound){ac();if(curScreen==="menu")startMusic();} else stopMusic(); updSnd(); openSettings(); });
+    r.querySelectorAll("[data-vib]").forEach(b=>b.onclick=()=>{ SAVE.vib=b.dataset.vib==="1"; persist(); openSettings(); });
+    r.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{ SAVE.quality=b.dataset.q; persist(); applyTier(); openSettings(); });
+    r.querySelector("#setLang").onclick=()=>{ const ll=r.querySelector("#langList");
+      ll.innerHTML=LANGS.map(x=>`<button class="choice" data-l="${x}" lang="${x}">${LNAME[x]} ${x===lang?"✔":""}</button>`).join("");
+      ll.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{ SAVE.lang=b.dataset.l; lang=SAVE.lang; persist(); applyI18n(); openSettings(); if(curScreen==="game") renderGame(); else renderMenu(); }); };
+    const m=r.querySelector("#setMenu"); if(m) m.onclick=()=>{ sheet.classList.add("hidden"); goMenu(); };
+  });
+}
+
+/* ================= menu ================= */
+function updSnd(){ $("#mSnd").textContent=SAVE.sound?"🔊":"🔇"; }
+function renderMenu(){
+  applyI18n(); updSnd();
+  $("#mBest").textContent=SAVE.best?t("best",{n:SAVE.best}):"";
+  const c=$("#mCont"), p=$("#mPlay");
+  if(SAVE.life&&SAVE.life.age!=null){ c.classList.remove("hidden"); $("#mContSub").textContent=t("contSub",{name:SAVE.life.name,age:SAVE.life.age}); }
+  else c.classList.add("hidden");
+}
+function goMenu(){ curScreen="menu"; showScreen("menu"); renderMenu(); if(SAVE.sound) startMusic(); }
+function startGame(cont){
+  ac(); stopMusic(); sfx.tap();
+  if(cont&&SAVE.life) L=SAVE.life; else newLife();
+  curScreen="game"; showScreen("game"); applyI18n(); renderGame();
+}
+function dailyCheck(){
+  const d=new Date(), key=d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+  if(SAVE.daily.last===key) return;
+  const y=new Date(d.getTime()-864e5), yk=y.getFullYear()+"-"+(y.getMonth()+1)+"-"+y.getDate();
+  SAVE.daily.streak=SAVE.daily.last===yk?SAVE.daily.streak+1:1; SAVE.daily.last=key;
+  SAVE.bonus=Math.min(SAVE.daily.streak,7)*2; persist();
+  const el=$("#mDaily"); el.textContent=t("daily",{n:SAVE.daily.streak,b:SAVE.bonus}); el.classList.remove("hidden");
+  setTimeout(()=>el.classList.add("hidden"),5000);
+}
+
+/* ================= input ================= */
+$("#mPlay").onclick=()=>startGame(false);
+$("#mCont").onclick=()=>startGame(true);
+$("#mSet").onclick=()=>{ac();openSettings()};
+$("#mSnd").onclick=()=>{ SAVE.sound=!SAVE.sound; persist(); updSnd(); if(SAVE.sound){ac();startMusic();sfx.tap();} else stopMusic(); };
+$("#mHelp").onclick=()=>{ac();openHelp()};
+$("#mAlb").onclick=()=>{ac();openAlbum()};
+$("#gSet").onclick=openSettings;
+$("#bAge").onclick=ageUp;
+$("#tAct").onclick=openActs; $("#tCar").onclick=openCareer; $("#tAst").onclick=openAssets; $("#tAlb").onclick=openAlbum;
+addEventListener("keydown",e=>{
+  const k=e.key;
+  if(!modal.classList.contains("hidden")){
+    if(modalC._key&&(k===" "||k==="Enter")){ modalC._key(e); return; }
+    if(/^[1-9]$/.test(k)){ const bs=[...modalC.querySelectorAll("button.choice:not([disabled])")]; const b=bs[+k-1]; if(b){ e.preventDefault(); b.click(); } }
+    else if(k==="Enter"){ const b=modalC.querySelector("button.choice.ok,button.choice.prim"); if(b){e.preventDefault(); b.click();} }
+    return;
+  }
+  if(!sheet.classList.contains("hidden")){ if(k==="Escape") closeSheet(); return; }
+  if(curScreen==="menu"){ if(k===" "||k==="Enter"){ e.preventDefault(); startGame(!!SAVE.life); } return; }
+  if(curScreen!=="game") return;
+  if(k===" "||k==="Enter"){ e.preventDefault(); ageUp(); }
+  else if(k==="a"||k==="A") openActs(); else if(k==="c"||k==="C") openCareer(); else if(k==="s"||k==="S") openAssets(); else if(k==="b"||k==="B") openAlbum();
+  else if(k==="Escape") openSettings();
+});
+const unlock=()=>{ if(!gestured){ gestured=true; ac(); if(curScreen==="menu"&&SAVE.sound) startMusic(); } };
+addEventListener("pointerdown",unlock,true); addEventListener("keydown",unlock,true);
+document.addEventListener("visibilitychange",()=>{ if(document.hidden){ stopMusic(); persist(); } else if(curScreen==="menu"&&SAVE.sound) startMusic(); });
+
+/* ================= boot with real loading steps ================= */
+async function boot(){
+  fit(); lang=detectLang(); applyI18n();
+  const bar=$("#ldBar i"), txt=$("#ldTxt");
+  const steps=[
+    async()=>{ try{ if(document.fonts&&document.fonts.ready) await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,800))]); }catch(e){} },
+    async()=>{ await loadSave(); resolveLang(); applyI18n(); },
+    async()=>{ const avg=await probeFps(); autoTier=avg>28?"low":avg>19?"med":"high"; applyTier(); },
+    async()=>{ buildStatic(); for(const e of EV){ if(!e.q||e.q.length!==5) console.warn("event lang",e.id); } },
+    async()=>{ requestAnimationFrame(loop); }
+  ];
+  for(let i=0;i<steps.length;i++){ txt.textContent=(i%2?t("tip"):t("loading")); await steps[i](); bar.style.width=((i+1)/steps.length*100)+"%"; }
+  await new Promise(r=>setTimeout(r,180));
+  goMenu(); dailyCheck();
+}
+boot();
+</script>
+</body>
+</html>
