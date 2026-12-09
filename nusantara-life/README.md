@@ -7,6 +7,8 @@ Cukup buka `index.html` di browser. Semuanya dalam satu file, tanpa aset ekstern
 ## Pembeda (hook orisinal)
 - **Meteran "Omongan Tetangga" 🗣️.** Meteran ini naik kalau pemain menganggur, belum menikah di atas 27 tahun, pamer mobil, atau curhat di grup chat RT. Meteran turun lewat kerja bakti, ronda, kondangan, dan menikah. Begitu mencapai 100, muncul drama "satu kampung ngomongin kamu" (bahagia -15, nama baik -5), lalu meteran kembali ke 45.
 - **Mini-game di dalam alur hidup:** Panjat Pinang (ketuk cepat 8 detik melawan licinnya tiang) serta Ujian SD/SMP/SMA dan Tes CPNS (3 soal hitung, 6 detik per soal).
+- **Lomba Makan Kerupuk** (khusus build Astrocade): kerupuk berayun di tali, ketuk untuk loncat dan menggigit saat kerupuk lewat di atas kepala; 5 gigitan dalam 12 detik untuk menang. Ayunan makin lebar dan cepat tiap gigitan.
+- **Konten tambahan build Astrocade:** 17 kejadian baru (odong-odong, pramuka, olimpiade sains, tukang bakso, mati lampu, THR, reuni, simulasi gempa, dan lainnya) dan 3 pekerjaan baru (chef, atlet bulu tangkis dengan syarat sehat dan batas umur, insinyur), sehingga totalnya 51 kejadian, 13 pekerjaan, dan 16 gelar album.
 - **Album 15 gelar hidup** (Sultan Kampung, Juragan Kos, Juara 17-an, Kebal Gosip, dst.) sebagai target koleksi lintas kehidupan.
 
 ## Loop dan tahapan sesi

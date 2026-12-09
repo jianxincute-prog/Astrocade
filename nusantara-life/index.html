@@ -870,7 +870,7 @@ function pinangModal(){
    <div class="pole" id="pole"><div class="prize">🎁🚲📺</div><div class="stick"></div><div class="who" id="pnW">${avatar()}</div><div class="slip">💦</div></div>
    <button class="choice prim" id="pnTap" style="min-height:130px;font-size:40px">👆 ${esc(t("tapFast"))}</button>`;
   const who=$("#pnW"),bar=$("#pnT");
-  const tap=e=>{ if(e) e.preventDefault(); if(done) return; h=Math.min(100,h+5.2); tone(400+h*6,.05,"triangle",.05); haptic("light"); };
+  const tap=e=>{ if(e) e.preventDefault(); if(done) return; h=Math.min(100,h+5.2); tone(400+h*6,.05,"triangle",.05); haptic("light"); if(h>=100){ who.style.bottom="470px"; finish(true); } };
   $("#pnTap").addEventListener("pointerdown",tap); $("#pole").addEventListener("pointerdown",tap);
   modalC._key=tap;
   const finish=win=>{ done=true; loopHooks=loopHooks.filter(x=>x!==hook); modalC._key=null;

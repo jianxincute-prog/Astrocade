@@ -4,6 +4,7 @@ import { $, rint, pick, clamp, shuffle, esc } from "./util.js";
 import { LANGS, LNAME, lang, setLang, setStrings, detectLang, t, tx, rp } from "./i18n.js";
 import { NM, NF, LN, CITIES, BIG, JOBS, MAJORS, ASSETS, ACTS, ALBUM, EV } from "./data.js";
 import { sfx, startMusic, stopMusic, haptic, tone, setAudioSettings, unlockAudio } from "./audio.js";
+import { examGame, pinangGame, kerupukGame } from "./minigames.js";
 import { initScene, applyTier, setAutoTier, probeFps, buildStatic, burst, setBgOn, addHook, removeHook } from "./scene.js";
 
 /* ---------- save: one platform slot via lib.getUserGameState / saveUserGameState ---------- */
@@ -146,7 +147,8 @@ function yearly(){
   if(adult){ exp+=L.assets.house?CFG.livingCost*.4:CFG.livingCost; if(a<60) exp+=L.kids*8e6; }
   if(inc||exp){ L.money+=inc-exp; addLog({k:"yearMoney",v:{a:inc,b:exp}}); }
   if(adult&&L.money<0){ stat("hap",-5); stat("gossip",5); addLog({k:"debt"}); }
-  // retirement
+  // retirement (athletes retire early)
+  if(L.job==="athlete"&&a>=36){ addLog({k:"athleteRetire"}); quitJob(); }
   if(a===60&&L.job){ if(L.job==="pns") L.pension=30e6; quitJob(); L.retired=true; addLog({k:"retiredL"}); }
   // aging & drift
   if(a>40) stat("hea",-rint(0,2)); if(a>60) stat("hea",-rint(1,3)); if(a>75) stat("hea",-rint(1,3));
@@ -196,54 +198,22 @@ function eduChoiceModal(){
 }
 function cpnsResult(n){ if(n>=2&&Math.random()<.8){ setJob("pns"); addLog({k:"cpnsPass"}); } else { addLog({k:"cpnsFail"}); stat("hap",-3); } }
 
-/* ---------- exam mini game ---------- */
-function queueExam(type,cb){ enqueue(()=>examModal(type,cb)); }
-function genQ(type){
-  let a,b,ans,txt;
-  if(type==="sd"){ a=rint(3,19); b=rint(2,15); if(Math.random()<.5){ans=a+b;txt=a+" + "+b}else{ if(a<b)[a,b]=[b,a]; ans=a-b; txt=a+" − "+b } }
-  else if(type==="smp"){ a=rint(3,12); b=rint(3,12); ans=a*b; txt=a+" × "+b; }
-  else { a=rint(3,12); b=rint(2,9); const c=rint(2,20); ans=a*b+c; txt=a+" × "+b+" + "+c; }
-  const o=new Set([ans]); while(o.size<3){ const d=rint(1,Math.max(3,Math.round(ans*.15))); o.add(Math.max(0,ans+(Math.random()<.5?-d:d))); }
-  return {txt,ans,opts:shuffle([...o])};
-}
-function examModal(type,cb){
-  let qi=0,score=0,tLeft=CFG.examSeconds,hook=null,locked=false;
-  const show=()=>{
-    if(qi>=3){ removeHook(hook);
-      modalC.innerHTML=`<div class="em">${score>=2?"🎉":"📝"}</div><h2>${esc(t("exam_"+type))}</h2><p>${esc(t("examScore",{n:score}))}</p><button class="choice ok" id="exOk">${esc(t("next"))}</button>`;
-      if(type!=="cpns") applyFx({s:score*3,h:score>=2?3:-2});
-      if(score>=2){ burst(40); sfx.win(); }
-      $("#exOk").onclick=()=>{ cb(score); persist(); doneModal(); }; return; }
-    const q=genQ(type==="cpns"?"sma":type); tLeft=CFG.examSeconds; locked=false;
-    modalC.innerHTML=`<h2>${esc(t("exam_"+type))} · ${qi+1}/3</h2><div class="timer"><i id="exT"></i></div><div class="q"><bdi dir="ltr">${q.txt} = ?</bdi></div>`+
-      q.opts.map(o=>`<button class="choice" data-v="${o}"><bdi dir="ltr">${o}</bdi></button>`).join("");
-    modalC.querySelectorAll(".choice").forEach(b=>b.onclick=()=>answer(+b.dataset.v===q.ans,b));
-  };
-  const answer=(ok,btn)=>{ if(locked) return; locked=true; if(ok){score++;sfx.good();haptic("light");if(btn)btn.classList.add("ok");}else{sfx.bad();if(btn)btn.style.background="#ffd0d0"}
-    setTimeout(()=>{qi++;show();},450); };
-  hook=dt=>{ if(locked||qi>=3) return; tLeft-=dt; const el=$("#exT"); if(el) el.style.width=Math.max(0,tLeft/CFG.examSeconds*100)+"%"; if(tLeft<=0) answer(false,null); };
-  addHook(hook); show();
-}
-/* ---------- greasy pole mini game ---------- */
+/* ---------- mini games (see minigames.js) ---------- */
+function queueExam(type,cb){ enqueue(()=>examGame(modalC,{title:t("exam_"+type),type:type==="cpns"?"sma":type,seconds:CFG.examSeconds,
+  onDone:score=>{ if(type!=="cpns") applyFx({s:score*3,h:score>=2?3:-2}); cb(score); persist(); doneModal(); }})); }
 function pinangModal(){
-  let h=0,time=CFG.pinangSeconds,done=false,hook=null;
-  const slipRate=CFG.pinangSlip+Math.max(0,L.age-35)*.35;
-  modalC.innerHTML=`<h2>${esc(t("pinangT"))}</h2><div class="timer"><i id="pnT"></i></div>
-   <div class="pole" id="pole"><div class="prize">🎁🚲📺</div><div class="stick"></div><div class="who" id="pnW">${avatar()}</div><div class="slip">💦</div></div>
-   <button class="choice prim" id="pnTap" style="min-height:130px;font-size:40px">👆 ${esc(t("tapFast"))}</button>`;
-  const who=$("#pnW"),bar=$("#pnT");
-  const tap=e=>{ if(e) e.preventDefault(); if(done) return; h=Math.min(100,h+5.2); tone(400+h*6,.05,"triangle",.05); haptic("light"); };
-  $("#pnTap").addEventListener("pointerdown",tap); $("#pole").addEventListener("pointerdown",tap);
-  modalC._key=tap;
-  const finish=win=>{ done=true; removeHook(hook); modalC._key=null;
-    if(win){ L.wins17++; addLog({k:"pinangWin"}); applyFx(pick([{h:8,m:5e5},{h:10},{h:6,r:4}])); burst(100); sfx.win(); }
+  pinangGame(modalC,{seconds:CFG.pinangSeconds,slipRate:CFG.pinangSlip+Math.max(0,L.age-35)*.35,avatar:avatar(),onDone:win=>{
+    if(win){ L.wins17++; addLog({k:"pinangWin"}); applyFx(pick([{h:8,m:5e5},{h:10},{h:6,r:4}])); }
     else { addLog({k:"pinangLose"}); applyFx({h:2,H:-1}); }
-    setTimeout(()=>{ modalC.innerHTML=`<div class="em">${win?"🏆":"😅"}</div><p>${esc(t(win?"win":"lose"))}</p><button class="choice ok" id="pnOk">${esc(t("next"))}</button>`;
-      $("#pnOk").onclick=()=>{ persist(); doneModal(); }; },500); };
-  hook=dt=>{ if(done) return; time-=dt; h=Math.max(0,h-slipRate*dt); who.style.bottom=(h/100*470)+"px"; bar.style.width=Math.max(0,time/CFG.pinangSeconds*100)+"%";
-    if(h>=100) finish(true); else if(time<=0) finish(false); };
-  addHook(hook);
+    persist(); doneModal(); }});
 }
+function kerupukModal(){
+  kerupukGame(modalC,{seconds:CFG.kerupukSeconds,bites:CFG.kerupukBites,avatar:avatar(),onDone:win=>{
+    if(win){ L.kerupukWins=(L.kerupukWins||0)+1; addLog({k:"kerupukWinL"}); applyFx({h:7,r:2}); }
+    else { addLog({k:"kerupukLoseL"}); applyFx({h:2}); }
+    persist(); doneModal(); }});
+}
+
 /* ---------- death ---------- */
 function deathModal(cause){
   const w=netWorth(), titles=[];
@@ -295,7 +265,7 @@ function doAct(id){
   const A=ACTS.find(a=>a.id===id); if(!A||L.energy<=0||L.used.includes(id)) return;
   const cost=(A.cost&&L.age>=18)?A.cost:0; if(cost&&L.money<cost) return;
   L.energy--; L.used.push(id); L.money-=cost;
-  if(A.mini){ closeSheet(); enqueue(pinangModal); return; }
+  if(A.mini){ closeSheet(); enqueue(A.mini==="kerupuk"?kerupukModal:pinangModal); return; }
   addLog({k:"a_"+id}); const fx=A.fx(L); applyFx(fx); persist(); closeSheet();
 }
 function openCareer(){
@@ -308,6 +278,8 @@ function openCareer(){
     if(J.edu>=3&&L.edu<3){ ok=false; reqs.push(t("needHS")); }
     if(J.edu>=4&&(L.edu<4||L.major!==J.major)){ ok=false; reqs.push(t("needDeg",{m:t("m_"+J.major)})); }
     if(J.motor&&!L.assets.motor){ ok=false; reqs.push(t("needMotor")); }
+    if(J.hea&&L.hea<J.hea){ ok=false; reqs.push(t("needHea",{n:J.hea})); }
+    if(J.maxAge&&L.age>J.maxAge){ ok=false; reqs.push(t("needYoung",{n:J.maxAge})); }
     if(L.age>=60) ok=false;
     const sal=id==="creator"?"?":rp(J.sal);
     h+=`<div class="row"><div class="e">${J.e}</div><div class="tx">${esc(t("j_"+id))}<small>${esc(sal+t("perYear"))}${J.exam?" · "+esc(t("viaExam")):""}${reqs.length?"<br>"+esc(t("req",{x:reqs.join(", ")})):""}</small></div>
@@ -431,7 +403,7 @@ function bindInput(){
 }
 
 /* ================= config & parameters panel ================= */
-const DEFAULTS={eventChance:.78,energyPerYear:3,livingCost:15e6,salaryRaise:.03,pinangSeconds:8,pinangSlip:13,examSeconds:6,dailyBonusPerDay:2};
+const DEFAULTS={eventChance:.78,energyPerYear:3,livingCost:15e6,salaryRaise:.03,pinangSeconds:8,pinangSlip:13,examSeconds:6,kerupukSeconds:12,kerupukBites:5,dailyBonusPerDay:2};
 let CFG=Object.assign({},DEFAULTS);
 function readConfig(){
   const gc=window.gameConfig||{};
@@ -449,6 +421,8 @@ function showParams(){
     "Greasy pole time (s)":p("pinangSeconds",5,15,1),
     "Greasy pole slip speed":p("pinangSlip",6,25,1),
     "Exam seconds per question":p("examSeconds",3,12,1),
+    "Kerupuk race time (s)":p("kerupukSeconds",6,20,1),
+    "Kerupuk bites to win":p("kerupukBites",3,8,1),
     "Daily bonus per streak day":p("dailyBonusPerDay",0,5,1)
   }});
 }

@@ -10,9 +10,10 @@ export const BIG=["Jakarta","Surabaya","Batam","Balikpapan","Medan"];
 export const JOBS={
  farmer:{e:"🌾",edu:0,sal:24e6},fisher:{e:"🎣",edu:0,sal:26e6},ojol:{e:"🛵",edu:0,sal:36e6,motor:true},trader:{e:"🏪",edu:0,sal:30e6},
  creator:{e:"📱",edu:3,sal:15e6},pns:{e:"🏛️",edu:3,sal:60e6,exam:true},teacher:{e:"🧑‍🏫",edu:4,major:"edu",sal:54e6},
- banker:{e:"🏦",edu:4,major:"eco",sal:90e6},programmer:{e:"💻",edu:4,major:"it",sal:130e6},doctor:{e:"🩺",edu:4,major:"med",sal:200e6}
+ banker:{e:"🏦",edu:4,major:"eco",sal:90e6},programmer:{e:"💻",edu:4,major:"it",sal:130e6},doctor:{e:"🩺",edu:4,major:"med",sal:200e6},
+ chef:{e:"🧑‍🍳",edu:3,sal:45e6},athlete:{e:"🏸",edu:0,sal:70e6,hea:75,maxAge:30},engineer:{e:"👷",edu:4,major:"eng",sal:95e6}
 };
-export const MAJORS={it:{e:"💻",smt:55},med:{e:"🩺",smt:70},edu:{e:"📖",smt:35},eco:{e:"📊",smt:45}};
+export const MAJORS={it:{e:"💻",smt:55},med:{e:"🩺",smt:70},edu:{e:"📖",smt:35},eco:{e:"📊",smt:45},eng:{e:"🛠️",smt:50}};
 export const ASSETS={motor:{e:"🏍️",p:20e6,fx:{h:5}},car:{e:"🚗",p:250e6,fx:{h:10,g:6},up:4e6},house:{e:"🏠",p:600e6,fx:{h:15,r:4}},warung:{e:"🏪",p:50e6,fx:{h:3},inc:15e6},kost:{e:"🏘️",p:450e6,fx:{h:6},inc:60e6}};
 export const ACTS=[
  {id:"study",e:"📚",a:[5,120],hint:"🧠↑",fx:(L)=>({s:rint(3,6),h:-1})},
@@ -22,7 +23,8 @@ export const ACTS=[
  {id:"warkop",e:"☕",a:[15,120],cost:20000,hint:"😊↑ 🗣️↑",fx:(L)=>({h:5,g:4})},
  {id:"gotong",e:"🧹",a:[8,85],hint:"⭐↑ 🗣️↓",fx:(L)=>({r:4,g:-10,H:1})},
  {id:"clinic",e:"🏥",a:[0,120],cost:300000,hint:"❤️↑↑",fx:(L)=>({H:rint(8,12)})},
- {id:"pinang",e:"🇮🇩",a:[8,60],hint:"🏆",mini:true},
+ {id:"pinang",e:"🇮🇩",a:[8,60],hint:"🏆",mini:"pinang"},
+ {id:"kerupuk",e:"🫓",a:[5,70],hint:"😊 🏆",mini:"kerupuk"},
  {id:"mudikA",e:"🚌",a:[20,120],cost:2e6,hint:"😊↑ ⭐↑",fx:(L)=>({h:8,r:3,g:-5})},
  {id:"overtime",e:"💼",a:[17,60],hint:"💰↑ ❤️↓",need:L=>!!L.job,fx:(L)=>{L.salary=Math.round(L.salary*1.08);return {r:3,H:-3,h:-2,log:"workHard"}}},
  {id:"walk",e:"🌅",a:[45,120],hint:"❤️↑",fx:(L)=>({H:4,h:2})}
@@ -31,7 +33,7 @@ export const ALBUM=[
  ["sultan","🤴",(L,w)=>w>=1e9],["teacher","🧑‍🏫",L=>(L.careers.teacher||0)>=10],["doctor","🩺",L=>(L.careers.doctor||0)>=1],
  ["ojol","🛵",L=>(L.careers.ojol||0)>=10],["role","🌟",L=>L.rep>=90],["long","🎂",L=>L.age>=90],["simple","🌻",(L,w)=>L.hap>=80&&w<1e8],
  ["viral","📱",L=>L.viral>=1],["pinang","🇮🇩",L=>L.wins17>=5],["perantau","🧳",(L,w)=>L.merantau&&w>=5e8],["pns","🏛️",L=>(L.careers.pns||0)>=20],
- ["kost","🏘️",L=>!!L.assets.kost],["family","👨‍👩‍👧‍👦",L=>L.kids>=3],["nogossip","🛡️",L=>L.gossip<=5],["scholar","🧠",L=>L.smt>=95]
+ ["kost","🏘️",L=>!!L.assets.kost],["family","👨‍👩‍👧‍👦",L=>L.kids>=3],["nogossip","🛡️",L=>L.gossip<=5],["scholar","🧠",L=>L.smt>=95],["kerupuk","🫓",L=>(L.kerupukWins||0)>=5]
 ];
 /* life events: q = question [en,id,ar,es,fr]; c = choices; fx keys h hap, H health, s smarts, r rep, g gossip, m money */
 export const EV=[
@@ -134,6 +136,40 @@ export const EV=[
 {id:"startup",a:[22,40],need:L=>L.job!=="programmer"&&L.smt>=60&&L.edu>=4,e:"🚀",q:["A tech startup wants to hire you!","Startup teknologi mau merekrutmu!","شركة تقنية ناشئة تريد توظيفك!","¡Una startup quiere contratarte!","Une start-up veut t'embaucher !"],
  c:[{l:["Join the startup","Gabung startup","انضم إليها","Unirte","Rejoindre"],f:(L,A)=>{A.setJob("programmer");return {h:5}}},{l:["Stay where you are","Tetap di tempat","ابقَ حيث أنت","Quedarte","Rester"],fx:{h:1}}]},
 {id:"cpns",a:[21,35],need:L=>L.edu>=3&&L.job!=="pns"&&L.school!=="uni",e:"🏛️",q:["CPNS (civil servant) test registration is open!","Pendaftaran tes CPNS dibuka!","فُتح التسجيل لاختبار الوظيفة الحكومية!","¡Abren las inscripciones al examen CPNS!","Les inscriptions au concours CPNS sont ouvertes !"],
- c:[{l:["Take the test","Ikut tes","خُض الاختبار","Hacer el examen","Passer le concours"],f:(L,A)=>{A.queueExam("cpns",A.cpnsResult);return {}}},{l:["Skip it","Lewati","تجاوز","Saltarlo","Passer"],fx:{}}]}
+ c:[{l:["Take the test","Ikut tes","خُض الاختبار","Hacer el examen","Passer le concours"],f:(L,A)=>{A.queueExam("cpns",A.cpnsResult);return {}}},{l:["Skip it","Lewati","تجاوز","Saltarlo","Passer"],fx:{}}]},
+{id:"odong",a:[2,6],e:"🚂",q:["The odong-odong (kiddie ride train) passes by, playing loud music!","Odong-odong lewat sambil nyetel lagu kencang!","قطار الأطفال (أودونغ أودونغ) يمر مع موسيقى عالية!","¡Pasa el odong-odong (trenecito infantil) con música alta!","L'odong-odong (petit train pour enfants) passe en musique !"],
+ c:[{l:["Ride it","Naik!","اركبه","Subirte","Monter dedans"],fx:{h:6}},{l:["Dance on the sidewalk","Joget di pinggir jalan","ارقص على الرصيف","Bailar en la acera","Danser sur le trottoir"],fx:{h:4,r:2,H:1}}]},
+{id:"bike",a:[5,10],e:"🚲",q:["Dad teaches you to ride a bicycle.","Ayah mengajarimu naik sepeda.","أبوك يعلّمك ركوب الدراجة.","Papá te enseña a montar en bici.","Papa t'apprend à faire du vélo."],
+ c:[{l:["Keep trying, even after falling","Terus coba walau jatuh","حاول مجددًا رغم السقوط","Seguir intentando aunque te caigas","Persévérer malgré les chutes"],fx:{H:2,h:5,s:1}},{l:["Use training wheels","Pakai roda bantu","استخدم العجلات المساعدة","Usar rueditas","Garder les petites roues"],fx:{h:2}}]},
+{id:"pramuka",a:[8,14],e:"⛺",q:["Your school holds a Scout camp (Pramuka) in the forest.","Sekolah mengadakan kemah Pramuka di hutan.","مدرستك تقيم مخيّم كشافة في الغابة.","Tu escuela organiza un campamento scout en el bosque.","Ton école organise un camp scout en forêt."],
+ c:[{l:["Join and learn knots","Ikut & belajar tali-temali","شارك وتعلّم العُقد","Ir y aprender nudos","Y aller et apprendre les nœuds"],fx:{H:3,s:2,r:3}},{l:["Stay home","Di rumah saja","ابقَ في البيت","Quedarte en casa","Rester à la maison"],fx:{h:1}}]},
+{id:"olimpiade",a:[10,17],need:L=>L.smt>=60,e:"🔬",q:["Your teacher picks you for the science olympiad!","Guru memilihmu ikut olimpiade sains!","معلمك يختارك لأولمبياد العلوم!","¡Tu profesor te elige para la olimpiada de ciencias!","Ton professeur te choisit pour les olympiades de sciences !"],
+ c:[{l:["Study every night","Belajar tiap malam","ادرس كل ليلة","Estudiar cada noche","Réviser chaque soir"],f:(L,A)=>Math.random()<.4+L.smt/300?{s:8,r:8,h:6}:{s:5,h:-2}},{l:["Let someone else go","Biar yang lain saja","دع غيرك يذهب","Que vaya otro","Laisser quelqu'un d'autre"],fx:{h:2}}]},
+{id:"group",a:[13,22],e:"📑",q:["Group project, and nobody else is helping.","Kerja kelompok, tapi nggak ada yang bantu.","مشروع جماعي ولا أحد يساعد.","Trabajo en grupo y nadie ayuda.","Exposé de groupe et personne n'aide."],
+ c:[{l:["Do it all yourself","Kerjakan sendiri","أنجزه وحدك","Hacerlo todo tú","Tout faire seul"],fx:{s:5,h:-4}},{l:["Split the tasks fairly","Bagi tugas dengan adil","وزّع المهام بعدل","Repartir las tareas","Répartir les tâches"],fx:{r:4,s:2}}]},
+{id:"dance",a:[12,30],e:"💃",q:["Friends film a dance video at the market.","Teman-teman bikin video joget di pasar.","أصدقاؤك يصوّرون فيديو رقص في السوق.","Tus amigos graban un baile en el mercado.","Tes amis filment une danse au marché."],
+ c:[{l:["Join the dance","Ikut joget","انضم إلى الرقص","Unirte al baile","Rejoindre la danse"],fx:{h:6,g:4}},{l:["Be the camera person","Jadi kameramen","كن المصوّر","Ser el camarógrafo","Filmer"],fx:{s:2,h:3}}]},
+{id:"bakso",a:[6,90],rep:true,w:.6,e:"🍜",q:["Ting-ting-ting! The bakso seller taps his bowl outside.","Ting-ting-ting! Tukang bakso lewat depan rumah.","تينغ تينغ! بائع الباكسو يطرق وعاءه في الخارج.","¡Ting-ting! El vendedor de bakso golpea su tazón afuera.","Ting-ting ! Le vendeur de bakso tape sur son bol dehors."],
+ c:[{l:["Buy a bowl","Beli semangkuk","اشترِ وعاءً","Comprar un tazón","En acheter un bol"],fx:{h:5,H:-1,m:-20000}},{l:["Treat the neighbors","Traktir tetangga","ادعُ الجيران","Invitar a los vecinos","Régaler les voisins"],fx:{r:5,g:-6,h:3,m:-150000}}]},
+{id:"blackout",a:[5,90],w:.7,e:"🕯️",q:["Power outage tonight! The whole street is dark.","Mati lampu malam ini! Satu gang gelap.","انقطاع الكهرباء الليلة! الشارع كله مظلم.","¡Apagón esta noche! Toda la calle a oscuras.","Coupure de courant ce soir ! Toute la rue est dans le noir."],
+ c:[{l:["Tell funny stories by candlelight","Cerita lucu pakai lilin","احكِ قصصًا مضحكة على ضوء الشمعة","Contar chistes a la luz de las velas","Raconter des blagues à la bougie"],fx:{h:5,r:2}},{l:["Sleep early","Tidur cepat","نَم مبكرًا","Dormir temprano","Dormir tôt"],fx:{H:3}}]},
+{id:"phone_drop",a:[14,70],e:"📵",q:["Oops! Your phone fell into a bucket of water.","Waduh! HP-mu jatuh ke ember air.","أوه! سقط هاتفك في دلو ماء.","¡Ups! Tu móvil cayó en un cubo de agua.","Oups ! Ton téléphone est tombé dans un seau d'eau."],
+ c:[{l:["Dry it in a bag of rice","Rendam di beras","جففه في كيس أرز","Secarlo en arroz","Le sécher dans du riz"],f:(L,A)=>Math.random()<.5?{h:4,s:1}:{h:-4,m:-2e6}},{l:["Buy a new one","Beli baru","اشترِ واحدًا جديدًا","Comprar uno nuevo","En acheter un neuf"],fx:{h:2,m:-3e6}}]},
+{id:"new_neighbor",a:[20,85],e:"📦",q:["A new family moves in next door.","Ada keluarga baru pindah ke sebelah.","عائلة جديدة تنتقل إلى البيت المجاور.","Una familia nueva se muda al lado.","Une nouvelle famille emménage à côté."],
+ c:[{l:["Bring them a welcome cake","Antar kue selamat datang","أحضر لهم كعكة ترحيب","Llevarles un pastel","Leur apporter un gâteau"],fx:{r:6,g:-6,h:2,m:-100000}},{l:["Peek through the curtains","Ngintip dari balik gorden","استرق النظر من خلف الستارة","Espiar tras la cortina","Épier derrière le rideau"],fx:{h:2,g:8}}]},
+{id:"thr",a:[20,59],need:L=>!!L.job,rep:true,w:.7,e:"🧧",q:["Your holiday bonus (THR) arrives!","THR cair!","وصلت مكافأة العيد (THR)!","¡Llega tu bono de fiestas (THR)!","Ta prime de fête (THR) arrive !"],
+ c:[{l:["Buy new clothes","Beli baju baru","اشترِ ملابس جديدة","Comprar ropa nueva","Acheter des vêtements"],f:(L,A)=>({h:6,m:Math.round(L.salary/24)})},{l:["Save it","Ditabung","ادّخرها","Ahorrarlo","L'épargner"],f:(L,A)=>({s:2,m:Math.round(L.salary/12)})},{l:["Share with family","Bagi ke keluarga","شاركها مع العائلة","Compartir con la familia","Partager en famille"],fx:{r:7,h:4}}]},
+{id:"quake_drill",a:[6,90],w:.5,e:"🏫",q:["Earthquake safety drill in your neighborhood.","Ada simulasi siaga gempa di lingkunganmu.","تدريب على السلامة من الزلازل في حيّك.","Simulacro de terremoto en tu barrio.","Exercice de sécurité séisme dans ton quartier."],
+ c:[{l:["Follow the drill carefully","Ikuti dengan serius","اتبع التدريب بجدية","Seguirlo con atención","Suivre l'exercice sérieusement"],fx:{s:3,r:3}},{l:["Help the elderly","Bantu para lansia","ساعد كبار السن","Ayudar a los mayores","Aider les aînés"],fx:{r:6,H:-1}}]},
+{id:"umbrella",a:[17,60],w:.6,e:"☔",q:["Heavy rain! A kid offers you an umbrella for rent (ojek payung).","Hujan deras! Anak kecil menawarkan ojek payung.","مطر غزير! طفل يعرض عليك تأجير مظلة.","¡Lluvia fuerte! Un niño te alquila un paraguas (ojek payung).","Grosse pluie ! Un enfant te loue un parapluie (ojek payung)."],
+ c:[{l:["Rent it and tip well","Sewa & kasih tip","استأجرها وأعطِ بقشيشًا","Alquilarlo y dar propina","Le louer et donner un pourboire"],fx:{r:4,H:1,m:-20000}},{l:["Run through the rain","Lari menerobos hujan","اركض تحت المطر","Correr bajo la lluvia","Courir sous la pluie"],fx:{H:-4,h:3}}]},
+{id:"reunion",a:[30,75],e:"🎓",q:["High school reunion invitation!","Undangan reuni SMA!","دعوة لِلَمّ شمل زملاء الثانوية!","¡Invitación a la reunión del colegio!","Invitation à la réunion des anciens du lycée !"],
+ c:[{l:["Go and share stories","Datang & cerita-cerita","اذهب وتبادل القصص","Ir y contar historias","Y aller et partager des souvenirs"],fx:{h:6,r:2,g:3}},{l:["Show off your success","Pamer kesuksesan","تباهَ بنجاحك","Presumir tu éxito","Frimer avec ta réussite"],fx:{h:3,g:10,r:-2}},{l:["Skip it","Nggak datang","لا تذهب","No ir","Ne pas y aller"],fx:{g:3}}]},
+{id:"garden",a:[58,100],e:"🌱",q:["Retirement idea: start a small garden?","Ide masa tua: berkebun kecil-kecilan?","فكرة للتقاعد: زراعة حديقة صغيرة؟","Idea para la jubilación: ¿un pequeño huerto?","Idée de retraite : un petit potager ?"],
+ c:[{l:["Plant chili and herbs","Tanam cabai & daun jeruk","ازرع الفلفل والأعشاب","Plantar chiles y hierbas","Planter piments et herbes"],fx:{H:4,h:5}},{l:["Learn video calls instead","Belajar video call saja","تعلّم مكالمات الفيديو","Aprender videollamadas","Apprendre les appels vidéo"],fx:{s:4,h:3}}]},
+{id:"final",a:[17,35],need:L=>L.job==="athlete",rep:true,w:2,e:"🏸",q:["It's the big tournament final!","Final turnamen besar!","إنه نهائي البطولة الكبرى!","¡Es la gran final del torneo!","C'est la grande finale du tournoi !"],
+ c:[{l:["Give it everything","Habis-habisan","ابذل كل ما لديك","Darlo todo","Tout donner"],f:(L,A)=>Math.random()<.35+L.hea/250?{m:50e6,h:10,r:8}:{H:-6,h:-3}},{l:["Play it safe","Main aman","العب بحذر","Jugar seguro","Jouer prudemment"],fx:{h:2,H:1}}]},
+{id:"critic",a:[18,70],need:L=>L.job==="chef",rep:true,w:2,e:"🍛",q:["A famous food critic visits your restaurant.","Kritikus kuliner terkenal datang ke restoranmu.","ناقد طعام مشهور يزور مطعمك.","Un crítico gastronómico famoso visita tu restaurante.","Un critique culinaire célèbre visite ton restaurant."],
+ c:[{l:["Serve grandma's rendang","Sajikan rendang resep nenek","قدّم رندانغ جدتك","Servir el rendang de la abuela","Servir le rendang de mamie"],f:(L,A)=>Math.random()<.6?{r:8,h:6,m:10e6}:{h:-3}},{l:["Try a bold fusion dish","Coba menu fusion","جرّب طبقًا مبتكرًا","Probar un plato fusión","Tenter un plat fusion"],f:(L,A)=>Math.random()<.35?{r:12,h:8,m:25e6}:{h:-5,r:-2}}]}
 ];
 
