@@ -5,6 +5,7 @@ import { LANGS, LNAME, lang, setLang, setStrings, detectLang, t, tx, rp } from "
 import { NM, NF, LN, CITIES, BIG, JOBS, MAJORS, ASSETS, ACTS, ALBUM, EV } from "./data.js";
 import { sfx, startMusic, stopMusic, haptic, tone, setAudioSettings, unlockAudio } from "./audio.js";
 import { examGame, pinangGame, kerupukGame } from "./minigames.js";
+import { look } from "./art.js";
 import { initScene, applyTier, setAutoTier, probeFps, buildStatic, burst, setBgOn, addHook, removeHook } from "./scene.js";
 
 /* ---------- save: one platform slot via lib.getUserGameState / saveUserGameState ---------- */
@@ -199,16 +200,16 @@ function eduChoiceModal(){
 function cpnsResult(n){ if(n>=2&&Math.random()<.8){ setJob("pns"); addLog({k:"cpnsPass"}); } else { addLog({k:"cpnsFail"}); stat("hap",-3); } }
 
 /* ---------- mini games (see minigames.js) ---------- */
-function queueExam(type,cb){ enqueue(()=>examGame(modalC,{title:t("exam_"+type),type:type==="cpns"?"sma":type,seconds:CFG.examSeconds,
+function queueExam(type,cb){ enqueue(()=>examGame(modalC,{title:t("exam_"+type),type:type==="cpns"?"sma":type,seconds:CFG.examSeconds,who:look(L),
   onDone:score=>{ if(type!=="cpns") applyFx({s:score*3,h:score>=2?3:-2}); cb(score); persist(); doneModal(); }})); }
 function pinangModal(){
-  pinangGame(modalC,{seconds:CFG.pinangSeconds,slipRate:CFG.pinangSlip+Math.max(0,L.age-35)*.35,avatar:avatar(),onDone:win=>{
+  pinangGame(modalC,{seconds:CFG.pinangSeconds,slipRate:CFG.pinangSlip+Math.max(0,L.age-35)*.35,who:look(L),onDone:win=>{
     if(win){ L.wins17++; addLog({k:"pinangWin"}); applyFx(pick([{h:8,m:5e5},{h:10},{h:6,r:4}])); }
     else { addLog({k:"pinangLose"}); applyFx({h:2,H:-1}); }
     persist(); doneModal(); }});
 }
 function kerupukModal(){
-  kerupukGame(modalC,{seconds:CFG.kerupukSeconds,bites:CFG.kerupukBites,avatar:avatar(),onDone:win=>{
+  kerupukGame(modalC,{seconds:CFG.kerupukSeconds,bites:CFG.kerupukBites,who:look(L),onDone:win=>{
     if(win){ L.kerupukWins=(L.kerupukWins||0)+1; addLog({k:"kerupukWinL"}); applyFx({h:7,r:2}); }
     else { addLog({k:"kerupukLoseL"}); applyFx({h:2}); }
     persist(); doneModal(); }});
