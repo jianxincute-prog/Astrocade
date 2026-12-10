@@ -48,7 +48,8 @@ button:focus-visible{outline:4px solid #2b6cff;outline-offset:2px}
 .chip{flex:1;height:68px;border-radius:34px;background:#ffffff22;color:#fff;font-weight:900;font-size:32px;display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
 .chip.money{flex:1.3;color:#ffe08a}
 .profile{position:absolute;left:18px;right:18px;top:110px;height:150px;display:flex;gap:18px;align-items:center;background:#fff;border-radius:28px;padding:12px 18px;box-shadow:0 6px 0 #0001;border:3px solid #f1d7aa}
-.ava{width:120px;height:120px;border-radius:60px;background:linear-gradient(#ffe3a3,#ffc36b);font-size:80px;display:flex;align-items:center;justify-content:center;flex:none;transition:transform .2s}
+.ava{width:110px;height:128px;border-radius:26px;background:linear-gradient(#cfeeff,#ffe3a3 70%,#e9c27a 70%);display:flex;align-items:flex-end;justify-content:center;flex:none;transition:transform .2s;overflow:hidden;padding-bottom:2px}
+.ava .fig{display:block}
 .ava.bump{animation:pop .4s}
 .pinfo{flex:1;min-width:0}
 .pname{font-size:36px;font-weight:900;color:var(--maroon);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -186,6 +187,23 @@ button:focus-visible{outline:4px solid #2b6cff;outline-offset:2px}
 .kr .floor{position:absolute;left:0;right:0;bottom:0;height:16px;background:#d9a85a;box-shadow:0 -4px 0 #c8944a}
 .drop{width:12px;height:17px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;background:#d9a441cc;box-shadow:inset -2px -3px 0 #a8761f88}
 .crumb{width:12px;height:12px;border-radius:3px;background:#f3d28b;box-shadow:inset -2px -2px 0 #d9a95b}
+/* drawn icons replace emoji: 1em square, inherit the size the emoji had */
+.ic{width:1em;height:1em;display:inline-block;vertical-align:-.15em;flex:none}
+i[data-ic]{display:inline-flex;font-style:normal}
+.tab .ic{width:54px;height:54px}
+.chip .ic,.psub .ic{margin-inline-end:6px}
+.psub .ic{width:30px;height:30px;vertical-align:-6px}
+.energy .ic{width:40px;height:40px;margin:0 2px}
+.nrg .ic{width:.9em;height:.9em}
+.em.scene{display:flex;justify-content:center;align-items:flex-end;gap:16px}
+.em.scene .ic{width:110px;height:110px}
+.fige .fig{display:block;margin:0 auto}
+.lb .ic{width:30px;height:30px;vertical-align:-6px}
+.it small .ic{width:28px;height:28px;vertical-align:-6px}
+.top .ib .ic{filter:brightness(2.4)}
+.gossip .ic{width:32px;height:32px;vertical-align:-8px}
+.chip .ic{width:40px;height:40px}
+.fl .ic{width:34px;height:34px;vertical-align:-6px}
 /* drawn figures: face states and two-frame poses */
 .fig{overflow:visible}
 .fig .mo,.fig .ex,.fig .pB{display:none}
@@ -207,7 +225,7 @@ button:focus-visible{outline:4px solid #2b6cff;outline-offset:2px}
 <div id="stage">
   <canvas id="bg"></canvas>
   <section id="loading" class="screen on">
-    <div class="logo" style="top:300px"><div class="em">🏡</div><h1>Nusantara Life</h1><p data-t="tagline"></p></div>
+    <div class="logo" style="top:300px"><div class="em" data-ic="house"></div><h1>Nusantara Life</h1><p data-t="tagline"></p></div>
     <div id="ldBar"><i></i></div>
     <div id="ldTxt"></div>
   </section>
@@ -218,34 +236,34 @@ button:focus-visible{outline:4px solid #2b6cff;outline-offset:2px}
     <button id="mPlay" class="big"><span data-t="play"></span></button>
     <div id="mBest"></div>
     <div class="irow">
-      <button class="ib" id="mSet" aria-label="settings">⚙️</button>
-      <button class="ib" id="mSnd" aria-label="sound">🔊</button>
-      <button class="ib" id="mHelp" aria-label="help">❓</button>
-      <button class="ib" id="mAlb" aria-label="album">🏆</button>
+      <button class="ib" id="mSet" aria-label="settings" data-ic="gear"></button>
+      <button class="ib" id="mSnd" aria-label="sound" data-ic="sound"></button>
+      <button class="ib" id="mHelp" aria-label="help" data-ic="help"></button>
+      <button class="ib" id="mAlb" aria-label="album" data-ic="trophy"></button>
     </div>
   </section>
   <section id="game" class="screen">
     <div class="top">
-      <button class="ib" id="gSet" aria-label="settings">⚙️</button>
+      <button class="ib" id="gSet" aria-label="settings" data-ic="gear"></button>
       <div class="chip" id="gAge"></div>
       <div class="chip money" id="gMoney"></div>
     </div>
     <div class="profile">
-      <div class="ava" id="gAva">👶</div>
+      <div class="ava" id="gAva"></div>
       <div class="pinfo"><div class="pname" id="gName"></div><div class="psub" id="gSub"></div><div class="psub" id="gFam"></div></div>
     </div>
-    <div class="gossip" id="gGos"><span>🗣️ <span data-t="gossip"></span></span><div class="gbar"><i id="gGossip"></i></div></div>
+    <div class="gossip" id="gGos"><span><i data-ic="chat"></i> <span data-t="gossip"></span></span><div class="gbar"><i id="gGossip"></i></div></div>
     <div class="log" id="gLog"></div>
     <div class="stats" id="gStats"></div>
     <div class="energy" id="gEnergy"></div>
     <div class="bottom">
-      <button class="tab" id="tAct">🎯<span data-t="acts"></span></button>
-      <button class="tab" id="tCar">💼<span data-t="career"></span></button>
+      <button class="tab" id="tAct"><i data-ic="target"></i><span data-t="acts"></span></button>
+      <button class="tab" id="tCar"><i data-ic="briefcase"></i><span data-t="career"></span></button>
       <button class="age" id="bAge"><b dir="ltr">+1</b><span data-t="ageUpS"></span></button>
-      <button class="tab" id="tAst">🏠<span data-t="assets"></span></button>
-      <button class="tab" id="tAlb">🏆<span data-t="album"></span></button>
+      <button class="tab" id="tAst"><i data-ic="house"></i><span data-t="assets"></span></button>
+      <button class="tab" id="tAlb"><i data-ic="trophy"></i><span data-t="album"></span></button>
     </div>
-    <div class="hand hidden" id="hand">👆</div>
+    <div class="hand hidden" id="hand" data-ic="hand"></div>
   </section>
   <div id="sheet" class="ov hidden"><div class="card" id="sheetC"></div></div>
   <div id="modal" class="ov hidden"><div class="card" id="modalC"></div></div>

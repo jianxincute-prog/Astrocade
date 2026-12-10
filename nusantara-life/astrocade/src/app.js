@@ -5,7 +5,8 @@ import { LANGS, LNAME, lang, setLang, setStrings, detectLang, t, tx, rp } from "
 import { NM, NF, LN, CITIES, BIG, JOBS, MAJORS, ASSETS, ACTS, ALBUM, EV } from "./data.js";
 import { sfx, startMusic, stopMusic, haptic, tone, setAudioSettings, unlockAudio } from "./audio.js";
 import { examGame, pinangGame, kerupukGame } from "./minigames.js";
-import { look } from "./art.js";
+import { look, figure } from "./art.js";
+import { ic } from "./icons.js";
 import { initScene, applyTier, setAutoTier, probeFps, buildStatic, burst, setBgOn, addHook, removeHook } from "./scene.js";
 
 /* ---------- save: one platform slot via lib.getUserGameState / saveUserGameState ---------- */
@@ -26,18 +27,22 @@ function resolveLang(){ setLang((SAVE.lang&&LANGS.includes(SAVE.lang))?SAVE.lang
 
 /* ================= UI helpers ================= */
 function showScreen(id){ for(const s of document.querySelectorAll(".screen")) s.classList.toggle("on",s.id===id); setBgOn(id!=="game"); }
+function fillIcons(){ for(const el of document.querySelectorAll("[data-ic]")) if(!el.firstChild) el.innerHTML=ic(el.dataset.ic); }
 function applyI18n(){
+  fillIcons();
   document.documentElement.lang=lang; document.documentElement.dir=lang==="ar"?"rtl":"ltr";
   for(const el of document.querySelectorAll("[data-t]")) el.textContent=t(el.dataset.t);
 }
 let toastT=null;
 function toast(msg){ const el=$("#toast"); el.textContent=msg; el.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove("show"),2200); }
-function floatText(txt,color,x,y){ const d=document.createElement("div"); d.className="fl"; d.textContent=txt; d.style.color=color; d.style.left=x+"px"; d.style.top=y+"px"; $("#floats").appendChild(d); setTimeout(()=>d.remove(),1400); }
-const ICON={hap:"😊",hea:"❤️",smt:"🧠",rep:"⭐",gossip:"🗣️",money:"💰"};
+function floatText(txt,color,x,y,icon){ const d=document.createElement("div"); d.className="fl"; d.innerHTML=esc(txt)+(icon?" "+ic(icon):""); d.style.color=color; d.style.left=x+"px"; d.style.top=y+"px"; $("#floats").appendChild(d); setTimeout(()=>d.remove(),1400); }
+const ICON={hap:"sun",hea:"heart",smt:"brain",rep:"star",gossip:"chat",money:"coin"};
+/* "{name}" tokens in data hints become icons; everything else is escaped text */
+const hintHtml=s=>esc(s).replace(/\{(\w+)\}/g,(_,n)=>ic(n));
 function showDeltas(d){ let i=0;
   for(const k in d){ const v=d[k]; if(!v) continue; const good=k==="gossip"?v<0:v>0;
-    const txt=(v>0?"+":"")+(k==="money"?rp(v):v)+" "+ICON[k];
-    floatText(txt,good?"#1a8a4a":"#d62839",150+(i%3)*170,800-Math.floor(i/3)*50); i++; } }
+    const txt=(v>0?"+":"")+(k==="money"?rp(v):v);
+    floatText(txt,good?"#1a8a4a":"#d62839",150+(i%3)*170,800-Math.floor(i/3)*50,ICON[k]); i++; } }
 let sheet=null,sheetC=null,modal=null,modalC=null;
 function openSheet(html,bind){ sheetC.innerHTML=html; sheet.classList.remove("hidden"); if(bind) bind(sheetC); sfx.tap(); }
 function closeSheet(){ sheet.classList.add("hidden"); sheetC.innerHTML=""; if(curScreen==="game") renderGame(); else renderMenu(); }
@@ -65,27 +70,29 @@ function renderTok(tok){
   return esc(t(tok.k,v));
 }
 const EVI={};for(const e of EV) EVI[e.id]=e;
-function avatar(){ const a=L.age,f=L.g==="f"; if(a<3) return "👶"; if(a<13) return f?"👧":"👦"; if(a<20) return "🧑"; if(a<60) return f?"👩":"👨"; return f?"👵":"👴"; }
+/* full-body portrait of the current life (drawn, see art.js) */
+function avatar(w=64){ return figure(look(L),"stand",{w}); }
 function statusLine(){
-  if(L.school==="uni") return "🎓 "+t("sch_uni",{m:t("m_"+L.major)});
-  if(L.school) return "🎒 "+t("sch_"+L.school);
-  if(L.job) return JOBS[L.job].e+" "+t("j_"+L.job)+" · "+rp(L.salary)+t("perYear");
-  if(L.retired) return "🌅 "+t("retired");
-  if(L.age<6) return "🧸 "+t("child");
-  return "🙂 "+t("jobless");
+  if(L.school==="uni") return ic("cap")+esc(t("sch_uni",{m:t("m_"+L.major)}));
+  if(L.school) return ic("backpack")+esc(t("sch_"+L.school));
+  if(L.job) return ic(JOBS[L.job].e)+esc(t("j_"+L.job)+" · "+rp(L.salary)+t("perYear"));
+  if(L.retired) return ic("sunset")+esc(t("retired"));
+  if(L.age<6) return ic("teddy")+esc(t("child"));
+  return ic("search")+esc(t("jobless"));
 }
 function renderGame(){
   if(!L) return;
-  $("#gAge").textContent="🎂 "+t("age",{n:L.age});
-  $("#gMoney").textContent="💰 "+rp(L.money);
-  $("#gAva").textContent=avatar();
+  $("#gAge").innerHTML=ic("cake")+" "+esc(t("age",{n:L.age}));
+  $("#gMoney").innerHTML=ic("coin")+" "+esc(rp(L.money));
+  const stage=L.age<3?0:L.age<13?1:L.age<40?2:L.age<60?3:4, ava=$("#gAva");
+  if(ava.dataset.k!==L.name+stage){ ava.dataset.k=L.name+stage; ava.innerHTML=avatar(); }
   $("#gName").textContent=L.name;
-  $("#gSub").textContent="📍 "+L.city+" · "+statusLine();
-  $("#gFam").textContent=(L.married?t("married"):t("single"))+(L.kids?" · "+t("kidsN",{n:L.kids}):"")+(Object.keys(L.assets).length?" · "+Object.keys(L.assets).map(k=>ASSETS[k].e).join(""):"");
+  $("#gSub").innerHTML=ic("pin")+esc(L.city)+" · "+statusLine();
+  $("#gFam").innerHTML=(L.married?ic("ring")+esc(t("married")):esc(t("single")))+(L.kids?" · "+ic("baby")+esc(t("kidsN",{n:L.kids})):"")+(Object.keys(L.assets).length?" · "+Object.keys(L.assets).map(k=>ic(ASSETS[k].e)).join(""):"");
   $("#gGossip").style.width=L.gossip+"%";
   const cols={hap:"#f2b632",hea:"#e63946",smt:"#3a86ff",rep:"#2a9d8f"};
-  $("#gStats").innerHTML=["hap","hea","smt","rep"].map(k=>`<div class="st"><div class="lb"><span>${ICON[k]} ${esc(t(k))}</span><span>${Math.round(L[k])}</span></div><div class="bar"><i style="width:${L[k]}%;background:${cols[k]}"></i></div></div>`).join("");
-  $("#gEnergy").textContent="⚡".repeat(L.energy)+"▫️".repeat(Math.max(0,CFG.energyPerYear-L.energy));
+  $("#gStats").innerHTML=["hap","hea","smt","rep"].map(k=>`<div class="st"><div class="lb"><span>${ic(ICON[k])} ${esc(t(k))}</span><span>${Math.round(L[k])}</span></div><div class="bar"><i style="width:${L[k]}%;background:${cols[k]}"></i></div></div>`).join("");
+  $("#gEnergy").innerHTML=ic("bolt").repeat(L.energy)+ic("boltOff").repeat(Math.max(0,CFG.energyPerYear-L.energy));
   const lg=$("#gLog"); const ys=L.log.slice(-40);
   lg.innerHTML=ys.map(y=>`<div class="yr"><b>${esc(t("age",{n:y.age}))}</b>${y.items.map(it=>"<div>"+renderTok(it)+"</div>").join("")}</div>`).join("");
   lg.scrollTop=lg.scrollHeight;
@@ -178,16 +185,16 @@ function pickEvent(){
 }
 function eventModal(ev){
   if(!ev.rep) L.seen.push(ev.id);
-  modalC.innerHTML=`<div class="em">${ev.e||"✨"}</div><p>${esc(tx(ev.q))}</p>`+ev.c.map((c,i)=>`<button class="choice" data-i="${i}">${esc(tx(c.l))}</button>`).join("");
+  modalC.innerHTML=`<div class="em scene">${figure(look(L),"stand",{w:92})}${ic(ev.e||"sparkle")}</div><p>${esc(tx(ev.q))}</p>`+ev.c.map((c,i)=>`<button class="choice" data-i="${i}">${esc(tx(c.l))}</button>`).join("");
   modalC.querySelectorAll(".choice").forEach(b=>b.onclick=()=>{
     const c=ev.c[+b.dataset.i]; addLog({ev:ev.id,c:+b.dataset.i});
     const fx=c.f?c.f(L,API):c.fx; applyFx(fx); persist(); doneModal();
   });
 }
 function eduChoiceModal(){
-  let h=`<div class="em">🎓</div><p>${esc(t("eduTitle"))}</p>`;
-  for(const m in MAJORS){ const ok=L.smt>=MAJORS[m].smt; h+=`<button class="choice" data-m="${m}" ${ok?"":"disabled"}>${MAJORS[m].e} ${esc(t("goUni",{m:t("m_"+m)}))}<small>${esc(t("needSmt",{n:MAJORS[m].smt}))}</small></button>`; }
-  h+=`<button class="choice" data-m="work">💼 ${esc(t("workNow"))}</button><button class="choice" data-m="rantau">🧳 ${esc(t("merantau"))}</button>`;
+  let h=`<div class="em scene">${figure(look(L),"cheer",{w:92})}${ic("cap")}</div><p>${esc(t("eduTitle"))}</p>`;
+  for(const m in MAJORS){ const ok=L.smt>=MAJORS[m].smt; h+=`<button class="choice" data-m="${m}" ${ok?"":"disabled"}>${ic(MAJORS[m].e)} ${esc(t("goUni",{m:t("m_"+m)}))}<small>${esc(t("needSmt",{n:MAJORS[m].smt}))}</small></button>`; }
+  h+=`<button class="choice" data-m="work">${ic("briefcase")} ${esc(t("workNow"))}</button><button class="choice" data-m="rantau">${ic("suitcase")} ${esc(t("merantau"))}</button>`;
   modalC.innerHTML=h;
   modalC.querySelectorAll(".choice").forEach(b=>b.onclick=()=>{
     const m=b.dataset.m;
@@ -223,18 +230,18 @@ function deathModal(cause){
   const score=Math.round(L.age*10+avg*3+L.smt+L.rep+Math.max(0,w)/1e7+L.kids*30+titles.length*100);
   const fresh=titles.filter(x=>!SAVE.album[x]); for(const x of titles) SAVE.album[x]=1;
   const best=score>SAVE.best; if(best) SAVE.best=score;
-  SAVE.lives.unshift({n:L.name,a:L.age,s:score,e:avatar()}); SAVE.lives=SAVE.lives.slice(0,8);
+  SAVE.lives.unshift({n:L.name,a:L.age,s:score,lk:look(L)}); SAVE.lives=SAVE.lives.slice(0,8);
   const fin={name:L.name,age:L.age}; SAVE.life=null; persist();
   if(MODE==="play"&&window.lib) Promise.resolve().then(()=>lib.addPlayerScoreToLeaderboard(score)).catch(e=>{ try{ lib.log("leaderboard: "+(e&&e.message)); }catch(_){} });
   sfx.win(); burst(120);
-  modalC.innerHTML=`<div class="em">🕊️</div><h2>${esc(t("ripTitle"))}</h2><p>${esc(t("ripText",fin))}<br><small>${esc(t("cause_"+cause))}</small></p>
-   <div class="row"><div class="e">🏅</div><div class="tx">${esc(t("lifeScore"))}<small>${esc(t("netWorth"))}: ${esc(rp(w))}</small></div><div style="font-size:44px;font-weight:900;color:var(--maroon)">${score}</div></div>
+  modalC.innerHTML=`<div class="em">${ic("flower")}</div><h2>${esc(t("ripTitle"))}</h2><p>${esc(t("ripText",fin))}<br><small>${esc(t("cause_"+cause))}</small></p>
+   <div class="row"><div class="e">${ic("medal")}</div><div class="tx">${esc(t("lifeScore"))}<small>${esc(t("netWorth"))}: ${esc(rp(w))}</small></div><div style="font-size:44px;font-weight:900;color:var(--maroon)">${score}</div></div>
    ${best?`<p style="color:var(--teal);margin:10px 0">${esc(t("newBest"))}</p>`:""}
    <div class="sec">${esc(t("titlesEarned"))}</div>
-   <div class="grid">${titles.length?titles.map(id=>{const A=ALBUM.find(x=>x[0]===id);return `<div class="it got"><span class="e">${A[1]}</span>${esc(t("t_"+id))}${fresh.includes(id)?`<small style="color:var(--red)">★ ${esc(t("newTag"))}</small>`:""}</div>`}).join(""):`<div class="hint">${esc(t("none"))}</div>`}</div>
-   <button class="choice prim" id="dAgain">🔁 ${esc(t("again"))}</button>
-   <button class="choice" id="dShare">📣 ${esc(t("share"))}</button>
-   <button class="choice" id="dMenu">🏠 ${esc(t("toMenu"))}</button>`;
+   <div class="grid">${titles.length?titles.map(id=>{const A=ALBUM.find(x=>x[0]===id);return `<div class="it got"><span class="e">${ic(A[1])}</span>${esc(t("t_"+id))}${fresh.includes(id)?`<small style="color:var(--red)">${esc(t("newTag"))}</small>`:""}</div>`}).join(""):`<div class="hint">${esc(t("none"))}</div>`}</div>
+   <button class="choice prim" id="dAgain">${ic("refresh")} ${esc(t("again"))}</button>
+   <button class="choice" id="dShare">${ic("megaphone")} ${esc(t("share"))}</button>
+   <button class="choice" id="dMenu">${ic("house")} ${esc(t("toMenu"))}</button>`;
   $("#dAgain").onclick=()=>{ doneModal(); newLife(); renderGame(); };
   $("#dMenu").onclick=()=>{ doneModal(); goMenu(); };
   $("#dShare").onclick=()=>shareScore(fin.age,score);
@@ -246,18 +253,18 @@ function shareScore(age,n){
 }
 
 /* ================= sheets ================= */
-function sheetHead(title){ return `<h2>${esc(title)}</h2>`; }
+function sheetHead(icon,title,extra=""){ return `<h2>${ic(icon)} ${esc(title)}${extra}</h2>`; }
 function closeBtn(){ return `<button class="choice" id="shClose">${esc(t("close"))}</button>`; }
 function bindClose(r){ const b=r.querySelector("#shClose"); if(b) b.onclick=closeSheet; }
 function openActs(){
   if(SAVE.tut<2){ SAVE.tut=2; persist(); }
-  let h=sheetHead("🎯 "+t("acts")+"  "+"⚡".repeat(L.energy))+'<div class="grid">';
+  let h=sheetHead("target",t("acts"),` <span class="nrg">${ic("bolt").repeat(L.energy)}</span>`)+'<div class="grid">';
   for(const A of ACTS){
     let why=""; const inAge=L.age>=A.a[0]&&L.age<=A.a[1];
     if(!inAge||(A.need&&!A.need(L))) continue;
     const cost=(A.cost&&L.age>=18)?A.cost:0;
-    if(L.used.includes(A.id)) why=t("used"); else if(L.energy<=0) why="⚡ 0"; else if(cost&&L.money<cost) why=t("noMoney");
-    h+=`<button class="it" data-a="${A.id}" ${why?"disabled":""}><span class="e">${A.e}</span>${esc(t("a_"+A.id))}<small>${why?esc(why):A.hint+(cost?" · "+esc(rp(cost)):"")}</small></button>`;
+    if(L.used.includes(A.id)) why=t("used"); else if(L.energy<=0) why=t("noEnergyS"); else if(cost&&L.money<cost) why=t("noMoney");
+    h+=`<button class="it" data-a="${A.id}" ${why?"disabled":""}><span class="e">${ic(A.e)}</span>${esc(t("a_"+A.id))}<small>${why?esc(why):hintHtml(A.hint)+(cost?" · "+esc(rp(cost)):"")}</small></button>`;
   }
   h+="</div>"+(L.energy<=0?`<div class="hint">${esc(t("noEnergy"))}</div>`:"")+closeBtn();
   openSheet(h,r=>{ bindClose(r); r.querySelectorAll(".it").forEach(b=>b.onclick=()=>doAct(b.dataset.a)); });
@@ -270,11 +277,11 @@ function doAct(id){
   addLog({k:"a_"+id}); const fx=A.fx(L); applyFx(fx); persist(); closeSheet();
 }
 function openCareer(){
-  let h=sheetHead("💼 "+t("career"));
-  if(L.age<18&&L.school!=="uni"){ h+=`<p class="hint">🧸 ${esc(t("tooYoung"))}</p>`+closeBtn(); openSheet(h,bindClose); return; }
-  if(L.school==="uni"){ h+=`<p class="hint">🎓 ${esc(t("inUni"))}</p>`+closeBtn(); openSheet(h,bindClose); return; }
-  if(L.job) h+=`<div class="sec">${esc(t("current"))}</div><div class="row"><div class="e">${JOBS[L.job].e}</div><div class="tx">${esc(t("j_"+L.job))}<small>${esc(rp(L.salary)+t("perYear"))}</small></div><button class="act" id="cQuit" style="background:#d62839">${esc(t("quit"))}</button></div>`;
-  h+=`<div class="sec">⚡ ${"⚡".repeat(L.energy)}</div>`;
+  let h=sheetHead("briefcase",t("career"));
+  if(L.age<18&&L.school!=="uni"){ h+=`<p class="hint">${ic("teddy")} ${esc(t("tooYoung"))}</p>`+closeBtn(); openSheet(h,bindClose); return; }
+  if(L.school==="uni"){ h+=`<p class="hint">${ic("cap")} ${esc(t("inUni"))}</p>`+closeBtn(); openSheet(h,bindClose); return; }
+  if(L.job) h+=`<div class="sec">${esc(t("current"))}</div><div class="row"><div class="e">${ic(JOBS[L.job].e)}</div><div class="tx">${esc(t("j_"+L.job))}<small>${esc(rp(L.salary)+t("perYear"))}</small></div><button class="act" id="cQuit" style="background:#d62839">${esc(t("quit"))}</button></div>`;
+  h+=`<div class="sec nrg">${ic("bolt").repeat(L.energy)||ic("boltOff")}</div>`;
   for(const id in JOBS){ if(id===L.job) continue; const J=JOBS[id]; const reqs=[]; let ok=true;
     if(J.edu>=3&&L.edu<3){ ok=false; reqs.push(t("needHS")); }
     if(J.edu>=4&&(L.edu<4||L.major!==J.major)){ ok=false; reqs.push(t("needDeg",{m:t("m_"+J.major)})); }
@@ -283,7 +290,7 @@ function openCareer(){
     if(J.maxAge&&L.age>J.maxAge){ ok=false; reqs.push(t("needYoung",{n:J.maxAge})); }
     if(L.age>=60) ok=false;
     const sal=id==="creator"?"?":rp(J.sal);
-    h+=`<div class="row"><div class="e">${J.e}</div><div class="tx">${esc(t("j_"+id))}<small>${esc(sal+t("perYear"))}${J.exam?" · "+esc(t("viaExam")):""}${reqs.length?"<br>"+esc(t("req",{x:reqs.join(", ")})):""}</small></div>
+    h+=`<div class="row"><div class="e">${ic(J.e)}</div><div class="tx">${esc(t("j_"+id))}<small>${esc(sal+t("perYear"))}${J.exam?" · "+esc(t("viaExam")):""}${reqs.length?"<br>"+esc(t("req",{x:reqs.join(", ")})):""}</small></div>
       <button class="act" data-j="${id}" ${ok&&L.energy>0?"":"disabled"}>${esc(t("apply"))}</button></div>`;
   }
   h+=closeBtn();
@@ -299,50 +306,50 @@ function applyJob(id){
   persist(); closeSheet();
 }
 function openAssets(){
-  let h=sheetHead("🏠 "+t("assets")+" · "+rp(L.money));
+  let h=sheetHead("house",t("assets")+" · "+rp(L.money));
   for(const id in ASSETS){ const A=ASSETS[id], own=!!L.assets[id];
     let dis=own||L.age<18||L.money<A.p;
     const sub=rp(A.p)+(A.inc?" · "+t("income",{rp:rp(A.inc)})+t("perYear"):"")+(L.age<18?" · "+t("adultOnly"):"");
-    h+=`<div class="row"><div class="e">${A.e}</div><div class="tx">${esc(t("s_"+id))}<small>${esc(sub)}</small></div><button class="act" data-s="${id}" ${dis?"disabled":""}>${esc(own?t("owned"):t("buy"))}</button></div>`; }
+    h+=`<div class="row"><div class="e">${ic(A.e)}</div><div class="tx">${esc(t("s_"+id))}<small>${esc(sub)}</small></div><button class="act" data-s="${id}" ${dis?"disabled":""}>${esc(own?t("owned"):t("buy"))}</button></div>`; }
   h+=closeBtn();
   openSheet(h,r=>{ bindClose(r); r.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{ const id=b.dataset.s,A=ASSETS[id]; if(L.assets[id]||L.money<A.p) return;
       L.money-=A.p; L.assets[id]=1; addLog({k:"bought",v:{x:"s_"+id}}); applyFx(A.fx); sfx.coin(); burst(50); persist(); closeSheet(); }); });
 }
 function openAlbum(){
   const n=ALBUM.filter(a=>SAVE.album[a[0]]).length;
-  let h=sheetHead("🏆 "+t("album")+" · "+t("albumCount",{n,t:ALBUM.length}))+'<div class="grid">';
+  let h=sheetHead("trophy",t("album")+" · "+t("albumCount",{n,t:ALBUM.length}))+'<div class="grid">';
   for(const [id,e] of ALBUM){ const got=!!SAVE.album[id];
-    h+=`<div class="it ${got?"got":""}"><span class="e">${got?e:"🔒"}</span>${esc(got?t("t_"+id):t("locked"))}<small>${esc(t("h_"+id))}</small></div>`; }
+    h+=`<div class="it ${got?"got":""}"><span class="e">${ic(got?e:"lock")}</span>${esc(got?t("t_"+id):t("locked"))}<small>${esc(t("h_"+id))}</small></div>`; }
   h+=`</div><div class="sec">${esc(t("pastLives"))}</div>`;
-  h+=SAVE.lives.length?SAVE.lives.map(l=>`<div class="row"><div class="e">${l.e}</div><div class="tx">${esc(l.n)}<small>${esc(t("age",{n:l.a}))}</small></div><b style="font-size:32px;color:var(--maroon)">${l.s}</b></div>`).join(""):`<div class="hint">${esc(t("none"))}</div>`;
+  h+=SAVE.lives.length?SAVE.lives.map(l=>`<div class="row"><div class="e fige">${figure(l.lk||look({name:l.n,g:"m",age:l.a}),"stand",{w:34})}</div><div class="tx">${esc(l.n)}<small>${esc(t("age",{n:l.a}))}</small></div><b style="font-size:32px;color:var(--maroon)">${l.s}</b></div>`).join(""):`<div class="hint">${esc(t("none"))}</div>`;
   h+=closeBtn(); openSheet(h,bindClose);
 }
 function openHelp(){
-  const h=sheetHead("❓ "+t("help"))+["help1","help2","help3","help4"].map((k,i)=>`<div class="row"><div class="e">${["🎂","⚡","🗣️","🏆"][i]}</div><div class="tx">${esc(t(k))}</div></div>`).join("")+`<p class="hint">⌨️ ${esc(t("keys"))}</p>`+closeBtn();
+  const h=sheetHead("help",t("help"))+["help1","help2","help3","help4"].map((k,i)=>`<div class="row"><div class="e">${ic(["cake","bolt","chat","trophy"][i])}</div><div class="tx">${esc(t(k))}</div></div>`).join("")+`<p class="hint">${ic("keyboard")} ${esc(t("keys"))}</p>`+closeBtn();
   openSheet(h,bindClose);
 }
 function openSettings(){
   const q=SAVE.quality;
-  let h=sheetHead("⚙️ "+t("settings"));
-  h+=`<div class="row"><div class="e">🔊</div><div class="tx">${esc(t("sound"))}</div><div class="seg"><button data-snd="1" class="${SAVE.sound?"sel":""}">${esc(t("on"))}</button><button data-snd="0" class="${SAVE.sound?"":"sel"}">${esc(t("off"))}</button></div></div>`;
-  h+=`<div class="row"><div class="e">📳</div><div class="tx">${esc(t("vib"))}</div><div class="seg"><button data-vib="1" class="${SAVE.vib?"sel":""}">${esc(t("on"))}</button><button data-vib="0" class="${SAVE.vib?"":"sel"}">${esc(t("off"))}</button></div></div>`;
-  h+=`<div class="row"><div class="e">✨</div><div class="tx">${esc(t("quality"))}</div></div><div class="seg" style="justify-content:center;margin-top:10px">${["auto","low","med","high"].map(x=>`<button data-q="${x}" class="${q===x?"sel":""}">${esc(t("q"+x))}</button>`).join("")}</div>`;
-  h+=`<div class="row"><div class="e">🌐</div><div class="tx">${esc(t("language"))}<small>${esc(LNAME[lang])}</small></div><button class="act" id="setLang" aria-label="language" style="font-size:44px;min-width:110px">🌐</button></div><div id="langList"></div>`;
-  if(curScreen==="game") h+=`<button class="choice" id="setMenu">🏠 ${esc(t("toMenu"))}</button>`;
+  let h=sheetHead("gear",t("settings"));
+  h+=`<div class="row"><div class="e">${ic("sound")}</div><div class="tx">${esc(t("sound"))}</div><div class="seg"><button data-snd="1" class="${SAVE.sound?"sel":""}">${esc(t("on"))}</button><button data-snd="0" class="${SAVE.sound?"":"sel"}">${esc(t("off"))}</button></div></div>`;
+  h+=`<div class="row"><div class="e">${ic("vibrate")}</div><div class="tx">${esc(t("vib"))}</div><div class="seg"><button data-vib="1" class="${SAVE.vib?"sel":""}">${esc(t("on"))}</button><button data-vib="0" class="${SAVE.vib?"":"sel"}">${esc(t("off"))}</button></div></div>`;
+  h+=`<div class="row"><div class="e">${ic("sparkle")}</div><div class="tx">${esc(t("quality"))}</div></div><div class="seg" style="justify-content:center;margin-top:10px">${["auto","low","med","high"].map(x=>`<button data-q="${x}" class="${q===x?"sel":""}">${esc(t("q"+x))}</button>`).join("")}</div>`;
+  h+=`<div class="row"><div class="e">${ic("globe")}</div><div class="tx">${esc(t("language"))}<small>${esc(LNAME[lang])}</small></div><button class="act" id="setLang" aria-label="language" style="font-size:44px;min-width:110px">${ic("globe")}</button></div><div id="langList"></div>`;
+  if(curScreen==="game") h+=`<button class="choice" id="setMenu">${ic("house")} ${esc(t("toMenu"))}</button>`;
   h+=closeBtn();
   openSheet(h,r=>{ bindClose(r);
     r.querySelectorAll("[data-snd]").forEach(b=>b.onclick=()=>{ SAVE.sound=b.dataset.snd==="1"; persist(); if(SAVE.sound){if(curScreen==="menu")startMusic();} else stopMusic(); updSnd(); openSettings(); });
     r.querySelectorAll("[data-vib]").forEach(b=>b.onclick=()=>{ SAVE.vib=b.dataset.vib==="1"; persist(); openSettings(); });
     r.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{ SAVE.quality=b.dataset.q; persist(); applyTier(SAVE.quality); openSettings(); });
     r.querySelector("#setLang").onclick=()=>{ const ll=r.querySelector("#langList");
-      ll.innerHTML=LANGS.map(x=>`<button class="choice" data-l="${x}" lang="${x}">${LNAME[x]} ${x===lang?"✔":""}</button>`).join("");
+      ll.innerHTML=LANGS.map(x=>`<button class="choice" data-l="${x}" lang="${x}">${LNAME[x]} ${x===lang?ic("check"):""}</button>`).join("");
       ll.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{ SAVE.lang=b.dataset.l; setLang(SAVE.lang); persist(); applyI18n(); openSettings(); if(curScreen==="game") renderGame(); else renderMenu(); }); };
     const m=r.querySelector("#setMenu"); if(m) m.onclick=()=>{ sheet.classList.add("hidden"); goMenu(); };
   });
 }
 
 /* ================= menu ================= */
-function updSnd(){ $("#mSnd").textContent=SAVE.sound?"🔊":"🔇"; }
+function updSnd(){ $("#mSnd").innerHTML=ic(SAVE.sound?"sound":"mute"); }
 function renderMenu(){
   applyI18n(); updSnd();
   $("#mBest").textContent=SAVE.best?t("best",{n:SAVE.best}):"";
@@ -431,6 +438,7 @@ function showParams(){
 /* ================= boot with real loading steps ================= */
 let MODE="play",booted=false;
 export async function boot(mode){
+  fillIcons();
   MODE=mode==="edit"?"edit":"play";
   readConfig(); showParams();
   if(booted){ // host re-ran run(): refresh config-driven UI only

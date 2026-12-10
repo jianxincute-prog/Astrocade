@@ -25,6 +25,7 @@ export function randomLook(i) {
 }
 
 function dims(age) {
+  if (age < 3) return { hr: 24, tl: 34, ll: 30, ts: 15, ua: 12, fa: 12, th: 15, sh: 15, aw: 9, lw: 10 };
   return age < 13
     ? { hr: 21, tl: 40, ll: 46, ts: 14, ua: 16, fa: 15, th: 23, sh: 23, aw: 9.5, lw: 11 }
     : { hr: 19, tl: 54, ll: 70, ts: 16, ua: 22, fa: 21, th: 34, sh: 34, aw: 10.5, lw: 13 };
